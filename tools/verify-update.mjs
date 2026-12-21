@@ -121,8 +121,8 @@ test('页面接线：更新入口、提示条、帮助里的自动检查开关�
     'function wbUpdateCheck', 'function wbUpdateAutoCheck', 'function manualUpdateCheck', 'function setUpdateAuto', 'function ignoreUpdateVersion', 'function hideUpdateToast', 'function onUpdateEntryClick', 'function wbUpdateRenderEntry', 'setTimeout(wbUpdateAutoCheck, 900)', '版本与更新', '启动时自动检查 GitHub 更新']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
-  assert.ok(indexHtml.includes("const APP_VERSION = '2.4.0'"));
-  assert.equal(pkg.version, '2.4.0');
+  assert.ok(indexHtml.includes("const APP_VERSION = '2.5.0'"));
+  assert.equal(pkg.version, '2.5.0');
   for (const marker of ['/api/update', 'currentVersion: VERSION', 'version:VERSION', 'releases/latest', "redirect: 'error'", 'UPDATE_CACHE_TTL_MS']) assert.ok(serverJs.includes(marker), 'server.js 缺少：' + marker);
   for (const sel of ['.rail-update', '.update-toast', '.update-toast-box', '.help-update']) assert.ok(css.includes(sel), 'CSS 缺少 ' + sel);
 });
@@ -142,6 +142,11 @@ const mock = http.createServer((req, res) => {
   if (mode === 'redirect') { res.writeHead(302, { Location: 'https://example.com/other' }); res.end(); return; }
   if (mode === 'same') return send(200, { tag_name: 'v' + CURRENT, name: '当前版本', published_at: '2026-12-21T12:00:00Z', html_url: 'https://github.com/Arrebol96207/ecnu-oj/releases/tag/v' + CURRENT, assets: [] });
   if (mode === 'older') return send(200, { tag_name: 'v2.0.0', name: '旧版本', published_at: '2026-01-01T00:00:00Z', assets: [] });
+  if (mode === 'exe') return send(200, { tag_name: 'v9.9.9', name: '桌面版发布', published_at: '2026-12-21T12:00:00Z',
+    assets: [
+      { name: 'ecnu-oj-9.9.9.zip', browser_download_url: 'https://github.com/Arrebol96207/ecnu-oj/releases/download/v9.9.9/ecnu-oj-9.9.9.zip' },
+      { name: 'ecnu-oj-9.9.9-portable.exe', browser_download_url: 'https://github.com/Arrebol96207/ecnu-oj/releases/download/v9.9.9/ecnu-oj-9.9.9-portable.exe' }
+    ] });
   return send(200, {
     tag_name: 'v9.9.9', name: '华师机考工作台 v9.9.9', published_at: '2026-12-21T12:00:00Z', body: '## 更新说明\n- 新功能',
     html_url: 'https://github.com/Arrebol96207/ecnu-oj/releases/tag/v9.9.9',
@@ -185,6 +190,8 @@ try {
     assert.equal(r.data.cached, false);
     assert.equal(r.data.releaseUrl, 'https://github.com/Arrebol96207/ecnu-oj/releases/tag/v9.9.9');
     assert.equal(r.data.downloadUrl, 'https://github.com/Arrebol96207/ecnu-oj/releases/download/v9.9.9/ecnu-oj-9.9.9.zip');
+    assert.equal(r.data.zipUrl, r.data.downloadUrl);
+    assert.equal(r.data.exeUrl, null);
     assert.equal(r.data.releaseName, '华师机考工作台 v9.9.9');
     assert.ok(r.data.notes.includes('更新说明'));
     assert.ok(Number.isFinite(r.data.checkedAt));
@@ -219,6 +226,16 @@ try {
     mode = 'notfound'; r = await get('?force=1');
     assert.equal(r.data.ok, true); assert.equal(r.data.latestVersion, null); assert.equal(r.data.hasUpdate, false);
     assert.equal(r.data.releaseUrl, 'https://github.com/Arrebol96207/ecnu-oj/releases');
+  });
+
+  await asyncTest('Release 同时提供 EXE 与 zip 时：downloadUrl 优先 EXE，并同时返回 exeUrl / zipUrl', async () => {
+    mode = 'exe'; const r = await get('?force=1');
+    assert.equal(r.data.ok, true);
+    assert.equal(r.data.latestVersion, '9.9.9');
+    assert.equal(r.data.hasUpdate, true);
+    assert.equal(r.data.exeUrl, 'https://github.com/Arrebol96207/ecnu-oj/releases/download/v9.9.9/ecnu-oj-9.9.9-portable.exe');
+    assert.equal(r.data.zipUrl, 'https://github.com/Arrebol96207/ecnu-oj/releases/download/v9.9.9/ecnu-oj-9.9.9.zip');
+    assert.equal(r.data.downloadUrl, r.data.exeUrl);
   });
 
   await asyncTest('上游错误（403 限流）/ 非 JSON / 缺 tag / 重定向 都返回可读错误，HTTP 仍为 200 以避免控制台报错', async () => {

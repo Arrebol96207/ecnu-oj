@@ -23,6 +23,9 @@ const VERSION = (() => {
 })();
 const UPDATE_REPO = process.env.OJ_UPDATE_REPO || 'Arrebol96207/ecnu-oj';
 const UPDATE_API_BASE = (process.env.OJ_UPDATE_API_BASE || 'https://api.github.com').replace(/\/+$/, '');
+// 桌面版（Electron/EXE）把可写数据放到 userData/data；普通 node server.js 默认仍是项目根目录。
+const DATA_DIR = process.env.OJ_DATA_DIR ? path.resolve(process.env.OJ_DATA_DIR) : ROOT;
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
 const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'ai-coach.js', 'review.js', 'updater.js', 'journal.js']
   .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
 const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
@@ -34,7 +37,7 @@ if (process.env.OJ_HOST && process.env.OJ_HOST !== HOST) {
 }
 const localHosts = new Set();
 const problemsDir = path.join(ROOT, 'problems');
-const submissionsDir = path.join(ROOT, 'submissions');
+const submissionsDir = path.join(DATA_DIR, 'submissions');
 // mingw ld 无法在含中文的路径下生成输出文件，判题临时目录必须用 ASCII 路径
 const tmpDir = path.join(os.tmpdir(), 'ecnu-oj-judge');
 
@@ -923,7 +926,7 @@ function readJsonBody(req, res, limit, cb, tooBigMessage) {
 }
 
 // ── 日志（便于排查异常，服务本身不因单个请求出错而退出）──
-const LOG = path.join(ROOT, 'server.log');
+const LOG = path.join(DATA_DIR, 'server.log');
 function logErr(msg, e) {
   const line = '[' + new Date().toLocaleString('zh-CN', { hour12: false }) + '] ' + msg +
     (e ? ' :: ' + (e && (e.stack || e.message) ? (e.stack || e.message) : e) : '') + '\n';
@@ -1362,19 +1365,22 @@ async function fetchLatestUpdate() {
   const latestVersion = tag.replace(/^v/i, '');
   const cmp = compareUpdateVersions(latestVersion, VERSION);
   if (cmp === null) return { ...base, ok: false, error: '无法比较版本号（当前 ' + VERSION + '，最新 ' + tag + '）。' };
-  let downloadUrl = null;
+  let exeUrl = null, zipUrl = null;
   const assets = Array.isArray(data.assets) ? data.assets : [];
   for (const asset of assets) {
-    if (asset && typeof asset.name === 'string' && /\.zip$/i.test(asset.name) && asset.browser_download_url) {
-      const safe = safeUpdateAssetUrl(asset.browser_download_url);
-      if (safe) { downloadUrl = safe; break; }
-    }
+    if (!asset || typeof asset.name !== 'string' || !asset.browser_download_url) continue;
+    const safe = safeUpdateAssetUrl(asset.browser_download_url);
+    if (!safe) continue;
+    if (!exeUrl && /\.exe$/i.test(asset.name)) exeUrl = safe;
+    if (!zipUrl && /\.zip$/i.test(asset.name)) zipUrl = safe;
+    if (exeUrl && zipUrl) break;
   }
+  const downloadUrl = exeUrl || zipUrl || null;
   return {
     ...base, latestVersion, latestTag: tag, hasUpdate: cmp > 0,
     releaseName: typeof data.name === 'string' ? data.name.slice(0, 200) : '',
     publishedAt: typeof data.published_at === 'string' ? data.published_at : null,
-    releaseUrl: updateReleaseUrl(tag), downloadUrl,
+    releaseUrl: updateReleaseUrl(tag), downloadUrl, exeUrl, zipUrl,
     notes: typeof data.body === 'string' ? data.body.slice(0, 1200) : ''
   };
 }

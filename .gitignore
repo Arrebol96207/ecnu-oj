@@ -22,4 +22,10 @@ Thumbs.db
 /tools/shot-*.cjs
 /tools/debug-*.cjs
 /tools/wb-*.cjs
+
+# 桌面 EXE 构建中间产物（发布用 EXE 在 GitHub Release，不提交仓库）
+/desktop/node_modules/
+/desktop/runtime/
+/desktop/work/
+/desktop/dist/
 *.tmp

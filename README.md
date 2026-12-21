@@ -1,6 +1,6 @@
 # 华师机考 · 备考工作台
 
-> 华东师范大学计算机 / 软件工程复试机考的一体化本地学习工作台：**真题 OJ + 学习计划 + 模板速查与脱稿默写 + 错题本 + 错因复盘 + 间隔复习 + 模考 + 学习统计 + 外链题单 + AI 学习日志 + 可选的应用内 AI 教练**，全部收进一个桌面侧栏布局，零 npm 依赖，数据只留在你自己的电脑上。
+> 华东师范大学计算机 / 软件工程复试机考的一体化本地学习工作台：**真题 OJ + 学习计划 + 模板速查与脱稿默写 + 错题本 + 错因复盘 + 间隔复习 + 模考 + 学习统计 + 外链题单 + AI 学习日志 + 可选的应用内 AI 教练**，全部收进一个桌面侧栏布局，零 npm 依赖，数据只留在你自己的电脑上。提供**单文件 Windows 便携 EXE**（不用装 Node，也保留源码 / 浏览器启动方式）。
 
 ![工作台总览](docs/screenshots/home.png)
 
@@ -17,7 +17,8 @@
 - **外链题单** — 按 6 周结构整理的 52 道 LeetCode / 洛谷练习题，可手动勾选进度。
 - **学习日志 · AI 诊断** — 自动记录打开题目、开始写码、自测、提交判定、看题解、插入模板、计划打卡、模考开考 / 交卷；学习日志页还有「最近 7 天小结」「连续学习天数」「错因分布」。一键「复制给 AI 的分析包」或导出 `.md` / `.json`，里面已经写好给 AI 的任务、按题证据表（含错因 / 复盘）、过程信号、最近 400 条日志与可选的最新错误代码，直接丢给任意 AI 就能分析薄弱点并给出未来 7 天计划。
 - **应用内 AI 教练（可选）** — 如果不想手动复制给网页 AI，可以在「学习日志」页配置自己的 OpenAI 兼容接口（DeepSeek / OpenAI / 本地 Ollama 等，一键填入地址与模型，自备 API Key），点「开始 AI 分析」直接在本页拿到诊断回复；回复以纯文本显示、可复制，并自动保存到本机「诊断档案」（最多 10 条）。**API Key 只保存在当前标签页会话，不写入 localStorage / 备份 / 日志**；不配置也完全不影响复制和导出。
-- **自动检查 GitHub 更新** — 启动后自动向 GitHub 查询仓库最新 Release，与当前版本（`package.json` 的 `version`）比较；发现新版本时在右下角弹出提示条，可「下载新版」（优先新 Release 的 zip 资产）、查看「更新说明」或「忽略此版本」。左侧栏底部有「检查更新」入口（手机 / 窄屏在 `?` 使用说明里），可手动检查并看到最新结果；帮助面板里可关闭「启动时自动检查」。检查默认开启，失败时静默不打扰，结果在本机服务内存中缓存 6 小时。
+- **自动检查 GitHub 更新** — 启动后自动向 GitHub 查询仓库最新 Release，与当前版本（`package.json` 的 `version`）比较；发现新版本时在右下角弹出提示条，可「下载新版」（优先新 Release 的便携 EXE，没有 EXE 时用 zip 资产）、查看「更新说明」或「忽略此版本」。左侧栏底部有「检查更新」入口（手机 / 窄屏在 `?` 使用说明里），可手动检查并看到最新结果；帮助面板里可关闭「启动时自动检查」。检查默认开启，失败时静默不打扰，结果在本机服务内存中缓存 6 小时。
+- **Windows 便携 EXE** — 单文件 ~41 MB，内嵌 Node 引擎与完整运行时；双击后自动释放并在本机启动服务、打开 Edge / Chrome 独立应用窗口，不需要安装 Node.js。判题仍需要 g++（会自动在 MSYS2 / MinGW 常见目录查找，或按 `OJ_GXX` 指定）；没有 g++ 时仍可浏览题库、计划、模板和 AI 分析。
 
 | 学习计划（可打卡） | 模板速查 |
 | --- | --- |
@@ -34,6 +35,20 @@
 ![应用内 AI 教练（可选）](docs/screenshots/ai-coach.png)
 
 ![模板脱稿默写模式](docs/screenshots/templates-drill.png)
+
+## Windows 便携版 EXE
+
+不想装 Node.js、也不想看到命令行窗口的同学，直接下载单文件便携 EXE：
+
+**<https://github.com/Arrebol96207/ecnu-oj/releases/download/v2.5.0/ecnu-oj-2.5.0-portable.exe>**（Windows 10/11 x64，约 41 MB，免安装）
+
+- 双击后首次会花几秒准备运行时，然后自动打开工作台窗口（优先 Edge / Chrome 的应用窗口，没有则用默认浏览器）。
+- **仍然需要 g++ 才能判题**：安装 [MSYS2](https://www.msys2.org/) 与 `mingw-w64-ucrt-x86_64-gcc` 后自动识别；其它位置可设置 `OJ_GXX`。只浏览 / 计划 / 模板 / 错题本 / AI 不需要编译器。
+- 运行时与学习数据放在 `%LOCALAPPDATA%\ecnu-oj-workbench\`：`bin\`（引擎）、`runtime\<版本>\`（页面与题库）、`data\submissions\`（提交记录）、`data\tmp\`（判题临时文件）、`data\port.txt`。
+- 笔记、草稿、计划打卡、错因、复习队列、AI 档案、更新偏好等仍在浏览器 `localStorage`，对应地址 `http://127.0.0.1:8207`——与用 `start.bat` / `启动工作台.bat` 启动时同源，**两者可以共用同一套学习记录**。若 8207 被其它程序占用会自动换一个空闲端口并记到 `data\port.txt`（这时 localStorage 会按新端口另起一份）。
+- EXE 未做商业代码签名，Windows 首次运行可能弹出 SmartScreen「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」即可（源码在仓库里，可自行审阅或自行构建）。
+- 新版本发布后，应用内「检查更新」会提示并优先下载新版 EXE；替换旧的 EXE 即可，`%LOCALAPPDATA%\ecnu-oj-workbench\data\` 与浏览器里的学习记录都会保留。
+- 重新构建：`cd desktop && npm install && npm run build`（需要 Node 24、.NET Framework 4 自带的 `csc.exe`；脚本用 Node SEA 把 `public / problems / server.js` 等 55 个运行时文件嵌入引擎，再用 C# 启动器把 gzip 引擎包成单文件 EXE）。产物在 `desktop/dist/`，中间文件在 `desktop/work/`，均不提交仓库。
 
 ## 快速开始（给第一次用的同学）
 
@@ -117,6 +132,7 @@ npm start              # 等价于 node server.js，然后手动打开 http://12
 ├─ tests/                    原始测试输入 / 期望输出（与 problems 同步）
 ├─ ref/ · ref-bin/           参考实现源码与已编译参考程序（用于判题数据交叉验证）
 ├─ src/                      题面 markdown 源文件
+├─ desktop/                  Windows 便携 EXE 打包：Node SEA 引擎入口（sea-entry.cjs）、C# 启动器（launcher.cs）与 build.mjs
 ├─ docs/                     截图、详细维护说明（MAINTENANCE.md）
 ├─ tools/                    自检、构建与数据校验脚本
 ├─ links.json                52 条外链题单数据
@@ -132,7 +148,7 @@ node tools/verify-workbench.mjs          # 17 项：计划解析、打卡、总�
 node tools/verify-journal.mjs            # 12 项：日志记录/裁剪/存储失败兜底、汇总、AI 分析包、周报/错因列、代码开关、XSS 转义、备份白名单
 node tools/verify-review.mjs             # 15 项：错因标签、间隔复习推进/重置/毕业、周报分桶与连续天数、模板默写、AI 报告、总览卡片、备份校验
 node tools/verify-ai.mjs                 # 12 项：AI 配置/档案清洗与转义 + 本机 /api/ai/chat 代理（mock 上游，零外网）：参数校验、错误/连接失败/重定向、key 脱敏
-node tools/verify-update.mjs             # 9 项：版本比较、偏好、提示条转义/链接白名单、/api/update（mock GitHub）：缓存、强制刷新、404/403/坏响应/重定向、拒绝不安全资产
+node tools/verify-update.mjs             # 10 项：版本比较、偏好、提示条转义/链接白名单、/api/update（mock GitHub）：缓存、强制刷新、404/403/坏响应/重定向、资产白名单、EXE 优先
 ```
 
 完整自检（需要 PowerShell 7 的 `pwsh`；Windows PowerShell 5.1 不能正确读取含中文的旧脚本）：
@@ -148,6 +164,7 @@ pwsh -NoProfile -File tools/selfcheck.ps1 -WithUI     # 追加真实 Chrome 回�
 - 错因与间隔复习也做了真实浏览器验证：WA 后错因选择器出现 → 选择「边界 / 溢出」并写复盘 → 刷新 / 切到错题本仍在 → AC 推进到第 1 轮 → 再次 WA 重置 → 模拟到期后总览与错题本队列出现 → 日志页周报 / 错因列 → `.md` / `.json` 导出含新数据、关闭代码后仍不含代码 → 清空日志后错因和复习队列保留。
 - AI 教练与模板默写也做了真实浏览器验证（上游为本机 mock，不调用真实大模型、不需要真实 Key）：快捷填入 / 测试连接 / 开始分析 / 纯文本回复防 XSS / 自动保存档案 / 刷新与跨标签页密钥隔离 / 清空密钥 / 401 错误脱敏 / 删除档案；默写模式答案默认隐藏 → 对照 → 连续 3 次正确变为已掌握 → 再练一次清零 → 查看模式恢复 → 模考时锁定；390 / 1024 宽度无横向溢出。
 - 更新提示也做了真实浏览器验证（mock GitHub API）：启动后自动检查 → 右下角出现新版本提示与正确的下载 / 发布页链接 → 「忽略此版本」→ 刷新不再自动弹 → 左侧栏入口可重新打开 → 帮助面板手动「检查更新」→ 已是最新提示 → 关闭自动检查并刷新（不再请求）→ 重新启用 → 403 限流时显示失败与重试 → 390px 宽度提示条不溢出、侧栏入口隐藏；另外用真实 GitHub API 验证过 `/api/update` 可返回当前发布版本。
+- 便携 EXE 已在隔离数据目录中实际验证：双击启动器释放内嵌引擎并启动内置服务（首次约 2.8 秒）、`/api/instance` 返回版本 2.5.0 与编译器就绪、通过内置服务自测运行与提交判题、提交写入 `data\submissions`、重复启动复用已有服务不产生重复进程；EXE 内嵌引擎与 C# 启动器源码均在 `desktop/`，构建产物不提交仓库。
 - 另有 `tools/verify-browser-modules.mjs`、`verify-templates.mjs`、`verify-render.mjs`、`verify-links.mjs`、`verify-full.ps1`、`verify-independent.mjs` 等专项验证，入口都在 `tools/`。
 - `tools/backup-a/b/c`、`tools/archive`、`tools/screens` 等开发过程备份不随仓库发布。
 
