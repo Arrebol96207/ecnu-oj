@@ -354,28 +354,38 @@
     const mockCard = '<section class="wb-card" id="wb-mock-recent"><div class="wb-card-head"><h2>最近模考</h2>' +
       '<button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="mock">模考中心 →</button></div>' + mockHtml + '</section>';
 
-    // 今日复习（来自间隔复习队列；没有该数据时保持旧版总览不变）
-    let reviewCard = '';
-    const review = data.review || null;
-    if (review) {
-      const due = Array.isArray(review.due) ? review.due : [];
-      const streak = Number(data.streak) || 0;
-      const rows = due.slice(0, 3).map(item =>
-        '<button type="button" class="wb-review-item" data-id="' + esc(item.id) + '" onclick="wbOpenProblem(this.dataset.id)" title="开始重做 ' + esc(item.title || item.id) + '">' +
-        '<span class="wb-review-id">' + esc(item.id) + '</span><span class="wb-review-title">' + esc(item.title || '') + '</span><span class="wb-review-tag">到期</span></button>').join('');
-      const more = due.length > 3 ? '<div class="wb-muted" style="margin-top:6px">还有 ' + (due.length - 3) + ' 道到期，去复习队列查看全部。</div>' : '';
-      reviewCard = '<section class="wb-card" id="wb-review"><div class="wb-card-head"><h2>今日复习</h2>' +
-        (streak > 0 ? '<span class="np-pill">连续学习 ' + streak + ' 天</span>' : '<span class="np-pill">间隔 1 / 3 / 7 / 15 天</span>') + '</div>' +
-        (due.length
-          ? '<div class="wb-review-summary">今天有 <b>' + due.length + '</b> 道到期的题，先独立重做再看题解。</div><div class="wb-review-list">' + rows + more + '</div>'
-          : '<div class="wb-empty-line">今天没有到期的复习' + (Number(review.upcomingCount) ? '，接下来 7 天还有 ' + Number(review.upcomingCount) + ' 道待复习。' : '。') + '</div>') +
-        '<div class="wb-muted" style="margin-top:8px">做错会自动排到明天复习；连续 5 次有效 AC 后自动移出。' +
-        (due.length && Number(review.upcomingCount) ? '接下来 7 天还有 ' + Number(review.upcomingCount) + ' 道。' : '') + '</div>' +
-        '<div style="margin-top:8px"><button type="button" class="wb-btn-arrow" onclick="switchTab(\'wrong\')">查看复习队列 →</button></div></section>';
-    }
+    // 今日任务：复习队列 + 到期模板 + 薄弱考点 + 下一步计划（由 OJCoach 纯函数生成）
+    let dailyCard = '';
+    const todayPlan = data.today || { tasks: [], hiddenReviewCount: 0, estimatedTotal: 0 };
+    const tasks = Array.isArray(todayPlan.tasks) ? todayPlan.tasks : [];
+    const streak = Number(data.streak) || 0;
+    const kindMeta = { review: ['复习', 'review'], template: ['模板', 'template'], weak: ['薄弱', 'weak'], plan: ['计划', 'plan'] };
+    const taskRows = tasks.map(item => {
+      const meta = kindMeta[item.kind] || ['任务', 'other'];
+      let attrs = '', click = '';
+      if (item.action && item.action.type === 'problem') { attrs = ' data-id="' + esc(item.action.id) + '"'; click = 'wbOpenProblem(this.dataset.id)'; }
+      else if (item.action && item.action.type === 'template') { attrs = ' data-name="' + esc(item.action.name) + '"'; click = 'wbOpenDrillCard(this.dataset.name)'; }
+      else { click = "switchTab('plan')"; }
+      return '<button type="button" class="wb-task-item kind-' + meta[1] + '"' + attrs + ' onclick="' + click + '" title="' + esc(item.title + ' · ' + item.reason) + '">' +
+        '<span class="wb-task-kind">' + meta[0] + '</span>' +
+        '<span class="wb-task-copy"><b>' + esc(item.title) + '</b><small>' + esc(item.reason) + '</small></span>' +
+        '<span class="wb-task-min">' + (Number(item.estimateMin) || 0) + ' 分钟</span></button>';
+    }).join('');
+    const hiddenReview = Number(todayPlan.hiddenReviewCount) > 0
+      ? '<div class="wb-muted" style="margin-top:8px">另有 ' + Number(todayPlan.hiddenReviewCount) + ' 道到期题目，<button type="button" class="wb-linkbtn" onclick="switchTab(\'wrong\')">去错题本查看 →</button></div>'
+      : '';
+    const taskSummary = tasks.length
+      ? '<div class="wb-task-summary">按优先级生成 · 共 <b>' + tasks.length + '</b> 项 · 预计约 <b>' + Number(todayPlan.estimatedTotal) + '</b> 分钟</div>' +
+        '<div class="wb-task-list">' + taskRows + '</div>' + hiddenReview
+      : '<div class="wb-empty-line">今天没有到期任务 🎉 可以自由练习，或去错题本安排复习。</div>';
+    dailyCard = '<section class="wb-card wb-daily-card" id="wb-daily-tasks"><div class="wb-card-head"><h2>今日任务</h2>' +
+      (streak > 0 ? '<span class="np-pill">连续学习 ' + streak + ' 天</span>' : '<span class="np-pill">每日行动</span>') + '</div>' +
+      taskSummary +
+      '<div class="wb-muted" style="margin-top:8px">到期复习 → 到期模板 → 薄弱考点 → 计划下一步；按当下数据动态生成。</div>' +
+      '<div style="margin-top:8px"><button type="button" class="wb-btn-arrow" onclick="switchTab(\'wrong\')">查看全部复习队列 →</button></div></section>';
 
     return hero + '<div class="wb-home-grid"><div class="wb-home-col">' + cont + routeCard + tplCard + '</div>' +
-      '<div class="wb-home-col">' + reviewCard + today + weakCard + wrongCard + mockCard + '</div></div>';
+      '<div class="wb-home-col">' + dailyCard + today + weakCard + wrongCard + mockCard + '</div></div>';
   }
 
   // ── 学习计划页 ──
@@ -481,10 +491,20 @@
   }
 
   // 模板脱稿默写：不展示答案，凭记忆写完后展开对照，自评「默写正确 / 再练一次」。
-  function drillStateText(item) {
+  function drillStateText(item, now = Date.now()) {
     if (!item || !item.attempts) return '还没练过';
-    if (item.streak >= 3) return '已掌握 · 连续正确 ' + item.streak + ' 次';
-    return '连续正确 ' + item.streak + ' 次（连续 3 次算掌握）';
+    let text;
+    if (item.streak >= 3) text = '已掌握 · 连续正确 ' + item.streak + ' 次';
+    else if (item.streak > 0) text = '连续正确 ' + item.streak + ' 次（连续 3 次算掌握）';
+    else if (item.lastResult === 'hard') text = '还需巩固（有点难）';
+    else text = '再练一次（连续正确已清零）';
+    if (Number.isFinite(item.due)) {
+      try {
+        const d = new Date(item.due);
+        text += ' · 下次 ' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      } catch {}
+    }
+    return text;
   }
   function renderDrillLibrary(templates, drills) {
     const list = Array.isArray(templates) ? templates : [];
@@ -506,11 +526,13 @@
         '<textarea class="wb-drill-input" rows="3" spellcheck="false" placeholder="先在这里（或纸上）凭记忆默写，再点下方按钮对照答案；不会自动判分。" aria-label="默写 ' + esc(t.name) + '"></textarea>' +
         '<div class="wb-drill-actions"><button type="button" class="tchip" data-drill-name="' + esc(t.name) + '" onclick="wbDrillReveal(this)" aria-expanded="false">对照答案</button></div>' +
         '<div class="wb-drill-answer" hidden><div class="wb-drill-answer-label">参考模板（对照后请诚实自评）</div><pre tabindex="0" aria-label="' + esc(t.name) + ' 参考答案">' + esc(templateBody(t)) + '</pre>' +
-        '<div class="wb-drill-rate"><span class="wb-muted">这次默写对了吗？</span><button type="button" class="tchip ok" data-drill-name="' + esc(t.name) + '" onclick="wbDrillRate(this.dataset.drillName, \'know\')">默写正确 ✓</button>' +
-        '<button type="button" class="tchip" data-drill-name="' + esc(t.name) + '" onclick="wbDrillRate(this.dataset.drillName, \'again\')">没记住，再练一次</button></div></div>' +
+        '<div class="wb-drill-rate"><span class="wb-muted">这次记得怎么样？</span>' +
+        [['again', '没记住'], ['hard', '有点难'], ['good', '记住了'], ['easy', '很简单']].map(([value, label]) =>
+          '<button type="button" class="tchip wb-rate-' + value + '" data-drill-name="' + esc(t.name) + '" data-drill-result="' + value + '" onclick="wbDrillRate(this.dataset.drillName, this.dataset.drillResult)">' + label + '</button>'
+        ).join('') + '</div></div>' +
         '<div class="wb-drill-state wb-muted">' + esc(drillStateText(it)) + (it && it.attempts ? ' · 已练 ' + it.attempts + ' 次' : '') + '</div></article>';
     }).join('');
-    return '<div class="wb-drill-summary"><div><b>默写模式</b><span class="wb-muted">先遮住答案自己写，再展开对照，诚实自评。连续 3 次「默写正确」记为已掌握。</span></div><span class="np-pill" id="wb-drill-progress">已掌握 ' + mastered + ' / ' + list.length + ' · 练过 ' + tried + '</span></div>' +
+    return '<div class="wb-drill-summary"><div><b>默写模式</b><span class="wb-muted">先遮住答案自己写，再展开对照，诚实四档自评（间隔重复）。连续 3 次「记住了 / 很简单」记为已掌握。</span></div><span class="np-pill" id="wb-drill-progress">已掌握 ' + mastered + ' / ' + list.length + ' · 练过 ' + tried + '</span></div>' +
       (list.length ? '<div class="wb-drill-grid">' + cards + '</div>' : '<div class="wb-empty-line">模板加载后开始默写。</div>');
   }
 

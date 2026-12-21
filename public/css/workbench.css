@@ -573,3 +573,52 @@ html[data-theme="dark"] .wb-tpl-card[open]{border-color:#3b5f8e}
   .wb-bar>i,.wb-ring .ring-fill,.wb-route,.wb-plan-option,.wb-day>summary::before,.wb-tpl-card>summary::before{transition:none}
   .wb-plan-option:hover{transform:none}
 }
+
+/* ── v3.0：今日任务中心 / 四档默写评分 / 学习热力图 / 完整学习档案 ── */
+.wb-daily-card{border-color:color-mix(in srgb,var(--wb-accent) 28%,var(--wb-line))}
+.wb-task-summary{font-size:12.5px;color:var(--wb-sub);margin-bottom:8px}
+.wb-task-summary b{color:var(--wb-ink)}
+.wb-task-list{display:flex;flex-direction:column;gap:7px}
+.wb-task-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:46px;padding:8px 10px;border:1px solid var(--wb-line);border-radius:9px;background:var(--wb-card);color:var(--wb-ink);font:inherit;cursor:pointer;transition:background .16s var(--wb-ease),border-color .16s var(--wb-ease)}
+.wb-task-item:hover{border-color:color-mix(in srgb,var(--wb-accent) 45%,var(--wb-line));background:var(--wb-soft)}
+.wb-task-item:focus-visible{outline:2px solid var(--wb-accent);outline-offset:2px}
+.wb-task-kind{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:34px;padding:3px 6px;border-radius:6px;font-size:11px;font-weight:700;letter-spacing:.02em;background:var(--wb-soft);color:var(--wb-accent)}
+.wb-task-item.kind-review .wb-task-kind{background:color-mix(in srgb,var(--wb-warn) 16%,var(--wb-card));color:var(--wb-warn)}
+.wb-task-item.kind-template .wb-task-kind{background:color-mix(in srgb,var(--wb-ok) 15%,var(--wb-card));color:var(--wb-ok)}
+.wb-task-item.kind-plan .wb-task-kind{background:var(--wb-soft);color:var(--wb-sub)}
+.wb-task-copy{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.wb-task-copy b{font-size:12.5px;font-weight:650;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-task-copy small{font-size:11px;color:var(--wb-sub);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-task-min{flex:none;font-size:11px;color:var(--wb-sub);white-space:nowrap}
+.wb-linkbtn{border:none;background:none;padding:0;color:var(--wb-accent);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.wb-rate-again{border-color:color-mix(in srgb,var(--wb-warn) 50%,var(--wb-line))}
+.wb-rate-hard{border-color:color-mix(in srgb,var(--wb-warn) 30%,var(--wb-line))}
+.wb-rate-good{border-color:color-mix(in srgb,var(--wb-ok) 45%,var(--wb-line))}
+.wb-rate-easy{border-color:var(--wb-ok);background:color-mix(in srgb,var(--wb-ok) 12%,var(--wb-card))}
+.wb-drill-focus{outline:2px solid var(--wb-accent);outline-offset:3px}
+.wb-heatmap-card{overflow:hidden}
+.wb-hm-scroll{display:flex;gap:6px;align-items:flex-start;overflow-x:auto;padding:4px 1px 6px;max-width:100%}
+.wb-hm-labels{display:grid;grid-template-rows:repeat(7,11px);gap:3px;flex:none;font-size:9px;line-height:11px;color:var(--wb-sub);width:12px;text-align:right}
+.wb-hm-grid{display:flex;gap:3px;flex:none}
+.wb-hm-week{display:grid;grid-template-rows:repeat(7,11px);gap:3px}
+.wb-hm-cell{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--wb-line)}
+.wb-hm-cell.lv-0{background:color-mix(in srgb,var(--wb-line) 65%,var(--wb-card));opacity:.8}
+.wb-hm-cell.lv-1{background:color-mix(in srgb,var(--wb-accent) 26%,var(--wb-card))}
+.wb-hm-cell.lv-2{background:color-mix(in srgb,var(--wb-accent) 46%,var(--wb-card))}
+.wb-hm-cell.lv-3{background:color-mix(in srgb,var(--wb-accent) 70%,var(--wb-card))}
+.wb-hm-cell.lv-4{background:var(--wb-accent)}
+.wb-hm-cell.future{background:transparent;border:1px dashed var(--wb-line);box-sizing:border-box;opacity:.5}
+.wb-hm-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-top:8px;font-size:11.5px;color:var(--wb-sub)}
+.wb-hm-legend{display:inline-flex;align-items:center;gap:3px;color:var(--wb-sub);font-size:11px}
+.wb-hm-legend .wb-hm-cell{width:10px;height:10px}
+.wb-archive-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 8px}
+.wb-archive-status{margin-top:6px;line-height:1.55;overflow-wrap:anywhere}
+.wb-archive-card code{font-size:11.5px;background:var(--wb-soft);border-radius:4px;padding:1px 4px}
+@media (max-width:720px){
+  .wb-task-copy b,.wb-task-copy small{white-space:normal}
+  .wb-task-min{display:none}
+  .wb-task-item{align-items:flex-start}
+  .wb-hm-cell,.wb-hm-legend .wb-hm-cell{width:10px;height:10px}
+  .wb-hm-week{grid-template-rows:repeat(7,10px)}
+  .wb-hm-labels{grid-template-rows:repeat(7,10px);line-height:10px}
+}

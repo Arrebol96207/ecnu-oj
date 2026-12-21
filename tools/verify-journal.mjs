@@ -241,4 +241,60 @@ test('index.html 已接入日志：脚本、入口、视图、记录钩子、导
   }
 });
 
+test('近 12 周热力图：周一起始、自然日分桶、未来格为 null、level 分档与非法事件过滤', () => {
+  const now = new Date(2026, 11, 22, 12).getTime(); // 2026-12-22 周二
+  const at = (d, h = 10) => new Date(2026, 11, d, h).getTime();
+  const events = [
+    { t: at(22, 9), k: 'open' }, { t: at(22, 11), k: 'run' },
+    { t: at(21, 8), k: 'open' }, { t: at(21, 9), k: 'run' }, { t: at(21, 10), k: 'template' },
+    ...Array.from({ length: 6 }, (_, i) => ({ t: at(20, 8 + i), k: 'open' })),
+    ...Array.from({ length: 10 }, (_, i) => ({ t: at(19, i), k: 'run' })),
+    { t: new Date(2026, 9, 5, 23, 59).getTime(), k: 'plan' }, // 窗口第一天
+    { t: new Date(2026, 9, 4, 23, 59).getTime(), k: 'open' }, // 窗口前一天，忽略
+    { t: 'bad', k: 'open' }, { t: at(22, 8), k: 'hack' }
+  ];
+  const hm = J.activityHeatmap(events, now, 12);
+  assert.equal(hm.weeks.length, 12);
+  assert.ok(hm.weeks.every(w => w.days.length === 7));
+  assert.equal(hm.start, '2026-10-05');
+  assert.equal(hm.end, '2026-12-27');
+  assert.equal(hm.today, '2026-12-22');
+  const cells = hm.weeks.flatMap(w => w.days);
+  assert.equal(cells.filter(Boolean).length, 79); // 10-05 ~ 12-22 含首尾
+  assert.equal(cells.filter(c => c === null).length, 5); // 12-23 ~ 12-27
+  const get = date => cells.find(c => c && c.date === date);
+  assert.deepEqual(get('2026-10-05'), { date: '2026-10-05', count: 1, level: 1 });
+  assert.equal(get('2026-12-22').count, 2); assert.equal(get('2026-12-22').level, 1);
+  assert.equal(get('2026-12-21').count, 3); assert.equal(get('2026-12-21').level, 2);
+  assert.equal(get('2026-12-20').count, 6); assert.equal(get('2026-12-20').level, 3);
+  assert.equal(get('2026-12-19').count, 10); assert.equal(get('2026-12-19').level, 4);
+  assert.equal(get('2026-10-04'), undefined);
+  assert.equal(hm.activeDays, 5);
+  assert.equal(hm.totalEvents, 22);
+  assert.equal(hm.maxCount, 10);
+  // 周一必为第一行
+  assert.equal(new Date(get('2026-10-05').date + 'T12:00:00').getDay(), 1);
+  const empty = J.activityHeatmap([], now, 12);
+  assert.equal(empty.activeDays, 0); assert.equal(empty.totalEvents, 0); assert.equal(empty.maxCount, 0);
+  assert.ok(empty.weeks.flatMap(w => w.days).filter(Boolean).every(c => c.count === 0 && c.level === 0));
+  assert.equal(J.activityHeatmap([], now, 1).weeks.length, 1);
+});
+
+test('热力图卡片与完整学习档案卡片接入日志页（顺序、转义、空状态）', () => {
+  const now = new Date(2026, 11, 22, 12).getTime();
+  const events = [{ t: now, k: 'open', id: '2020a1' }];
+  const html = J.renderPage({ events, problems: [{ id: '2020a1', title: 'A', tags: [], difficulty: 'easy', set: '2020-套一' }], status: {}, exportedAt: now, aiHtml: '<div id="ai-card"></div>', archiveHtml: '<section id="wb-archive">完整学习档案</section>' });
+  assert.ok(html.includes('id="wb-heatmap"'));
+  assert.ok(html.includes('近 12 周学习热力图'));
+  assert.ok(html.includes('活跃 1 天'));
+  assert.ok(html.includes('wb-hm-cell lv-1'));
+  assert.ok(html.includes('id="wb-archive"'));
+  assert.ok(html.indexOf('id="ai-card"') < html.indexOf('id="wb-archive"'));
+  assert.ok(html.indexOf('id="wb-archive"') < html.indexOf('id="wb-heatmap"'));
+  const empty = J.renderPage({ events: [], problems: [], status: {}, exportedAt: now });
+  assert.ok(empty.includes('id="wb-heatmap"'));
+  assert.ok(empty.includes('活跃 0 天'));
+  const model = J.buildModel({ events, problems: [], status: {}, exportedAt: now });
+  assert.ok(model.heatmap && model.heatmap.weeks.length === 12);
+});
 console.log('\n' + (process.exitCode ? '学习日志校验未通过' : '学习日志校验全部通过 ✓ (' + passed + ' 项)'));

@@ -105,7 +105,7 @@ test('index.html 已接线：脚本、AI 卡片注入、全局函数、模板默
     'function wbTplSetDrill', 'function wbDrillReveal', 'function wbDrillRate', 'renderDrillLibrary', 'wbTplDrillMode = false', 'sessionStorage.setItem(\'oj-ai-key\'', 'let wbTplDrillMode = false']) {
     assert.ok(indexHtml.includes(marker), '缺少接线：' + marker);
   }
-  assert.ok(indexHtml.includes("const APP_VERSION = '2.5.1'"));
+  assert.ok(indexHtml.includes("const APP_VERSION = '3.0.0'"));
   const journalJs = fs.readFileSync(path.join(oj, 'public', 'js', 'journal.js'), 'utf8');
   assert.ok(journalJs.includes('if (data.aiHtml) html += data.aiHtml;'));
   const css = fs.readFileSync(path.join(oj, 'public', 'css', 'workbench.css'), 'utf8');

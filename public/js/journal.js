@@ -369,6 +369,45 @@
     return cur > prev ? '增加 ' + (cur - prev) : '减少 ' + (prev - cur);
   }
 
+  // 近 N 周学习热力图（周一起始的本地自然日网格；只统计合法日志事件）
+  function activityHeatmap(events, now = Date.now(), weeks = 12) {
+    const count = Math.max(1, Math.min(26, Math.floor(Number(weeks) || 12)));
+    const today = localDayStart(now);
+    const mondayOffset = (new Date(today).getDay() + 6) % 7;
+    const thisMonday = addLocalDays(today, -mondayOffset);
+    const start = addLocalDays(thisMonday, -(count - 1) * 7);
+    const endTs = addLocalDays(thisMonday, 6);
+    const buckets = new Map();
+    for (let i = 0; i < count * 7; i++) {
+      const ts = addLocalDays(start, i);
+      if (ts > today) break;
+      buckets.set(dateKey(ts), { date: dateKey(ts), count: 0, ts });
+    }
+    for (const ev of validEventList(events)) {
+      const key = dateKey(ev.t);
+      const b = buckets.get(key);
+      if (b) b.count++;
+    }
+    const levelOf = n => n <= 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4;
+    let maxCount = 0, activeDays = 0, totalEvents = 0;
+    const grid = [];
+    for (let w = 0; w < count; w++) {
+      const days = [];
+      for (let d = 0; d < 7; d++) {
+        const ts = addLocalDays(addLocalDays(start, w * 7), d);
+        const b = ts <= today ? buckets.get(dateKey(ts)) : null;
+        if (!b) { days.push(null); continue; }
+        const level = levelOf(b.count);
+        days.push({ date: b.date, count: b.count, level });
+        if (b.count > 0) activeDays++;
+        totalEvents += b.count;
+        if (b.count > maxCount) maxCount = b.count;
+      }
+      grid.push({ days });
+    }
+    return { start: dateKey(start), end: dateKey(endTs), today: dateKey(today), weeks: grid, activeDays, totalEvents, maxCount };
+  }
+
   // 供页面和导出复用的完整数据模型
   function buildModel(data) {
     const events = Array.isArray(data.events) ? data.events : [];
@@ -383,7 +422,9 @@
       r.mistakeNote = m.note;
     }
     const mistakeInfo = mistakeSummary(mistakes);
-    const week = weekSummary(events, data.exportedAt || Date.now());
+    const now = data.exportedAt || Date.now();
+    const week = weekSummary(events, now);
+    const heatmap = activityHeatmap(events, now, 12);
     const signalsList = signals(rows, agg, problems, mistakeInfo);
     const totalProblems = problems.length;
     const solved = problems.filter(p => { const s = status[p.id]; return !!(s && (s.ever_ac || s.verdict === 'AC')); }).length;
@@ -392,7 +433,7 @@
     const planSummary = Array.isArray(data.planSummary) ? data.planSummary : [];
     return {
       events, problems, status, rows, agg, tags, signals: signalsList,
-      mistakes, mistakeSummary: mistakeInfo, week,
+      mistakes, mistakeSummary: mistakeInfo, week, heatmap,
       overview: {
         totalProblems, solved, solvedPct: totalProblems ? Math.round(solved / totalProblems * 100) : 0,
         pending, logDays: agg.days.length, logFirst: agg.firstT, logLast: agg.lastT,
@@ -612,6 +653,7 @@
       '<div class="wb-journal-status wb-muted" id="journal-status" role="status" aria-live="polite">还没有导出。导出的文件名会带日期和时间。</div></div></div></section>';
 
     if (data.aiHtml) html += data.aiHtml;
+    if (data.archiveHtml) html += data.archiveHtml;
 
     // 最近 7 天小结 + 连续学习天数
     const wk = model.week;
@@ -625,6 +667,17 @@
       '<div><b>' + wk.templates + '</b><span>插模板</span></div><div><b>' + wk.planChecks + '</b><span>计划打卡</span></div></div></div>' +
       '<div class="wb-muted" style="margin-top:8px">对比窗口：' + esc(wk.prev.activeDays) + ' 天有记录、' + wk.prev.events + ' 条事件、' + wk.prev.submits + ' 次提交。连续学习天数按有日志的自然日计算；今天还没记录时从昨天往前算。</div></section>';
 
+    // 近 12 周学习热力图（周一起始）
+    const hm = model.heatmap;
+    const hmCols = hm.weeks.map(week => '<div class="wb-hm-week">' + week.days.map(d =>
+      d ? '<i class="wb-hm-cell lv-' + d.level + '" title="' + esc(d.date) + ' · ' + d.count + ' 条记录" aria-label="' + esc(d.date) + '，' + d.count + ' 条记录"></i>'
+        : '<i class="wb-hm-cell future" aria-hidden="true"></i>').join('') + '</div>').join('');
+    const hmLabels = ['一', '', '三', '', '五', '', '日'].map(x => '<span>' + x + '</span>').join('');
+    const hmLegend = '<span class="wb-hm-legend">少 <i class="wb-hm-cell lv-0"></i><i class="wb-hm-cell lv-1"></i><i class="wb-hm-cell lv-2"></i><i class="wb-hm-cell lv-3"></i><i class="wb-hm-cell lv-4"></i> 多</span>';
+    const heatmapCard = '<section class="wb-card wb-heatmap-card" id="wb-heatmap"><div class="wb-card-head"><h2>近 12 周学习热力图</h2><span class="np-pill">活跃 ' + hm.activeDays + ' 天 · ' + hm.totalEvents + ' 条</span></div>' +
+      '<div class="wb-hm-scroll"><div class="wb-hm-labels" aria-hidden="true">' + hmLabels + '</div><div class="wb-hm-grid" role="group" aria-label="近 12 周每日学习日志条数热力图">' + hmCols + '</div></div>' +
+      '<div class="wb-hm-foot"><span>周期 ' + esc(hm.start) + ' ~ ' + esc(hm.end) + '</span>' + hmLegend + '</div>' +
+      '<div class="wb-muted" style="margin-top:6px">每格一天，颜色越深表示当天日志条数越多（≥10 条为最深）；只统计本机学习日志，不代表学习时长。</div></section>';
     // 过程统计 + 信号
     const verdictSummary = fmtVerdicts(agg.verdicts);
     const stats = '<section class="wb-card"><div class="wb-card-head"><h2>过程统计</h2><span class="wb-muted">' + (agg.firstT ? esc(fmtTime(agg.firstT, false)) + ' 起' : '暂无记录') + '</span></div>' +
@@ -654,7 +707,7 @@
     } else rowsHtml = '<div class="wb-empty-line">还没有做题记录。去「题库」打开一道题，日志就会开始记录。</div>';
     const evidence = '<section class="wb-card"><div class="wb-card-head"><h2>按题证据</h2><span class="wb-muted">' + model.rows.length + ' 道题有记录</span></div>' + rowsHtml + '</section>';
 
-    html += weekCard + evidence;
+    html += weekCard + heatmapCard + evidence;
     html += '<div class="wb-journal-grid"><div class="wb-home-col">' + stats + '</div><div class="wb-home-col">' + sigHtml + '</div></div>';
 
     // 时间线
@@ -677,7 +730,7 @@
   const api = {
     LOG_KEY, MAX_EVENTS, MAX_REPORT_EVENTS, KINDS, FILTERS, AI_PROMPT,
     read, add, clear, aggregate, problemRows, tagRows, signals, buildModel,
-    weekSummary, streakDays, mistakeSummary, normalizeMistakes, deltaText,
+    weekSummary, streakDays, mistakeSummary, normalizeMistakes, deltaText, activityHeatmap,
     buildMarkdown, buildJson, renderPage, fmtTime, eventDetail, latestFailed, stripHistoryCode
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

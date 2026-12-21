@@ -161,7 +161,15 @@
           if (!Number.isInteger(item.streak) || item.streak < 0 || item.streak > 5) return '的默写连续次数无效';
           if (!Number.isInteger(item.attempts) || item.attempts < 0 || item.attempts > 9999) return '的默写次数无效';
           if (!Number.isFinite(item.lastAt)) return '的默写时间无效';
-          if (item.lastResult !== 'know' && item.lastResult !== 'again') return '的默写结果无效';
+          if (!['know', 'again', 'hard', 'good', 'easy'].includes(item.lastResult)) return '的默写结果无效';
+          const hasSchedule = ['due', 'interval', 'ease', 'reps', 'lapses'].some(key => key in item);
+          if (hasSchedule) {
+            if (!Number.isFinite(item.due)) return '的默写到期时间无效';
+            if (!Number.isInteger(item.interval) || item.interval < 1 || item.interval > 90) return '的默写间隔无效';
+            if (typeof item.ease !== 'number' || !Number.isFinite(item.ease) || item.ease < 1.3 || item.ease > 2.8) return '的默写难度系数无效';
+            if (!Number.isInteger(item.reps) || item.reps < 0 || item.reps > 9999) return '的默写连续成功次数无效';
+            if (!Number.isInteger(item.lapses) || item.lapses < 0 || item.lapses > 9999) return '的默写遗忘次数无效';
+          }
         }
         return null;
       }

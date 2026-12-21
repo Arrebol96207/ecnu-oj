@@ -265,45 +265,73 @@ test('周报统计：最近 7 天与之前 7 天分桶、AC/自测/题解/模板
   assert.equal(J.deltaText(2, 2), '持平');
 });
 
-test('总览渲染：今日复习卡片（到期列表/空状态/连续天数/转义）与旧调用兼容', () => {
+test('总览渲染：今日任务卡片（优先级/空状态/连续天数/转义）', () => {
   const base = { problems: [], status: {}, plans: [], templates: [], planProgress: {}, activePlan: 'days56' };
-  const old = WB.renderHome(base);
-  assert.ok(!old.includes('id="wb-review"'));
-  const withDue = WB.renderHome({ ...base, streak: 4, review: { due: [{ id: '2020a1', title: '骑车路线' }, { id: '2020a2', title: '<img src=x>' }], dueCount: 2, upcomingCount: 1, total: 3 } });
-  assert.match(withDue, /id="wb-review"/);
-  assert.match(withDue, /连续学习 4 天/);
-  assert.match(withDue, /今天有 <b>2<\/b> 道到期的题/);
-  assert.match(withDue, /&lt;img src=x&gt;/);
-  assert.ok(!withDue.includes('<img src=x>'));
-  const empty = WB.renderHome({ ...base, review: { due: [], dueCount: 0, upcomingCount: 2, total: 2 } });
-  assert.match(empty, /今天没有到期的复习/);
-  assert.match(empty, /接下来 7 天还有 2 道待复习/);
+  const empty = WB.renderHome({ ...base, streak: 4, today: { tasks: [], hiddenReviewCount: 0, estimatedTotal: 0 } });
+  assert.match(empty, /id="wb-daily-tasks"/);
+  assert.match(empty, /连续学习 4 天/);
+  assert.match(empty, /今天没有到期任务/);
+  const withTasks = WB.renderHome({ ...base, streak: 4, today: { hiddenReviewCount: 3, estimatedTotal: 42, tasks: [
+    { id: 'review:2020a1', kind: 'review', title: '2020a1 · 骑车路线', reason: '已逾期 2 天', estimateMin: 12, action: { type: 'problem', id: '2020a1' } },
+    { id: 'template:<img src=x>', kind: 'template', title: '模板默写：<img src=x>', reason: '今天到期 · 已连续正确 1 次', estimateMin: 5, action: { type: 'template', name: '<img src=x>' } },
+    { id: 'weak:2020a2', kind: 'weak', title: '2020a2 · 下一个排列', reason: '薄弱考点：模拟（已过 1/4）', estimateMin: 15, action: { type: 'problem', id: '2020a2' } },
+    { id: 'plan:days56:D1', kind: 'plan', title: '继续学习计划 · 8 周复习计划 D1', reason: '开营 · 已打卡 1/56', estimateMin: 10, action: { type: 'plan' } }
+  ] } });
+  assert.match(withTasks, /wb-task-item kind-review/);
+  assert.match(withTasks, /wb-task-item kind-template/);
+  assert.match(withTasks, /wb-task-item kind-weak/);
+  assert.match(withTasks, /wb-task-item kind-plan/);
+  assert.match(withTasks, /wbOpenDrillCard\(this\.dataset\.name\)/);
+  assert.match(withTasks, /预计约 <b>42<\/b> 分钟/);
+  assert.match(withTasks, /另有 3 道到期题目/);
+  assert.match(withTasks, /&lt;img src=x&gt;/);
+  assert.ok(!withTasks.includes('<img src=x>'));
+  assert.ok(withTasks.includes("switchTab('plan')"));
 });
 
-test('模板默写记录：连续「默写正确」累积，连续 3 次掌握，「再练一次」清零；非法输入与存储失败兜底', () => {
+test('模板默写 SM-2：四档评分、间隔/难度推进与「know」旧别名', () => {
   const s = memoryStorage();
-  let r = R.rateTemplateDrill(s, '万能开头', 'know', T0);
-  assert.equal(r.ok, true); assert.equal(r.item.streak, 1); assert.equal(r.item.attempts, 1); assert.equal(r.item.lastResult, 'know');
+  let r = R.rateTemplateDrill(s, '万能开头', 'good', T0);
+  assert.equal(r.ok, true); assert.equal(r.item.streak, 1); assert.equal(r.item.attempts, 1); assert.equal(r.item.lastResult, 'good');
+  assert.equal(r.item.interval, 1); assert.equal(r.item.ease, 2.5); assert.equal(r.item.reps, 1); assert.equal(r.item.lapses, 0); assert.equal(r.item.due, T0 + R.DAY);
   assert.equal(R.isTemplateMastered(r.item), false);
-  r = R.rateTemplateDrill(s, '万能开头', 'know', T0 + 1); assert.equal(r.item.streak, 2);
-  r = R.rateTemplateDrill(s, '万能开头', 'know', T0 + 2); assert.equal(r.item.streak, 3); assert.equal(R.isTemplateMastered(r.item), true);
-  for (let i = 0; i < 5; i++) r = R.rateTemplateDrill(s, '万能开头', 'know', T0 + 3 + i);
-  assert.equal(r.item.streak, R.MAX_DRILL_STREAK);
-  assert.equal(r.item.attempts, 8);
-  r = R.rateTemplateDrill(s, '万能开头', 'again', T0 + 20);
-  assert.equal(r.item.streak, 0); assert.equal(r.item.attempts, 9); assert.equal(r.item.lastResult, 'again'); assert.equal(R.isTemplateMastered(r.item), false);
+  r = R.rateTemplateDrill(s, '万能开头', 'good', T0 + 1); assert.equal(r.item.streak, 2); assert.equal(r.item.interval, 3); assert.equal(r.item.due, T0 + 1 + 3 * R.DAY);
+  r = R.rateTemplateDrill(s, '万能开头', 'good', T0 + 2); assert.equal(r.item.streak, 3); assert.equal(r.item.interval, 7); assert.equal(R.isTemplateMastered(r.item), true);
+  r = R.rateTemplateDrill(s, '万能开头', 'hard', T0 + 3);
+  assert.equal(r.item.streak, 3); assert.equal(r.item.reps, 4); assert.equal(r.item.interval, 8); assert.equal(r.item.ease, 2.35); assert.equal(r.item.lapses, 0); assert.equal(r.item.due, T0 + 3 + 8 * R.DAY);
+  r = R.rateTemplateDrill(s, '万能开头', 'easy', T0 + 4);
+  assert.equal(r.item.streak, 4); assert.equal(r.item.reps, 5); assert.equal(r.item.interval, 39); assert.equal(r.item.ease, 2.5); assert.equal(r.item.due, T0 + 4 + 39 * R.DAY);
+  r = R.rateTemplateDrill(s, '万能开头', 'again', T0 + 5);
+  assert.equal(r.item.streak, 0); assert.equal(r.item.reps, 0); assert.equal(r.item.interval, 1); assert.equal(r.item.ease, 2.3); assert.equal(r.item.lapses, 1); assert.equal(r.item.attempts, 6); assert.equal(R.isTemplateMastered(r.item), false);
+  r = R.rateTemplateDrill(s, '万能开头', 'know', T0 + 6);
+  assert.equal(r.item.lastResult, 'good'); assert.equal(r.item.streak, 1); assert.equal(r.item.interval, 1); assert.equal(r.item.ease, 2.3);
+  r = R.rateTemplateDrill(s, '前缀和', 'easy', T0);
+  assert.equal(r.item.streak, 1); assert.equal(r.item.interval, 1); assert.equal(r.item.ease, 2.65); assert.equal(r.item.due, T0 + R.DAY);
+  r = R.rateTemplateDrill(s, '前缀和', 'easy', T0 + 1); assert.equal(r.item.interval, 4); assert.equal(r.item.ease, 2.8);
+  r = R.rateTemplateDrill(s, '前缀和', 'easy', T0 + 2); assert.equal(r.item.interval, 9); assert.equal(r.item.ease, 2.8);
   const tmpls = [{ name: '万能开头' }, { name: '前缀和' }, { name: '二分答案' }];
-  R.rateTemplateDrill(s, '前缀和', 'know', T0);
-  assert.deepEqual(R.templateDrillSummary(R.readTemplateDrills(s), tmpls), { mastered: 0, tried: 2, total: 3 });
-  // 非法名称/结果/存储失败
-  assert.equal(R.rateTemplateDrill(s, '', 'know', T0).ok, false);
+  assert.deepEqual(R.templateDrillSummary(R.readTemplateDrills(s), tmpls), { mastered: 1, tried: 2, total: 3 });
+  // dueTemplateDrills：今天结束前到期的模板，按 due 升序
+  const now = T0 + 100;
+  const due = R.dueTemplateDrills({ a: { streak: 0, attempts: 1, lastAt: T0, lastResult: 'again', due: now + 5, interval: 1, ease: 2.5, reps: 0, lapses: 1 }, b: { streak: 0, attempts: 1, lastAt: T0, lastResult: 'good', due: now + 10 * R.DAY, interval: 3, ease: 2.5, reps: 1, lapses: 0 } }, [{ name: 'a' }, { name: 'b' }], now);
+  assert.deepEqual(due.map(x => x.name), ['a']);
+  assert.deepEqual(R.dueTemplateDrills({}, tmpls, now), []);
+});
+
+test('模板默写旧数据迁移、非法输入与存储失败兜底', () => {
+  const s = memoryStorage();
+  const migrated = R.sanitizeTemplateDrills({ '前缀和': { streak: 2, attempts: 3, lastAt: T0, lastResult: 'know' }, 'bad\u0001': { streak: 1, attempts: 1, lastAt: T0, lastResult: 'know' }, 'x': { streak: 9, attempts: 1, lastAt: T0, lastResult: 'know' } });
+  assert.deepEqual(migrated, { '前缀和': { streak: 2, attempts: 3, lastAt: T0, lastResult: 'good', due: T0 + R.DAY, interval: 1, ease: 2.5, reps: 2, lapses: 0 } });
+  assert.deepEqual(R.sanitizeTemplateDrills({ 'a': { streak: 1, attempts: 1, lastAt: T0, lastResult: 'good', due: T0, interval: 0, ease: 2.5, reps: 1, lapses: 0 } }), {});
+  assert.deepEqual(R.sanitizeTemplateDrills({ 'a': { streak: 1, attempts: 1, lastAt: T0, lastResult: 'good', due: T0, interval: 1, ease: 3.5, reps: 1, lapses: 0 } }), {});
+  let r = R.rateTemplateDrill(s, '万能开头', 'good', T0);
+  assert.equal(r.ok, true);
+  assert.equal(R.rateTemplateDrill(s, '', 'good', T0).ok, false);
   assert.equal(R.rateTemplateDrill(s, '万能开头', 'maybe', T0).ok, false);
   s._fail(true);
-  assert.equal(R.rateTemplateDrill(s, '万能开头', 'know', T0).ok, false);
-  assert.equal(R.readTemplateDrills(s)['万能开头'].streak, 0); // 写入失败时保留旧记录
-  assert.equal(R.readTemplateDrills(s)['万能开头'].attempts, 9);
-  // 清洗非法条目
-  assert.deepEqual(R.sanitizeTemplateDrills({ '前缀和': { streak: 2, attempts: 3, lastAt: T0, lastResult: 'know' }, 'bad\u0001': { streak: 1, attempts: 1, lastAt: T0, lastResult: 'know' }, 'x': { streak: 9, attempts: 1, lastAt: T0, lastResult: 'know' } }), { '前缀和': { streak: 2, attempts: 3, lastAt: T0, lastResult: 'know' } });
+  assert.equal(R.rateTemplateDrill(s, '万能开头', 'good', T0 + 1).ok, false);
+  assert.equal(R.readTemplateDrills(s)['万能开头'].streak, 1); // 写入失败时保留旧记录
+  assert.equal(R.readTemplateDrills(s)['万能开头'].attempts, 1);
 });
 
 test('备份白名单：templateDrills / aiConfig / aiReports 可导出导入，非法值被拒绝', () => {
@@ -332,19 +360,21 @@ test('备份白名单：templateDrills / aiConfig / aiReports 可导出导入，
   bad('aiReports', JSON.stringify([{ ...reports[0], content: 'x'.repeat(30001) }]), /诊断内容/);
   bad('aiReports', JSON.stringify([reports[0], reports[0]]), /编号/);
   bad('aiReports', '{}', /档案/);
+  bad('templateDrills', JSON.stringify({ '万能开头': { streak: 1, attempts: 3, lastAt: T0, lastResult: 'good', due: T0, interval: 0, ease: 2.5, reps: 1, lapses: 0 } }), /默写/);
+  bad('templateDrills', JSON.stringify({ '万能开头': { streak: 1, attempts: 3, lastAt: T0, lastResult: 'good', due: T0, interval: 1, ease: 3.5, reps: 1, lapses: 0 } }), /默写/);
   // AI 模块只导出 config 两个字段，不含 key
   assert.equal(JSON.parse(saved.aiConfig).apiKey, undefined);
 });
 
 test('页面接线：脚本、错因选择器、复习队列、提交/存储事件与帮助文案', () => {
   for (const marker of ['js/review.js', 'id="reviewbox"', 'function wbMistakePickerHtml', 'function wbMistakeEditorHtml', 'function wbToggleMistakeTag',
-    'function wbSaveMistakeNote', 'function wbReviewAfterSubmit', 'function wbToggleReviewForProblem', 'function wbRemoveReview', 'function renderReviewQueue', 'function wbReviewHomeData',
+    'function wbSaveMistakeNote', 'function wbReviewAfterSubmit', 'function wbToggleReviewForProblem', 'function wbRemoveReview', 'function renderReviewQueue', 'function wbTodayTasks', 'function wbOpenDrillCard',
     'wbReviewAfterSubmit(id, d, mock);', 'wbMistakePickerHtml(problemNavigation.problemId)', 'renderReviewQueue();', 'wbMistakeEditorHtml(p.id)',
     'wbMistakeControlsHtml', 'wbToggleMistakeTag(this.dataset.mtag, this.dataset.mistakeId)', 'wbSaveMistakeNote(this.value, this.dataset.mistakeId)',
-    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'review: wbReviewHomeData()', "const APP_VERSION = '2.5.1'"]) {
+    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'today: wbTodayTasks()', "const APP_VERSION = '3.0.0'", 'OJCoach.buildTodayTasks', 'wbOpenDrillCard', 'wbArchiveExport', 'wbArchiveImport']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
-  assert.ok(workbenchJs.includes('id="wb-review"'));
+  assert.ok(workbenchJs.includes('id="wb-daily-tasks"'));
   const journalJs = fs.readFileSync(path.join(oj, 'public', 'js', 'journal.js'), 'utf8');
   for (const marker of ['错因复盘', '错因 / 复盘', '最近 7 天', 'mistakeSummary', 'weekSummary']) assert.ok(journalJs.includes(marker), 'journal.js 缺少：' + marker);
   // 样式不再有非法 ? 属性

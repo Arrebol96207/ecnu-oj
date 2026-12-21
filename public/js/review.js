@@ -18,7 +18,12 @@
   const TEMPLATE_DRILLS_KEY = 'templateDrills';
   const MAX_DRILL_STREAK = 5;
   const MASTERED_STREAK = 3;
-  const DRILL_RESULTS = Object.freeze(['know', 'again']);
+  const DRILL_RESULTS = Object.freeze(['again', 'hard', 'good', 'easy']);
+  const DRILL_INTERVALS = Object.freeze([1, 3, 7, 15, 30]);
+  const DRILL_INTERVAL_MAX = 90;
+  const DRILL_EASE_DEFAULT = 2.5;
+  const DRILL_EASE_MIN = 1.3;
+  const DRILL_EASE_MAX = 2.8;
 
   function validId(id) { return typeof id === 'string' && /^[\w-]+$/.test(id); }
   function cleanNote(value) { return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE) : ''; }
@@ -211,8 +216,22 @@
       if (!Number.isInteger(item.streak) || item.streak < 0 || item.streak > MAX_DRILL_STREAK) continue;
       if (!Number.isInteger(item.attempts) || item.attempts < 0 || item.attempts > 9999) continue;
       if (!Number.isFinite(item.lastAt)) continue;
-      if (!DRILL_RESULTS.includes(item.lastResult)) continue;
-      out[name] = { streak: item.streak, attempts: item.attempts, lastAt: item.lastAt, lastResult: item.lastResult };
+      const lastResult = item.lastResult === 'know' ? 'good' : item.lastResult;
+      if (!DRILL_RESULTS.includes(lastResult)) continue;
+      const hasSchedule = ['due', 'interval', 'ease', 'reps', 'lapses'].some(k => k in item);
+      let due, interval, ease, reps, lapses;
+      if (hasSchedule) {
+        if (!Number.isFinite(item.due)) continue;
+        if (!Number.isInteger(item.interval) || item.interval < 1 || item.interval > DRILL_INTERVAL_MAX) continue;
+        if (!Number.isFinite(item.ease) || item.ease < DRILL_EASE_MIN || item.ease > DRILL_EASE_MAX) continue;
+        if (!Number.isInteger(item.reps) || item.reps < 0 || item.reps > 9999) continue;
+        if (!Number.isInteger(item.lapses) || item.lapses < 0 || item.lapses > 9999) continue;
+        due = item.due; interval = item.interval; ease = Math.round(item.ease * 100) / 100; reps = item.reps; lapses = item.lapses;
+      } else {
+        // 旧版（仅 streak/attempts/lastAt/lastResult）平滑迁移：次日到期、默认 ease 2.5。
+        due = item.lastAt + DAY; interval = 1; ease = DRILL_EASE_DEFAULT; reps = Math.min(9999, item.streak); lapses = 0;
+      }
+      out[name] = { streak: item.streak, attempts: item.attempts, lastAt: item.lastAt, lastResult, due, interval, ease, reps, lapses };
     }
     return out;
   }
@@ -233,13 +252,29 @@
     } catch { return false; }
   }
   function rateTemplateDrill(storage, name, result, now = Date.now()) {
+    if (result === 'know') result = 'good';
     if (!validTemplateName(name) || !DRILL_RESULTS.includes(result)) return { ok: false, item: null };
     const all = readTemplateDrills(storage);
     const prev = all[name];
+    const old = prev || { streak: 0, attempts: 0, reps: 0, interval: 1, ease: DRILL_EASE_DEFAULT, lapses: 0 };
+    let streak = old.streak, reps = old.reps, interval = old.interval, ease = old.ease, lapses = old.lapses;
+    if (result === 'again') {
+      streak = 0; reps = 0; interval = 1; lapses += 1; ease = Math.max(DRILL_EASE_MIN, ease - 0.2);
+    } else if (result === 'hard') {
+      reps += 1; interval = Math.max(1, Math.round(interval * 1.2)); ease = Math.max(DRILL_EASE_MIN, ease - 0.15);
+    } else if (result === 'good') {
+      streak = Math.min(MAX_DRILL_STREAK, streak + 1); reps += 1;
+      interval = reps <= DRILL_INTERVALS.length ? DRILL_INTERVALS[reps - 1] : Math.min(DRILL_INTERVAL_MAX, Math.max(interval + 1, Math.round(interval * ease)));
+    } else if (result === 'easy') {
+      streak = Math.min(MAX_DRILL_STREAK, streak + 1); reps += 1;
+      interval = reps <= DRILL_INTERVALS.length ? Math.max(1, Math.round(DRILL_INTERVALS[reps - 1] * 1.3)) : Math.min(DRILL_INTERVAL_MAX, Math.max(interval + 1, Math.round(interval * ease * 1.3)));
+      ease = Math.min(DRILL_EASE_MAX, ease + 0.15);
+    }
+    ease = Math.min(DRILL_EASE_MAX, Math.max(DRILL_EASE_MIN, Math.round(ease * 100) / 100));
+    interval = Math.min(DRILL_INTERVAL_MAX, Math.max(1, Math.round(interval)));
     const item = {
-      streak: result === 'know' ? Math.min(MAX_DRILL_STREAK, (prev ? prev.streak : 0) + 1) : 0,
-      attempts: Math.min(9999, (prev ? prev.attempts : 0) + 1),
-      lastAt: now, lastResult: result
+      streak, attempts: Math.min(9999, old.attempts + 1), lastAt: now, lastResult: result,
+      due: now + interval * DAY, interval, ease, reps: Math.min(9999, reps), lapses: Math.min(9999, lapses)
     };
     all[name] = item;
     if (!writeTemplateDrills(storage, all)) return { ok: false, item: null };
@@ -257,15 +292,30 @@
     }
     return { mastered, tried, total: list.length };
   }
+  function endOfLocalDay(now) {
+    const d = new Date(now);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - 1;
+  }
+  function dueTemplateDrills(drills, templates, now = Date.now()) {
+    const list = Array.isArray(templates) ? templates : [];
+    const byName = drills || {};
+    const limit = endOfLocalDay(now);
+    const due = [];
+    for (const t of list) {
+      const item = t && byName[t.name];
+      if (item && Number.isFinite(item.due) && item.due <= limit) due.push({ ...item, name: t.name });
+    }
+    return due.sort((a, b) => a.due - b.due || a.name.localeCompare(b.name, 'zh-CN'));
+  }
 
   const api = {
     MISTAKE_KEY, REVIEW_KEY, MISTAKE_TAGS, MAX_NOTE, DAY, REVIEW_INTERVALS, MAX_STAGE,
     validId, cleanNote, sanitizeMistakes, readMistakes, writeMistakes, toggleMistakeTag, setMistakeNote,
     sanitizeReviewQueue, readReviewQueue, writeReviewQueue, addReview, removeReview, applySubmit,
     dueItems, upcomingItems, dueLabel, dueDate,
-    TEMPLATE_DRILLS_KEY, MAX_DRILL_STREAK, MASTERED_STREAK, DRILL_RESULTS,
+    TEMPLATE_DRILLS_KEY, MAX_DRILL_STREAK, MASTERED_STREAK, DRILL_RESULTS, DRILL_INTERVALS, DRILL_INTERVAL_MAX, DRILL_EASE_DEFAULT, DRILL_EASE_MIN, DRILL_EASE_MAX,
     validTemplateName, sanitizeTemplateDrills, readTemplateDrills, writeTemplateDrills,
-    rateTemplateDrill, isTemplateMastered, templateDrillSummary
+    rateTemplateDrill, isTemplateMastered, templateDrillSummary, dueTemplateDrills
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.OJReview = api;

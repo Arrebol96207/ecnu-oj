@@ -978,6 +978,8 @@ int main(){
 <script src="js/output-compare.js"></script>
 <script src="js/workbench.js"></script>
 <script src="js/review.js"></script>
+<script src="js/coach.js"></script>
+<script src="js/archive.js"></script>
 <script src="js/ai-coach.js"></script>
 <script src="js/updater.js"></script>
 <script src="js/journal.js"></script>
@@ -5207,7 +5209,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与 AI 诊断：事件记录 + 页面 ── */
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '3.0.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -5340,16 +5342,29 @@ function wbRemoveReview(id){
   else if (problemNavigation.tab === 'home') wbRenderHome();
   else wbRenderActive();
 }
-function wbReviewHomeData(){
+function wbTodayTasks(){
   try {
-    const now = Date.now();
-    const queue = OJReview.readReviewQueue(window.localStorage);
-    const byId = new Map(PROBS.map(p => [p.id, p]));
-    const due = OJReview.dueItems(queue, now).filter(x => byId.has(x.id)).map(x => ({id: x.id, title: byId.get(x.id).title, stage: x.stage, due: x.due}));
-    const upcoming = OJReview.upcomingItems(queue, now, 7).filter(x => byId.has(x.id));
-    const total = Object.keys(queue).filter(id => byId.has(id)).length;
-    return {due, dueCount: due.length, upcomingCount: upcoming.length, total};
-  } catch { return {due: [], dueCount: 0, upcomingCount: 0, total: 0}; }
+    const plans = STUDY?.plans || [];
+    const progress = OJWorkbench.readPlanProgress(window.localStorage);
+    const activeId = OJWorkbench.activePlanId(window.localStorage, plans);
+    const activePlan = plans.find(p => p.id === activeId) || plans[0] || null;
+    let nextPlan = null;
+    if (activePlan){
+      const next = OJWorkbench.findNextDay(activePlan, progress);
+      if (next && next.day){
+        const focus = next.day.fields && next.day.fields[0] ? next.day.fields[0].text : (next.day.label || '');
+        nextPlan = { planId: activePlan.id, planName: activePlan.name, code: next.day.code || next.day.label,
+          focus, done: OJWorkbench.doneCount(progress, activePlan), total: OJWorkbench.totalOf(activePlan) };
+      }
+    }
+    return OJCoach.buildTodayTasks({
+      now: Date.now(), problems: PROBS, status: STATUS,
+      reviewQueue: OJReview.readReviewQueue(window.localStorage),
+      templateDrills: OJReview.readTemplateDrills(window.localStorage),
+      templates: typeof TEMPLATES !== 'undefined' ? TEMPLATES : [],
+      nextPlan
+    });
+  } catch { return {generatedAt: Date.now(), dateKey: '', tasks: [], hiddenReviewCount: 0, estimatedTotal: 0, counts: {}}; }
 }
 function renderReviewQueue(){
   const box = document.getElementById('reviewbox');
@@ -5387,6 +5402,80 @@ function wbPlanSummary(){
   };
 }
 
+let wbArchiveStatus = '还没有导出或导入完整档案。';
+let wbArchiveBusy = false;
+function wbArchiveSetStatus(msg){
+  wbArchiveStatus = msg;
+  const el = document.getElementById('archive-status');
+  if (el) el.textContent = msg;
+}
+function wbArchiveDownload(name, text){
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function wbArchiveExport(){
+  if (wbArchiveBusy) return;
+  wbArchiveBusy = true;
+  try {
+    wbArchiveSetStatus('正在收集提交记录与学习数据…');
+    const r = await fetch('/api/archive/submissions');
+    let server = null;
+    try { server = await r.json(); } catch {}
+    if (!r.ok || !server || !server.ok) throw new Error((server && server.error) || '读取提交记录失败。');
+    const local = studyBackup.collect();
+    const archive = OJArchive.buildArchive({ local, server, appVersion: APP_VERSION });
+    const text = JSON.stringify(archive);
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const name = 'oj-full-archive-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
+    wbArchiveDownload(name, text);
+    const sizeKb = (new Blob([text]).size / 1024).toFixed(1);
+    wbArchiveSetStatus('已导出完整档案：' + server.files.length + ' 个提交文件，约 ' + sizeKb + ' KB。请妥善保管（包含代码与笔记）。');
+  } catch (e) {
+    wbArchiveSetStatus('导出失败：' + e.message);
+  } finally { wbArchiveBusy = false; }
+}
+function wbArchiveImport(){
+  if (wbArchiveBusy) return;
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = '.json,application/json'; input.style.display = 'none';
+  document.body.appendChild(input);
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (!file) return;
+    wbArchiveBusy = true;
+    try {
+      wbArchiveSetStatus('正在读取档案…');
+      if (file.size > 70 * 1024 * 1024) throw new Error('档案超过 70 MB 上限。');
+      const text = await file.text();
+      const parsed = OJArchive.parseArchive(text);
+      if (!parsed.ok) throw new Error(parsed.error);
+      const a = parsed.archive;
+      const n = a.server.files.length, m = Object.keys(a.local.data || {}).length;
+      if (!confirm('将用这个完整档案覆盖本机的学习数据与提交记录。\n\n提交文件：' + n + ' 个\n学习数据：' + m + ' 项\n覆盖前会自动备份当前 submissions。\n\n继续导入？')) {
+        wbArchiveSetStatus('已取消导入，数据未改动。');
+        return;
+      }
+      wbArchiveSetStatus('正在导入提交记录…');
+      const r = await fetch('/api/archive/submissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a.server) });
+      let out = null;
+      try { out = await r.json(); } catch {}
+      if (!r.ok || !out || !out.ok) throw new Error((out && out.error) || '服务端导入失败。');
+      wbArchiveSetStatus('提交记录已恢复，正在导入学习数据…');
+      let localOk = false;
+      try { localOk = !!studyBackup.importText(JSON.stringify(a.local), () => true); } catch {}
+      if (!localOk) throw new Error('提交记录已恢复（旧 submissions 备份：' + (out.backupName || '无') + '），但学习数据写入失败，请检查浏览器存储后重试。');
+      wbArchiveSetStatus('导入完成，正在刷新页面…');
+      location.reload();
+    } catch (e) {
+      wbArchiveSetStatus('导入失败：' + e.message);
+    } finally { wbArchiveBusy = false; }
+  }, { once: true });
+  input.click();
+}
 function wbRenderJournal(){
   const box = document.getElementById('journalbox');
   if (!box || problemNavigation.tab !== 'journal') return;
@@ -5400,6 +5489,7 @@ function wbRenderJournal(){
     status: STATUS,
     mistakes: OJReview.readMistakes(window.localStorage),
     aiHtml: wbAiCardHtml(),
+    archiveHtml: OJArchive.renderCard({ status: wbArchiveStatus }),
     planSummary: ps.plans,
     activePlan: ps.active,
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
@@ -5664,7 +5754,7 @@ function wbDrillReveal(btn){
   btn.setAttribute('aria-expanded', String(show));
 }
 function wbDrillRate(name, result){
-  if (!name || (result !== 'know' && result !== 'again')) return;
+  if (!name || !OJReview.DRILL_RESULTS.includes(result)) return;
   const r = OJReview.rateTemplateDrill(window.localStorage, name, result, Date.now());
   const card = Array.from(document.querySelectorAll('#templatesbox .wb-drill-card')).find(el => el.dataset.drillName === name);
   if (!r.ok){
@@ -5677,17 +5767,28 @@ function wbDrillRate(name, result){
     const badge = card.querySelector('.wb-drill-badge');
     if (badge){ badge.textContent = mastered ? '已掌握' : '连续 ' + it.streak + ' / ' + need; badge.classList.toggle('ok', mastered); }
     const st = card.querySelector('.wb-drill-state');
-    if (st){
-      const label = mastered ? '已掌握 · 连续正确 ' + it.streak + ' 次'
-        : (it.streak ? '连续正确 ' + it.streak + ' 次（连续 ' + need + ' 次算掌握）' : '再练一次（连续正确已清零）');
-      st.textContent = label + ' · 已练 ' + it.attempts + ' 次';
-    }
+    if (st) st.textContent = OJWorkbench.drillStateText(it, Date.now()) + ' · 已练 ' + it.attempts + ' 次';
   }
   const progress = document.getElementById('wb-drill-progress');
   if (progress){
     const s = OJReview.templateDrillSummary(OJReview.readTemplateDrills(window.localStorage), TEMPLATES);
     progress.textContent = '已掌握 ' + s.mastered + ' / ' + s.total + ' · 练过 ' + s.tried;
   }
+}
+function wbOpenDrillCard(name){
+  if (!name) return;
+  if (getMock() || endedMockEditor()){ alert('模考进行中，模板已锁定。请交卷或放弃模考后再打开默写。'); return; }
+  if (!TEMPLATES.some(t => t.name === name)) return;
+  wbTplDrillMode = true;
+  if (problemNavigation.tab !== 'templates') switchTab('templates'); else wbRenderTemplates();
+  const cards = Array.from(document.querySelectorAll('#templatesbox .wb-drill-card'));
+  const card = cards.find(el => el.dataset.drillName === name);
+  if (!card) return;
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const ta = card.querySelector('.wb-drill-input');
+  if (ta) ta.focus({ preventScroll: true });
+  card.classList.add('wb-drill-focus');
+  setTimeout(() => card.classList.remove('wb-drill-focus'), 1800);
 }
 
 /* ── GitHub 更新检查：自动静默检查 + 发现新版本时提示；可在帮助面板关闭自动检查 ── */
@@ -5819,7 +5920,7 @@ function wbRenderHome(){
     lastProblem: lastKey,
     draftLines,
     compilerReady: wbCompilerReady,
-    review: wbReviewHomeData(),
+    today: wbTodayTasks(),
     streak: OJJournal.streakDays(OJJournal.read(window.localStorage), Date.now())
   });
   wbUpdateRailStatus();
@@ -5890,7 +5991,7 @@ function wbRenderTemplates(){
     '<button type="button" class="tchip' + (drill ? '' : ' on') + '" aria-pressed="' + (!drill) + '" onclick="wbTplSetDrill(false)">查看模式</button>' +
     '<button type="button" class="tchip' + (drill ? ' on' : '') + '" aria-pressed="' + drill + '" onclick="wbTplSetDrill(true)">默写模式</button></div>';
   const intro = drill
-    ? '默写模式：先遮住答案，凭记忆写出代码，再展开对照并诚实自评。连续 3 次「默写正确」记为已掌握；进度只保存在本机并随学习数据备份。'
+    ? '默写模式：先遮住答案，凭记忆写出代码，再展开对照并四档自评（没记住 / 有点难 / 记住了 / 很简单）。系统按间隔重复安排下次复习，连续 3 次「记住了 / 很简单」记为已掌握；进度只保存在本机并随学习数据备份。'
     : '内容来自《机考 C++ 模板速查》：万能开头、前缀和、滑动窗口、二分答案、单调栈、并查集、Kruskal、LCA 倍增、BFS、结构体排序、素数筛、完全背包、位运算。点开可看代码并一键复制；做题时也可以回到编辑器用「模板库」直接插入。';
   const content = drill
     ? OJWorkbench.renderDrillLibrary(TEMPLATES, OJReview.readTemplateDrills(window.localStorage))

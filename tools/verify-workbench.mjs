@@ -204,9 +204,10 @@ test('模板默写模式渲染：默认隐藏参考答案、显示进度与自�
     { name: '<img src=x>', hint: '<script>', code: 'int x = 1;' },
     { name: '前缀和', code: 'vector<long long> pre(n+1);' }
   ];
+  const DAY = 86400000;
   const drills = {
-    '万能开头': { streak: 3, attempts: 4, lastAt: T0, lastResult: 'know' },
-    '前缀和': { streak: 1, attempts: 2, lastAt: T0, lastResult: 'know' }
+    '万能开头': { streak: 3, attempts: 4, lastAt: T0, lastResult: 'good', due: T0 + 7 * DAY, interval: 7, ease: 2.5, reps: 3, lapses: 0 },
+    '前缀和': { streak: 1, attempts: 2, lastAt: T0, lastResult: 'good', due: T0 + DAY, interval: 1, ease: 2.5, reps: 1, lapses: 0 }
   };
   const html = WB.renderDrillLibrary(templates, drills);
   assert.equal((html.match(/<article class="wb-drill-card/g) || []).length, 3);
@@ -216,7 +217,10 @@ test('模板默写模式渲染：默认隐藏参考答案、显示进度与自�
   assert.match(html, /data-drill-name="万能开头"/);
   assert.match(html, /<div class="wb-drill-answer" hidden>/);
   assert.match(html, /data-drill-name="万能开头"[^>]*onclick="wbDrillReveal\(this\)"/);
-  assert.match(html, /wbDrillRate\(this\.dataset\.drillName, &quot;|wbDrillRate\(this\.dataset\.drillName, 'know'\)/);
+  assert.match(html, /wbDrillRate\(this\.dataset\.drillName, this\.dataset\.drillResult\)/);
+  for (const r of ['again', 'hard', 'good', 'easy']) assert.ok(html.includes('data-drill-result="' + r + '"'));
+  for (const label of ['没记住', '有点难', '记住了', '很简单']) assert.ok(html.includes(label));
+  assert.match(html, /下次 \d\d-\d\d/);
   assert.match(html, /<textarea class="wb-drill-input"/);
   assert.ok(!html.includes('<img src=x>'));
   assert.ok(!html.includes('<script>'));
@@ -224,6 +228,8 @@ test('模板默写模式渲染：默认隐藏参考答案、显示进度与自�
   assert.ok(html.includes('&lt;script&gt;'));
   assert.equal(WB.drillStateText(null), '还没练过');
   assert.match(WB.drillStateText({ streak: 2, attempts: 2 }), /连续正确 2 次/);
+  assert.match(WB.drillStateText({ streak: 0, attempts: 1, lastResult: 'hard' }), /还需巩固/);
+  assert.match(WB.drillStateText({ streak: 1, attempts: 2, lastResult: 'good', due: T0 + 3 * DAY }), /下次 \d\d-\d\d/);
   const empty = WB.renderDrillLibrary([], {});
   assert.match(empty, /模板加载后开始默写/);
 });

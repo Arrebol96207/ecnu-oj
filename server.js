@@ -26,7 +26,7 @@ const UPDATE_API_BASE = (process.env.OJ_UPDATE_API_BASE || 'https://api.github.c
 // 桌面版（Electron/EXE）把可写数据放到 userData/data；普通 node server.js 默认仍是项目根目录。
 const DATA_DIR = process.env.OJ_DATA_DIR ? path.resolve(process.env.OJ_DATA_DIR) : ROOT;
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
-const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'ai-coach.js', 'review.js', 'updater.js', 'journal.js']
+const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'ai-coach.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js']
   .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
 const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
 // 判题以当前 Windows 用户权限运行。服务固定在回环地址，不能开放到其他设备。
@@ -1393,6 +1393,102 @@ async function getUpdateInfo(force = false) {
   return { ...data, cached: false };
 }
 
+// ── 完整学习档案：submissions 的导出 / 导入（本地 JSON，不含 localStorage；浏览器端负责合并）──
+const ARCHIVE_SUBMISSIONS_KIND = 'ecnu-oj-submissions';
+const ARCHIVE_MAX_FILES = 5000;
+const ARCHIVE_EXPORT_MAX_BYTES = 40 * 1024 * 1024;
+const ARCHIVE_IMPORT_MAX_BODY = 64 * 1024 * 1024;
+const ARCHIVE_IMPORT_MAX_TOTAL = 50 * 1024 * 1024;
+const ARCHIVE_IMPORT_MAX_FILE = 8 * 1024 * 1024;
+function buildSubmissionsArchive() {
+  const files = [];
+  let total = 0;
+  const walk = (dir, rel) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      const childRel = rel ? rel + '/' + entry.name : entry.name;
+      if (childRel === '.gitkeep' || childRel === '_pending-judges' || childRel.startsWith('_pending-judges/')) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        const err = walk(full, childRel);
+        if (err) return err;
+      } else if (entry.isFile()) {
+        let content;
+        try { content = fs.readFileSync(full, 'utf8'); } catch { return '无法读取提交记录文件：' + childRel; }
+        const bytes = Buffer.byteLength(content, 'utf8');
+        if (files.length >= ARCHIVE_MAX_FILES) return '提交记录超过 ' + ARCHIVE_MAX_FILES + ' 个文件，无法导出完整档案。';
+        if (total + bytes > ARCHIVE_EXPORT_MAX_BYTES) return '提交记录超过 40 MB，无法导出完整档案。';
+        total += bytes;
+        files.push({ path: childRel, content });
+      }
+    }
+    return null;
+  };
+  if (fs.existsSync(submissionsDir)) {
+    const err = walk(submissionsDir, '');
+    if (err) return { ok: false, status: 413, error: err };
+  }
+  return { ok: true, kind: ARCHIVE_SUBMISSIONS_KIND, version: 1, appVersion: VERSION, exportedAt: new Date().toISOString(), files };
+}
+function validateSubmissionsArchive(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: '学习档案格式无效。' };
+  if (body.kind !== ARCHIVE_SUBMISSIONS_KIND || body.version !== 1) return { ok: false, error: '不是本工作台导出的提交记录档案，或版本不受支持。' };
+  if (!Array.isArray(body.files)) return { ok: false, error: '档案里缺少提交记录文件列表。' };
+  if (body.files.length > ARCHIVE_MAX_FILES) return { ok: false, error: '档案里的提交记录文件过多（上限 ' + ARCHIVE_MAX_FILES + ' 个）。' };
+  const seen = new Set();
+  const clean = [];
+  let total = 0;
+  for (const item of body.files) {
+    if (!item || typeof item.path !== 'string' || typeof item.content !== 'string') return { ok: false, error: '档案文件条目格式无效。' };
+    const rel = item.path;
+    const segs = rel.split('/');
+    if (rel.length > 240 || !rel.endsWith('.json') || segs.some(seg => !seg || seg === '.' || seg === '..' || !/^[\w.-]+$/.test(seg)) || segs[0] === '_pending-judges') {
+      return { ok: false, error: '档案包含不允许的文件路径：' + rel.slice(0, 80) };
+    }
+    if (seen.has(rel)) return { ok: false, error: '档案包含重复的文件路径：' + rel };
+    seen.add(rel);
+    const chars = Buffer.byteLength(item.content, 'utf8');
+    if (chars > ARCHIVE_IMPORT_MAX_FILE) return { ok: false, error: '档案里的文件过大（单个上限 8 MB）：' + rel };
+    total += chars;
+    if (total > ARCHIVE_IMPORT_MAX_TOTAL) return { ok: false, error: '档案内容过大（上限 50 MB）。' };
+    try {
+      const parsed = JSON.parse(item.content);
+      if (parsed === null || typeof parsed !== 'object') throw new Error('not object');
+    } catch { return { ok: false, error: '档案里的文件不是有效的 JSON 对象：' + rel }; }
+    clean.push({ path: rel, content: item.content });
+  }
+  return { ok: true, files: clean };
+}
+function importSubmissionsArchive(files) {
+  const archiveRoot = path.join(DATA_DIR, 'archive-backups');
+  fs.mkdirSync(archiveRoot, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
+  const backupDir = path.join(archiveRoot, stamp);
+  const temp = path.join(DATA_DIR, '.archive-import-' + process.pid + '-' + Date.now());
+  let backed = false, installed = false;
+  try {
+    fs.mkdirSync(temp, { recursive: true });
+    for (const item of files) {
+      const dest = path.join(temp, ...item.path.split('/'));
+      if (!dest.startsWith(temp + path.sep)) throw new Error('非法文件路径');
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, item.content, 'utf8');
+    }
+    fs.mkdirSync(path.dirname(submissionsDir), { recursive: true });
+    if (fs.existsSync(submissionsDir)) { fs.renameSync(submissionsDir, backupDir); backed = true; }
+    fs.renameSync(temp, submissionsDir);
+    installed = true;
+    if (typeof histCache !== 'undefined' && histCache && typeof histCache.clear === 'function') histCache.clear();
+    return { ok: true, importedFiles: files.length, backupName: backed ? path.basename(backupDir) : null };
+  } catch (e) {
+    try { if (installed && fs.existsSync(submissionsDir)) fs.rmSync(submissionsDir, { recursive: true, force: true }); } catch {}
+    try { if (backed && !fs.existsSync(submissionsDir) && fs.existsSync(backupDir)) fs.renameSync(backupDir, submissionsDir); } catch {}
+    try { fs.rmSync(temp, { recursive: true, force: true }); } catch {}
+    throw e;
+  }
+}
 function route(req, res) {
   const host = req.headers.host;
   if (req.socket.remoteAddress !== HOST || !localHosts.has(host)) {
@@ -1415,6 +1511,20 @@ function route(req, res) {
     }
   }
 
+  if (req.method === 'POST' && p === '/api/archive/submissions') {
+    readJsonBody(req, res, ARCHIVE_IMPORT_MAX_BODY, obj => {
+      const v = validateSubmissionsArchive(obj);
+      if (!v.ok) { sendJson(res, 400, { ok: false, error: v.error }); return; }
+      try {
+        const result = importSubmissionsArchive(v.files);
+        sendJson(res, 200, result);
+      } catch (e) {
+        logErr('导入完整学习档案失败', e);
+        sendJson(res, 500, { ok: false, error: '导入提交记录失败：' + e.message });
+      }
+    }, '档案文件过大（上限 64 MB），请确认选择的是工作台导出的完整学习档案。');
+    return;
+  }
   if (req.method === 'POST' && p === '/api/ai/chat') {
     handleAiChat(req, res);
     return;
@@ -1552,7 +1662,11 @@ function route(req, res) {
       sendJson(res, 200, { app:'ecnu-oj', project_id:projectId, pid:process.pid, version:VERSION, compiler_ready:GXX_FOUND, compiler:GXX_FOUND ? (GXX === 'g++' ? 'g++' : path.basename(GXX)) : null });
       return;
     }
-    if (p === '/api/update') {
+    if (p === '/api/archive/submissions') {
+      const archive = buildSubmissionsArchive();
+      sendJson(res, archive.ok ? 200 : (archive.status || 500), archive);
+      return;
+    }    if (p === '/api/update') {
       getUpdateInfo(url.searchParams.get('force') === '1')
         .then(info => sendJson(res, 200, info))
         .catch(() => sendJson(res, 200, { ok: false, currentVersion: VERSION, error: '检查更新失败，请稍后重试。', cached: false }));

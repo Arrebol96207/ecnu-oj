@@ -96,6 +96,16 @@ Write-Output "════════ 1.59/7 GitHub 更新提示与接口 ═�
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-update.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
+Write-Output ""
+Write-Output "════════ 1.510/7 今日任务中心（优先级 / 薄弱考点 / 到期模板）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-coach.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
+Write-Output ""
+Write-Output "════════ 1.511/7 完整学习档案（localStorage + submissions 导入/导出）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-archive.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
 if (-not $Quick) {
 Write-Output ""
 Write-Output "════════ 1.6/7 自检隔离回归 ════════"

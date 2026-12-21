@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 纯 Node 模块与接口测试（不依赖 g++ / Chrome）
+        shell: pwsh
+        run: |
+          node tools/verify-workbench.mjs
+          node tools/verify-journal.mjs
+          node tools/verify-review.mjs
+          node tools/verify-ai.mjs
+          node tools/verify-update.mjs
+          node tools/verify-coach.mjs
+          node tools/verify-archive.mjs
+          node --test --test-reporter=spec tools/verify-browser-modules.mjs
+
+      - name: 安装构建期依赖 postject
+        run: npm ci --prefix desktop --no-audit --no-fund
+
+      - name: 构建单文件便携 EXE（验证可构建）
+        run: node desktop/build.mjs
+
+      - name: 上传便携 EXE 工件
+        uses: actions/upload-artifact@v4
+        with:
+          name: portable-exe
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+          retention-days: 7
