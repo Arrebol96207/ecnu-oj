@@ -1,0 +1,309 @@
+[
+ {
+  "group": "第 1 周 · C++ 与 STL 打底（D1–D7）",
+  "day": "D1–D7",
+  "items": [
+   {
+    "lcid": "LC 1",
+    "name": "两数之和",
+    "url": "https://leetcode.cn/problems/two-sum/"
+   },
+   {
+    "lcid": "LC 13",
+    "name": "罗马数字转整数",
+    "url": "https://leetcode.cn/problems/roman-to-integer/"
+   },
+   {
+    "lcid": "LC 344",
+    "name": "反转字符串",
+    "url": "https://leetcode.cn/problems/reverse-string/"
+   },
+   {
+    "lcid": "LC 125",
+    "name": "验证回文串",
+    "url": "https://leetcode.cn/problems/valid-palindrome/"
+   },
+   {
+    "lcid": "LC 88",
+    "name": "合并两个有序数组",
+    "url": "https://leetcode.cn/problems/merge-sorted-array/"
+   },
+   {
+    "lcid": "LC 912",
+    "name": "排序数组",
+    "url": "https://leetcode.cn/problems/sort-an-array/"
+   },
+   {
+    "lcid": "LC 169",
+    "name": "多数元素",
+    "url": "https://leetcode.cn/problems/majority-element/"
+   },
+   {
+    "lcid": "LC 242",
+    "name": "有效的字母异位词",
+    "url": "https://leetcode.cn/problems/valid-anagram/"
+   },
+   {
+    "lcid": "LC 56",
+    "name": "合并区间",
+    "url": "https://leetcode.cn/problems/merge-intervals/"
+   },
+   {
+    "lcid": "LC 67",
+    "name": "二进制求和",
+    "url": "https://leetcode.cn/problems/add-binary/"
+   }
+  ]
+ },
+ {
+  "group": "第 2 周 · 模拟 / 前缀和 / 哈希桶（D8–D14）",
+  "day": "D8–D14",
+  "items": [
+   {
+    "lcid": "LC 8",
+    "name": "字符串转换整数 (atoi)",
+    "url": "https://leetcode.cn/problems/string-to-integer-atoi/"
+   },
+   {
+    "lcid": "LC 54",
+    "name": "螺旋矩阵",
+    "url": "https://leetcode.cn/problems/spiral-matrix/"
+   },
+   {
+    "lcid": "LC 303",
+    "name": "区域和检索 - 数组不可变",
+    "url": "https://leetcode.cn/problems/range-sum-query-immutable/"
+   },
+   {
+    "lcid": "LC 724",
+    "name": "寻找数组的中心下标",
+    "url": "https://leetcode.cn/problems/find-pivot-index/"
+   },
+   {
+    "lcid": "LC 560",
+    "name": "和为 K 的子数组",
+    "url": "https://leetcode.cn/problems/subarray-sum-equals-k/"
+   },
+   {
+    "lcid": "LC 454",
+    "name": "四数相加 II",
+    "url": "https://leetcode.cn/problems/4sum-ii/"
+   },
+   {
+    "lcid": "LC 190",
+    "name": "颠倒二进制位",
+    "url": "https://leetcode.cn/problems/reverse-bits/"
+   },
+   {
+    "lcid": "LC 191",
+    "name": "位 1 的个数",
+    "url": "https://leetcode.cn/problems/number-of-1-bits/"
+   }
+  ]
+ },
+ {
+  "group": "第 3 周 · 双指针 / 滑动窗口 / 贪心（D15–D21）",
+  "day": "D15–D21",
+  "items": [
+   {
+    "lcid": "LC 27",
+    "name": "移除元素",
+    "url": "https://leetcode.cn/problems/remove-element/"
+   },
+   {
+    "lcid": "LC 283",
+    "name": "移动零",
+    "url": "https://leetcode.cn/problems/move-zeroes/"
+   },
+   {
+    "lcid": "LC 3",
+    "name": "无重复字符的最长子串",
+    "url": "https://leetcode.cn/problems/longest-substring-without-repeating-characters/"
+   },
+   {
+    "lcid": "LC 209",
+    "name": "长度最小的子数组",
+    "url": "https://leetcode.cn/problems/minimum-size-subarray-sum/"
+   },
+   {
+    "lcid": "LC 11",
+    "name": "盛最多水的容器",
+    "url": "https://leetcode.cn/problems/container-with-most-water/"
+   },
+   {
+    "lcid": "LC 179",
+    "name": "最大数",
+    "url": "https://leetcode.cn/problems/largest-number/"
+   },
+   {
+    "lcid": "LC 134",
+    "name": "加油站",
+    "url": "https://leetcode.cn/problems/gas-station/"
+   }
+  ]
+ },
+ {
+  "group": "第 4 周 · 数据结构 / 数论（D22–D28）",
+  "day": "D22–D28",
+  "items": [
+   {
+    "lcid": "LC 20",
+    "name": "有效的括号",
+    "url": "https://leetcode.cn/problems/valid-parentheses/"
+   },
+   {
+    "lcid": "LC 150",
+    "name": "逆波兰表达式求值",
+    "url": "https://leetcode.cn/problems/evaluate-reverse-polish-notation/"
+   },
+   {
+    "lcid": "LC 496",
+    "name": "下一个更大元素 I",
+    "url": "https://leetcode.cn/problems/next-greater-element-i/"
+   },
+   {
+    "lcid": "LC 84",
+    "name": "柱状图中最大的矩形",
+    "url": "https://leetcode.cn/problems/largest-rectangle-in-histogram/"
+   },
+   {
+    "lcid": "LC 200",
+    "name": "岛屿数量",
+    "url": "https://leetcode.cn/problems/number-of-islands/"
+   },
+   {
+    "lcid": "LC 490",
+    "name": "迷宫",
+    "url": "https://leetcode.cn/problems/the-maze/",
+    "note": "会员题，可用洛谷 P1443 替代"
+   },
+   {
+    "lcid": "P1443",
+    "name": "马的遍历",
+    "url": "https://www.luogu.com.cn/problem/P1443"
+   },
+   {
+    "lcid": "LC 547",
+    "name": "省份数量",
+    "url": "https://leetcode.cn/problems/number-of-provinces/"
+   },
+   {
+    "lcid": "LC 684",
+    "name": "冗余连接",
+    "url": "https://leetcode.cn/problems/redundant-connection/"
+   },
+   {
+    "lcid": "LC 1584",
+    "name": "连接所有点的最小费用",
+    "url": "https://leetcode.cn/problems/min-cost-to-connect-all-points/"
+   },
+   {
+    "lcid": "LC 204",
+    "name": "计数质数",
+    "url": "https://leetcode.cn/problems/count-primes/"
+   }
+  ]
+ },
+ {
+  "group": "第 5 周 · 二分答案 / 动态规划（D29–D35）",
+  "day": "D29–D35",
+  "items": [
+   {
+    "lcid": "LC 704",
+    "name": "二分查找",
+    "url": "https://leetcode.cn/problems/binary-search/"
+   },
+   {
+    "lcid": "LC 34",
+    "name": "查找元素的首尾位置",
+    "url": "https://leetcode.cn/problems/find-first-and-last-position-of-element-in-sorted-array/"
+   },
+   {
+    "lcid": "LC 875",
+    "name": "爱吃香蕉的珂珂",
+    "url": "https://leetcode.cn/problems/koko-eating-bananas/"
+   },
+   {
+    "lcid": "LC 1011",
+    "name": "在 D 天内送达包裹的能力",
+    "url": "https://leetcode.cn/problems/capacity-to-ship-packages-within-d-days/"
+   },
+   {
+    "lcid": "LC 322",
+    "name": "零钱兑换",
+    "url": "https://leetcode.cn/problems/coin-change/"
+   },
+   {
+    "lcid": "LC 279",
+    "name": "完全平方数",
+    "url": "https://leetcode.cn/problems/perfect-squares/"
+   },
+   {
+    "lcid": "LC 494",
+    "name": "目标和",
+    "url": "https://leetcode.cn/problems/target-sum/"
+   },
+   {
+    "lcid": "LC 70",
+    "name": "爬楼梯",
+    "url": "https://leetcode.cn/problems/climbing-stairs/"
+   }
+  ]
+ },
+ {
+  "group": "第 6 周 · 图论进阶 / LCA（D36–D42）",
+  "day": "D36–D42",
+  "items": [
+   {
+    "lcid": "LC 104",
+    "name": "二叉树的最大深度",
+    "url": "https://leetcode.cn/problems/maximum-depth-of-binary-tree/"
+   },
+   {
+    "lcid": "LC 236",
+    "name": "二叉树的最近公共祖先",
+    "url": "https://leetcode.cn/problems/lowest-common-ancestor-of-a-binary-tree/"
+   },
+   {
+    "lcid": "LC 1483",
+    "name": "树节点的第 K 个祖先",
+    "url": "https://leetcode.cn/problems/kth-ancestor-of-a-tree-node/"
+   },
+   {
+    "lcid": "LC 1135",
+    "name": "最低成本连通所有城市",
+    "url": "https://leetcode.cn/problems/connecting-cities-with-minimum-cost/",
+    "note": "会员题，可用洛谷 P3366 替代"
+   },
+   {
+    "lcid": "P3366",
+    "name": "最小生成树",
+    "url": "https://www.luogu.com.cn/problem/P3366"
+   }
+  ]
+ },
+ {
+  "group": "洛谷补充（手感 / 卡时练习）",
+  "day": "随时",
+  "items": [
+   {
+    "lcid": "P1177",
+    "name": "快速排序",
+    "url": "https://www.luogu.com.cn/problem/P1177",
+    "note": "练 IO 速度"
+   },
+   {
+    "lcid": "P1443",
+    "name": "马的遍历",
+    "url": "https://www.luogu.com.cn/problem/P1443",
+    "note": "与第 4 周同一题，随时可练"
+   },
+   {
+    "lcid": "P3366",
+    "name": "最小生成树",
+    "url": "https://www.luogu.com.cn/problem/P3366",
+    "note": "与第 6 周同一题，随时可练"
+   }
+  ]
+ }
+]

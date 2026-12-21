@@ -1,0 +1,85 @@
+{
+ "id": "2020b3",
+ "title": "达到回文数",
+ "set": "2020-套二",
+ "tags": [
+  "模拟"
+ ],
+ "difficulty": "easy",
+ "time_limit_ms": 1000,
+ "statement_md": "# 达到回文数\n\n## 题目描述\n\n给定一个整数 n，从右往左读得到它的反数 m，请你判断 n 与 m 的和 s 是否是一个回文数。回文数是从左往右读和从右往左读结果一样的整数。\n\n若 s 不是一个回文数，则继续判断 s 和它的反数的和是否是一个回文数。重复这一过程，直至达到和为一个回文数为止。\n\n例如，如果 n 为 195，则 m 为 591，s 为 786；再经过以下计算：786+687=1473；1473+3741=5214；5214+4125=9339。在达到回文数 9339 之前总共进行了 4 次加法操作。\n\n对于 n，要求计算出达到回文数之前所进行的加法操作的最小次数和最终达到的回文数。\n\n## 输入描述\n\n一个整数 n。\n\n## 输出描述\n\n共一行，两个整数，表示最小加法次数及最终达到的回文数。\n\n## 样例\n\n输入：\n\n```\n195\n```\n\n输出：\n\n```\n4 9339\n```\n\n195 → 786 → 1473 → 5214 → 9339，共 4 次加法后得到回文数 9339。\n\n## 数据范围\n\n- 1 ≤ n ≤ 10^6\n- 保证 n 本身不是一个回文数\n- 保证对于 n 来说一定能在 1000 次加法操作之前达到回文数，并且在计算过程中的和一定小于 2×10^9\n\n## 来源\n\n华东师大复试上机真题 2020-套二 第 3 题\n\n## 参考实现\n\n```cpp\n#include <iostream>\n#include <stdio.h>\n#include <cstring>\n#include <string>\n#include <cmath>\n#include <map>\n#include <unordered_map>\n#include <unordered_set>\n#include <set>\n#include <stack>\n#include <queue>\n#include <algorithm>\n#include <iomanip>\n#include <sstream>\n#include <numeric>\n#include <vector>\n#include <bitset>\n#include <climits>\nint n;\n\nbool f(std::string & s){\n    for(int i=0, j=s.length()-1; i<j; i++, j--){\n        if(s[i] != s[j]){\n            return false;\n        }\n    }\n    return true;\n}\n\nvoid solve(){\n    int count = 0;\n    std::string s = std::to_string(n);\n    while(!f(s)){\n        ++count;\n        int one = std::stoi(s);\n        std::reverse(s.begin(), s.end());\n        int another = std::stoi(s);\n        int t = one+another;\n        s = std::to_string(t);\n    }\n    std::cout<<count<<\" \" <<s<<\"\\n\";\n}\n\nint main(){\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    std::cin>>n;\n    solve();\n    return 0;\n}\n```\n\n## 思路\n\n按定义直接模拟：把 n 从右往左读得到反数 m，令 `n = n + m`，每做一次加法计数 +1，直到 n 是回文数为止。\n\n## 复杂度\n\n次数很小（样例 195 只用了 4 次），O(次数 × 位数)，空间 O(1)。\n\n## 易错点\n\n- 输出是「**加法次数** + 最终回文数」两个数，顺序别写反；\n- 如果 n 本身就是回文（含个位数、0），次数是 0；\n- 判回文可以对数字取反后比较，别用字符串绕。\n",
+ "tests": [
+  {
+   "name": "sample-1",
+   "input": "195\n",
+   "output": "4 9339\n",
+   "sample": true
+  },
+  {
+   "name": "test-2",
+   "input": "441633\n",
+   "output": "1 777777\n",
+   "sample": false
+  },
+  {
+   "name": "test-3",
+   "input": "320862\n",
+   "output": "1 588885\n",
+   "sample": false
+  },
+  {
+   "name": "test-4",
+   "input": "517353\n",
+   "output": "5 68466486\n",
+   "sample": false
+  },
+  {
+   "name": "test-5",
+   "input": "921934\n",
+   "output": "2 4962694\n",
+   "sample": false
+  },
+  {
+   "name": "test-6",
+   "input": "294600\n",
+   "output": "2 591195\n",
+   "sample": false
+  },
+  {
+   "name": "test-7",
+   "input": "435115\n",
+   "output": "1 946649\n",
+   "sample": false
+  },
+  {
+   "name": "test-8",
+   "input": "100972\n",
+   "output": "1 379973\n",
+   "sample": false
+  },
+  {
+   "name": "test-9",
+   "input": "680244\n",
+   "output": "2 1454541\n",
+   "sample": false
+  },
+  {
+   "name": "test-10",
+   "input": "954649\n",
+   "output": "2 9912199\n",
+   "sample": false
+  },
+  {
+   "name": "test-11",
+   "input": "418943\n",
+   "output": "13 1366446631\n",
+   "sample": false
+  },
+  {
+   "name": "test-12",
+   "input": "999992\n",
+   "output": "9 232101232\n",
+   "sample": false
+  }
+ ]
+}

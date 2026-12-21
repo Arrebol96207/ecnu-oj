@@ -1,0 +1,85 @@
+{
+ "id": "2023-2",
+ "title": "数字猜想",
+ "set": "2023",
+ "tags": [
+  "模拟"
+ ],
+ "difficulty": "easy",
+ "time_limit_ms": 1000,
+ "statement_md": "# 数字猜想\n\n## 题目描述\n\n（题面按原题解代码语义重建，原资料题面缺失）\n\n给定正整数 x，对它反复进行如下操作，直到 x 变为 1：\n\n- 若 x 为奇数，则 x 变为 3x + 1；\n- 若 x 为偶数，则 x 变为 x ÷ 2。\n\n求从输入的 x 变为 1 所需要的操作次数（输入的 x 已经为 1 时，操作次数为 0）。\n\n例如 x = 6：6 → 3 → 10 → 5 → 16 → 8 → 4 → 2 → 1，共 8 次操作。\n\n## 输入描述\n\n输入一行一个正整数 x。\n\n## 输出描述\n\n输出一行一个整数，表示 x 按上述规则变为 1 的操作次数。\n\n## 样例\n\n输入：\n\n```\n6\n```\n\n输出：\n\n```\n8\n```\n\n6 → 3 → 10 → 5 → 16 → 8 → 4 → 2 → 1，共 8 次操作。\n\n## 数据范围\n\n- 1 ≤ x ≤ 10^6\n- 保证按上述规则模拟，x 最终一定变为 1\n\n## 来源\n\n华东师大复试上机真题 2023 第 2 题\n\n## 参考实现\n\n```cpp\n// 按 Collatz 规则模拟计数。\n#include <iostream>\nusing namespace std;\n\nint main() {\n    int x;\n    cin >> x;\n    int count = 0; // 记录操作次数\n\n    // 循环操作直到 x 变为 1\n    while (x != 1) {\n        if (x % 2 == 1) { // 奇数：乘 3 加 1\n            x = 3 * x + 1;\n        } else { // 偶数：除以 2\n            x /= 2;\n        }\n        count++; // 每次操作后计数 +1\n    }\n\n    cout << count << endl;\n    return 0;\n}\n```\n\n## 思路\n\n就按定义模拟（Collatz 猜想）：`x` 为奇数时 `x = 3x + 1`，偶数时 `x = x / 2`，一直做到 `x = 1`，数操作次数。\n\n## 复杂度\n\n操作次数很小（x ≤ 1e6 时最多几百步），O(步数) 。\n\n## 易错点\n\n- `x = 1` 时输出 **0**（已经到 1，不用操作）；\n- `3x + 1` 可能超出 int 的中间值，用 `unsigned long long` / `long long`；\n- 奇偶判断用 `x & 1` 更快，注意运算符优先级。\n",
+ "tests": [
+  {
+   "name": "sample-1",
+   "input": "6\n",
+   "output": "8\n",
+   "sample": true
+  },
+  {
+   "name": "test-2",
+   "input": "1\n",
+   "output": "0\n",
+   "sample": false
+  },
+  {
+   "name": "test-3",
+   "input": "2\n",
+   "output": "1\n",
+   "sample": false
+  },
+  {
+   "name": "test-4",
+   "input": "1000000\n",
+   "output": "152\n",
+   "sample": false
+  },
+  {
+   "name": "test-5",
+   "input": "999999\n",
+   "output": "258\n",
+   "sample": false
+  },
+  {
+   "name": "test-6",
+   "input": "27\n",
+   "output": "111\n",
+   "sample": false
+  },
+  {
+   "name": "test-7",
+   "input": "97\n",
+   "output": "118\n",
+   "sample": false
+  },
+  {
+   "name": "test-8",
+   "input": "871\n",
+   "output": "178\n",
+   "sample": false
+  },
+  {
+   "name": "test-9",
+   "input": "984902\n",
+   "output": "152\n",
+   "sample": false
+  },
+  {
+   "name": "test-10",
+   "input": "230631\n",
+   "output": "442\n",
+   "sample": false
+  },
+  {
+   "name": "test-11",
+   "input": "910107\n",
+   "output": "475\n",
+   "sample": false
+  },
+  {
+   "name": "test-12",
+   "input": "524288\n",
+   "output": "19\n",
+   "sample": false
+  }
+ ]
+}

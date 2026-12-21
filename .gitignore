@@ -1,0 +1,25 @@
+# 运行时产生的本机数据（个人提交记录、日志、缓存）——绝不提交
+/submissions/*
+!/submissions/.gitkeep
+/server.log
+*.log
+/npm-debug.log*
+
+# 依赖与系统文件
+node_modules/
+.DS_Store
+Thumbs.db
+
+# 设计/代理工具缓存
+.hallmark/
+
+# 开发期间的备份、归档和临时截图，不随仓库发布
+/tools/backup-a/
+/tools/backup-b/
+/tools/backup-c/
+/tools/archive/
+/tools/screens/
+/tools/shot-*.cjs
+/tools/debug-*.cjs
+/tools/wb-*.cjs
+*.tmp

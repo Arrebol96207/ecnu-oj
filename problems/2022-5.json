@@ -1,0 +1,86 @@
+{
+ "id": "2022-5",
+ "title": "罗马数字",
+ "set": "2022",
+ "tags": [
+  "贪心",
+  "模拟"
+ ],
+ "difficulty": "easy",
+ "time_limit_ms": 1000,
+ "statement_md": "# 罗马数字\n\n## 题目描述\n\n（题面按原题解代码语义重建，原资料题面缺失）\n\n给定整数 num（1 ≤ num ≤ 3999），输出它的罗马数字表示。罗马数字包含七种基本符号 I=1、V=5、X=10、L=50、C=100、D=500、M=1000，通常按从大到小的顺序累加书写；另有六种减法形式 IV=4、IX=9、XL=40、XC=90、CD=400、CM=900。按数值从大到小贪心匹配即可得到唯一表示。\n\n## 输入描述\n\n一行一个整数 num。\n\n## 输出描述\n\n一行，num 的罗马数字表示。\n\n## 样例\n\n输入：\n\n```\n1994\n```\n\n输出：\n\n```\nMCMXCIV\n```\n\n1994 = 1000 + 900 + 90 + 4 = M + CM + XC + IV。\n\n## 数据范围\n\n- 1 ≤ num ≤ 3999\n\n## 来源\n\n华东师大复试上机真题 2022-第 5 题\n\n## 参考实现\n\n```cpp\n// 罗马数字（参考实现；数值-符号映射从大到小贪心匹配）\n#include <iostream>\n#include <vector>\n#include <string>\nusing namespace std;\n\nint main() {\n    vector<pair<int, string>> roman_map = {\n        {1000, \"M\"},\n        {900, \"CM\"},\n        {500, \"D\"},\n        {400, \"CD\"},\n        {100, \"C\"},\n        {90, \"XC\"},\n        {50, \"L\"},\n        {40, \"XL\"},\n        {10, \"X\"},\n        {9, \"IX\"},\n        {5, \"V\"},\n        {4, \"IV\"},\n        {1, \"I\"}\n    };\n\n    int num;\n    cin >> num;\n\n    string result;\n    for (auto& [val, sym] : roman_map) {\n        while (num >= val) {\n            result += sym;\n            num -= val;\n        }\n        if (num == 0) break;\n    }\n\n    cout << result << endl;\n    return 0;\n}\n```\n\n## 思路\n\n罗马数字就是「13 个（值, 符号）对」的贪心匹配，从大到小看：`1000 M`、`900 CM`、`500 D`、`400 CD`、`100 C`、`90 XC`、`50 L`、`40 XL`、`10 X`、`9 IX`、`5 V`、`4 IV`、`1 I`。\n\n对 num 从最大的开始，能减就减、同时把符号拼上去。\n\n## 复杂度\n\nO(13)，空间 O(1)。\n\n## 易错点\n\n- **六种减法形式（CM/CD/XC/XL/IX/IV）必须作为独立条目按序匹配**，只用 7 个基本符号会得到 IIII 而不是 IV；\n- 顺序必须严格从大到小，否则会错过减法形式；\n- num 范围 1 ≤ num ≤ 3999。\n",
+ "tests": [
+  {
+   "name": "sample-1",
+   "input": "1994\n",
+   "output": "MCMXCIV\n",
+   "sample": true
+  },
+  {
+   "name": "test-2",
+   "input": "1\n",
+   "output": "I\n",
+   "sample": false
+  },
+  {
+   "name": "test-3",
+   "input": "3999\n",
+   "output": "MMMCMXCIX\n",
+   "sample": false
+  },
+  {
+   "name": "test-4",
+   "input": "3888\n",
+   "output": "MMMDCCCLXXXVIII\n",
+   "sample": false
+  },
+  {
+   "name": "test-5",
+   "input": "9\n",
+   "output": "IX\n",
+   "sample": false
+  },
+  {
+   "name": "test-6",
+   "input": "40\n",
+   "output": "XL\n",
+   "sample": false
+  },
+  {
+   "name": "test-7",
+   "input": "90\n",
+   "output": "XC\n",
+   "sample": false
+  },
+  {
+   "name": "test-8",
+   "input": "400\n",
+   "output": "CD\n",
+   "sample": false
+  },
+  {
+   "name": "test-9",
+   "input": "900\n",
+   "output": "CM\n",
+   "sample": false
+  },
+  {
+   "name": "test-10",
+   "input": "1444\n",
+   "output": "MCDXLIV\n",
+   "sample": false
+  },
+  {
+   "name": "test-11",
+   "input": "1999\n",
+   "output": "MCMXCIX\n",
+   "sample": false
+  },
+  {
+   "name": "test-12",
+   "input": "500\n",
+   "output": "D\n",
+   "sample": false
+  }
+ ]
+}

@@ -1,0 +1,85 @@
+{
+ "id": "2022-6",
+ "title": "位运算",
+ "set": "2022",
+ "tags": [
+  "位运算"
+ ],
+ "difficulty": "easy",
+ "time_limit_ms": 1000,
+ "statement_md": "# 位运算\n\n## 题目描述\n\n（题面按原题解代码语义重建，原资料题面缺失）\n\n给定非负整数 x，请将 x 的二进制表示中第 i 位与第 j 位互换（最右边为第 0 位），并输出互换后的结果。若这两位本来相同，直接输出 x。\n\n## 输入描述\n\n一行三个整数 x, i, j。\n\n## 输出描述\n\n一个整数，互换后的结果。\n\n## 样例\n\n输入：\n\n```\n38 2 4\n```\n\n输出：\n\n```\n50\n```\n\n38 的二进制为 100110，第 2 位为 1、第 4 位为 0，互换后为 110010，即 50。\n\n## 数据范围\n\n- 0 ≤ x ≤ 10^9，0 ≤ i, j ≤ 30\n\n## 来源\n\n华东师大复试上机真题 2022-第 6 题\n\n## 参考实现\n\n```cpp\n// 位运算（参考实现；读取两位，不同则异或互换）\n#include <iostream>\nusing namespace std;\n\nint main() {\n    int x, i, j;\n    cin >> x >> i >> j;\n    int biti = (x >> i) & 1;\n    int bitj = (x >> j) & 1;\n    if (biti == bitj) {\n        cout << x;\n    } else {\n        x = x ^ (1 << i);\n        x = x ^ (1 << j);\n        cout << x;\n    }\n    return 0;\n}\n```\n\n## 思路\n\n取出 x 的第 i 位和第 j 位（最右边是第 0 位）：`(x >> i) & 1`、`(x >> j) & 1`。\n\n- 两位**相同**：交换后不变，直接输出 x；\n- 两位**不同**：用异或把两位都翻转即可，`x ^= (1LL << i); x ^= (1LL << j);`。\n\n## 复杂度\n\nO(1)。\n\n## 易错点\n\n- 位下标从 **0** 开始、最右为第 0 位；\n- 移位要用 `1LL << k`（`1 << 31` 在 int 上是未定义行为）；\n- 两位相同时别硬做「先清零再置位」，那样容易写错。\n",
+ "tests": [
+  {
+   "name": "sample-1",
+   "input": "38 2 4\n",
+   "output": "50",
+   "sample": true
+  },
+  {
+   "name": "test-2",
+   "input": "123456789 7 7\n",
+   "output": "123456789",
+   "sample": false
+  },
+  {
+   "name": "test-3",
+   "input": "0 0 30\n",
+   "output": "0",
+   "sample": false
+  },
+  {
+   "name": "test-4",
+   "input": "1000000000 29 0\n",
+   "output": "463129089",
+   "sample": false
+  },
+  {
+   "name": "test-5",
+   "input": "536870912 0 29\n",
+   "output": "1",
+   "sample": false
+  },
+  {
+   "name": "test-6",
+   "input": "12345 1 2\n",
+   "output": "12345",
+   "sample": false
+  },
+  {
+   "name": "test-7",
+   "input": "999999999 30 30\n",
+   "output": "999999999",
+   "sample": false
+  },
+  {
+   "name": "test-8",
+   "input": "999999999 0 30\n",
+   "output": "2073741822",
+   "sample": false
+  },
+  {
+   "name": "test-9",
+   "input": "480982755 18 0\n",
+   "output": "481244898",
+   "sample": false
+  },
+  {
+   "name": "test-10",
+   "input": "1000000000 30 9\n",
+   "output": "2073741312",
+   "sample": false
+  },
+  {
+   "name": "test-11",
+   "input": "1 30 0\n",
+   "output": "1073741824",
+   "sample": false
+  },
+  {
+   "name": "test-12",
+   "input": "536870911 29 28\n",
+   "output": "805306367",
+   "sample": false
+  }
+ ]
+}

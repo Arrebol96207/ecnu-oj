@@ -1,0 +1,87 @@
+{
+ "id": "2023-1",
+ "title": "整数分解",
+ "set": "2023",
+ "tags": [
+  "动态规划",
+  "完全背包",
+  "数论"
+ ],
+ "difficulty": "medium",
+ "time_limit_ms": 1000,
+ "statement_md": "# 整数分解\n\n## 题目描述\n\n（题面按原题解代码语义重建，原资料题面缺失）\n\n给定一个正整数 n，求把 n 表示为若干个素数之和的方案数。\n\n- 素数可以重复使用（如 4 = 2 + 2）；\n- 不关心书写顺序，2 + 3 与 3 + 2 算同一种方案；\n- 每种方案至少使用一个素数，因此当 n 本身无法写成素数之和时方案数为 0（如 n = 1）。\n\n例如 n = 5 时：5 = 5、5 = 2 + 3，共 2 种方案。\n\n## 输入描述\n\n输入一行一个正整数 n。\n\n## 输出描述\n\n输出一行一个整数，表示把 n 表示为若干个素数之和的方案数。\n\n## 样例\n\n输入：\n\n```\n5\n```\n\n输出：\n\n```\n2\n```\n\n5 = 5 与 5 = 2 + 3，共 2 种方案。\n\n## 数据范围\n\n- 1 ≤ n ≤ 300\n- 方案数可能较大，使用 long long 计算与输出\n- 素数指大于 1 且只能被 1 和它自身整除的正整数\n\n## 来源\n\n华东师大复试上机真题 2023 第 1 题\n\n## 参考实现\n\n```cpp\n// 埃氏筛素数 + 完全背包，方案数 long long。\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nconst int MAX_N = 1000;\n\n// 埃氏筛法求 MAX_N 以内的素数\nvector<int> get_primes() {\n    vector<bool> is_prime(MAX_N + 1, true);\n    is_prime[0] = is_prime[1] = false;\n    for (int i = 2; i * i <= MAX_N; ++i) {\n        if (is_prime[i]) {\n            for (int j = i * i; j <= MAX_N; j += i) {\n                is_prime[j] = false;\n            }\n        }\n    }\n    vector<int> primes;\n    for (int i = 2; i <= MAX_N; ++i) {\n        if (is_prime[i]) primes.push_back(i);\n    }\n    return primes;\n}\n\nint main() {\n    int n;\n    cin >> n;\n\n    vector<int> primes = get_primes();\n    vector<long long> dp(n + 1, 0);\n    dp[0] = 1; // 初始状态：拆分 0 有 1 种方案（空方案）\n\n    // 完全背包：逐个素数，正序更新 dp\n    for (int p : primes) {\n        for (int i = p; i <= n; ++i) {\n            dp[i] += dp[i - p];\n        }\n    }\n\n    cout << dp[n] << endl;\n    return 0;\n}\n```\n\n## 思路\n\n把 n 拆成若干个**素数**之和、顺序不计、可以重复——这正是「用素数面额凑出 n」的**完全背包计数**。\n\n`dp[0] = 1`；对每个素数 p（2 到 n），递增地做 `for (s = p; s <= n; ++s) dp[s] += dp[s − p]`。最后 `dp[n]` 就是方案数。\n\n外层枚举「面额」、内层递增枚举容量，保证同一组数只按一种顺序被统计一次（组合而非排列）。\n\n## 复杂度\n\nO(n · π(n))，n ≤ 300 时微不足道。空间 O(n)。\n\n## 易错点\n\n- 内层必须**递增**枚举（完全背包）；写成递减就变成 0/1 背包（每个素数只能用一次）；\n- 两层循环的顺序不能反：反了会把同一组数按不同排列重复计数；\n- n = 1 没有方案，输出 0。\n",
+ "tests": [
+  {
+   "name": "sample-1",
+   "input": "5\n",
+   "output": "2\n",
+   "sample": true
+  },
+  {
+   "name": "test-2",
+   "input": "1\n",
+   "output": "0\n",
+   "sample": false
+  },
+  {
+   "name": "test-3",
+   "input": "2\n",
+   "output": "1\n",
+   "sample": false
+  },
+  {
+   "name": "test-4",
+   "input": "3\n",
+   "output": "1\n",
+   "sample": false
+  },
+  {
+   "name": "test-5",
+   "input": "4\n",
+   "output": "1\n",
+   "sample": false
+  },
+  {
+   "name": "test-6",
+   "input": "299\n",
+   "output": "604188762\n",
+   "sample": false
+  },
+  {
+   "name": "test-7",
+   "input": "300\n",
+   "output": "627307270\n",
+   "sample": false
+  },
+  {
+   "name": "test-8",
+   "input": "297\n",
+   "output": "560363918\n",
+   "sample": false
+  },
+  {
+   "name": "test-9",
+   "input": "233\n",
+   "output": "42917077\n",
+   "sample": false
+  },
+  {
+   "name": "test-10",
+   "input": "200\n",
+   "output": "9845164\n",
+   "sample": false
+  },
+  {
+   "name": "test-11",
+   "input": "6\n",
+   "output": "2\n",
+   "sample": false
+  },
+  {
+   "name": "test-12",
+   "input": "256\n",
+   "output": "112302573\n",
+   "sample": false
+  }
+ ]
+}

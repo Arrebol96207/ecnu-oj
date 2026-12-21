@@ -1,0 +1,1507 @@
+// ═══════════════════════════════════════════════════════════
+// 华师机考真题 OJ — 本地判题服务（零依赖，node server.js 即跑）
+// ═══════════════════════════════════════════════════════════
+const http = require('http');
+const net = require('node:net');
+const { once } = require('node:events');
+const { setTimeout: delay } = require('node:timers/promises');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const { problemShapeError } = require('./problem-schema');
+const { outputMismatch } = require('./public/js/output-compare');
+
+const ROOT = __dirname;
+const projectId = crypto.createHash('sha256').update(fs.realpathSync(ROOT)).digest('hex');
+const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'editor-lines.js', 'output-compare.js', 'workbench.js']
+  .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
+const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
+// 判题以当前 Windows 用户权限运行。服务固定在回环地址，不能开放到其他设备。
+const HOST = '127.0.0.1';
+if (process.env.OJ_HOST && process.env.OJ_HOST !== HOST) {
+  console.error('判题服务仅支持本机访问。请清除 OJ_HOST 后重新启动。');
+  process.exit(1);
+}
+const localHosts = new Set();
+const problemsDir = path.join(ROOT, 'problems');
+const submissionsDir = path.join(ROOT, 'submissions');
+// mingw ld 无法在含中文的路径下生成输出文件，判题临时目录必须用 ASCII 路径
+const tmpDir = path.join(os.tmpdir(), 'ecnu-oj-judge');
+
+// ── 编译器发现 ──
+// 很多人的 g++ 装在 MSYS2 / MinGW 里却没有加入系统 PATH（双击 start.bat 直接失败）。
+// 这里优先用显式指定的 OJ_GXX，其次在 PATH 里找，最后在 Windows 常见安装位置找。
+// 找到后把它的目录补进 PATH：g++ 的子进程和编译出来的 exe 都需要同目录的 DLL。
+// 自检的「缺编译器」探针会设置 OJ_DISABLE_GXX_DISCOVERY=1 来模拟没有编译器的机器。
+function resolveGxx() {
+  if (process.env.OJ_GXX) return { command: process.env.OJ_GXX, found: true };
+  const exeName = process.platform === 'win32' ? 'g++.exe' : 'g++';
+  const dirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    // PATH 里能找到时继续用名字 'g++' 调起（保持原有行为，也方便测试用 preload 拦截 spawn）。
+    try { if (fs.statSync(path.join(dir, exeName)).isFile()) return { command: 'g++', found: true }; } catch {}
+  }
+  if (process.platform === 'win32' && process.env.OJ_DISABLE_GXX_DISCOVERY !== '1') {
+    const roots = [process.env.MSYS2_ROOT, process.env.MINGW_ROOT, 'C:\\msys64', 'C:\\msys2', 'C:\\mingw64', 'C:\\MinGW', 'C:\\TDM-GCC-64', 'C:\\Strawberry\\c'].filter(Boolean);
+    const subs = ['mingw64\\bin', 'ucrt64\\bin', 'mingw32\\bin', 'clang64\\bin', 'bin'];
+    for (const root of roots) {
+      for (const sub of subs) {
+        const candidate = path.join(root, sub, exeName);
+        try {
+          if (fs.statSync(candidate).isFile()) {
+            process.env.PATH = path.dirname(candidate) + path.delimiter + (process.env.PATH || '');
+            return { command: candidate, found: true };
+          }
+        } catch {}
+      }
+    }
+  }
+  return { command: 'g++', found: false };
+}
+const GXX_INFO = resolveGxx();
+const GXX = GXX_INFO.command;
+const GXX_FOUND = GXX_INFO.found;
+
+// ── 题目缓存（按 mtime 失效：改完 problems/*.json 无需重启服务）──
+const cache = new Map();
+// 正式套卷的清单独立于题目文件，题目缺失或无法解析时仍能识别原套卷。
+const OFFICIAL_ROSTERS = new Map([
+  ['2020-套一', ['2020a1', '2020a2', '2020a3', '2020a4', '2020a5']],
+  ['2020-套二', ['2020b1', '2020b2', '2020b3', '2020b4', '2020b5']],
+  ['2021', ['2021-1', '2021-2', '2021-3', '2021-5', '2021-6']],
+  ['2022', ['2022-1', '2022-2', '2022-3', '2022-4', '2022-5', '2022-6']],
+  ['2023', ['2023-1', '2023-2', '2023-3']],
+  ['2024', ['2024-1', '2024-2', '2024-3']],
+  ['2025', ['2025-1', '2025-2', '2025-3', '2025-4', '2025-5', '2025-6', '2025-7', '2025-8']]
+]);
+const OFFICIAL_IDS = new Set([...OFFICIAL_ROSTERS.values()].flat());
+const SET_ORDER = [...OFFICIAL_ROSTERS.keys()];
+const naturalKey = id => id.replace(/\d+/g, digits => digits.padStart(8, '0'));
+function compareProblemIds(a, b) {
+  const left = naturalKey(a), right = naturalKey(b);
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+// 读题：只区分「读不到」和「读到了但内容有问题」，坏文件不会抛到调用方
+function readProblem(id) {
+  const file = path.join(problemsDir, id + '.json');
+  let st;
+  try { st = fs.statSync(file); } catch { cache.delete(id); return { ok: false, reason: 'not-found' }; }
+  const hit = cache.get(id);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit.result;
+  let result;
+  try {
+    const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const shapeErr = problemShapeError(p, id);
+    result = shapeErr ? { ok: false, reason: 'malformed', detail: shapeErr, set:p?.set } : { ok: true, data: p };
+  } catch (e) {
+    result = { ok: false, reason: 'malformed', detail: 'JSON 解析失败：' + e.message };
+  }
+  // 自检会**故意**造坏题目文件来验证降级路径（每轮几十次）。那些噪音会把真问题淹了，
+  // 所以探针题目（zz* / __* 前缀）单独标注——日志里出现不带 [探针] 的「题目文件有问题」才是真出事。
+  const isProbe = /^(zz|__)/.test(id);
+  if (!result.ok) logErr((isProbe ? '[探针] 题目文件有问题 ' : '题目文件有问题 ') + id + '.json', new Error(result.detail));
+  cache.set(id, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, result });
+  return result;
+}
+function loadProblem(id) {
+  const r = readProblem(id);
+  if (!r.ok) throw new Error(r.detail || '题目不存在');
+  return r.data;
+}
+function readCatalog() {
+  const problems = [], broken = [];
+  if (!fs.existsSync(problemsDir)) return {problems, broken};
+  for (const file of fs.readdirSync(problemsDir)) {
+    if (!file.endsWith('.json')) continue;
+    const id = file.slice(0, -5);
+    const result = readProblem(id);
+    if (!result.ok) {
+      if (result.reason === 'malformed') broken.push({id, set:result.set, detail:result.detail});
+      continue;
+    }
+    const {title, set, tags, difficulty, time_limit_ms, tests} = result.data;
+    problems.push({id, title, set, tags:tags || [], difficulty:difficulty || 'medium', time_limit_ms, test_count:tests.length});
+  }
+  const order = set => (SET_ORDER.indexOf(set) + 1) || 99;
+  problems.sort((a, b) => order(a.set) - order(b.set) || compareProblemIds(a.id, b.id));
+  return {problems, broken};
+}
+
+// ── 提交历史 ──
+function readJsonFile(file, def) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return def; }
+}
+const HISTORY_LIMIT = 50;
+const TOTALS_FILE = path.join(submissionsDir, '_totals.json');
+const MOCK_EVENTS_DIR = path.join(submissionsDir, '_mock-events');
+const PENDING_SUBMISSIONS_DIR = path.join(submissionsDir, '_pending-judges');
+const MOCK_SESSIONS_DIR = path.join(submissionsDir, '_mock-sessions');
+const isUuid = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+const histCache = new Map();
+const historyVerdicts = new Set(['AC', 'WA', 'CE', 'RE', 'TLE', 'IE', 'PE', 'MLE', 'OLE']);
+
+function validHistoryRecord(rec) {
+  return rec && typeof rec === 'object' && !Array.isArray(rec) &&
+    historyVerdicts.has(rec.verdict) && Number.isSafeInteger(rec.time) &&
+    (rec.code == null || typeof rec.code === 'string') &&
+    (rec.ce_items == null || (Array.isArray(rec.ce_items) && rec.ce_items.every(item => item && typeof item === 'object'))) &&
+    (rec.fail == null || (typeof rec.fail === 'object' && !Array.isArray(rec.fail)));
+}
+
+function submissionId(rec) {
+  if (typeof rec.submission_id === 'string' && /^[\w-]+$/.test(rec.submission_id)) return rec.submission_id;
+  // 旧文件按记录内容得到固定编号。读取旧记录时无需修改原文件。
+  return 'legacy-' + crypto.createHash('sha256').update(JSON.stringify(rec)).digest('hex');
+}
+
+function readHistory(id) {
+  const file = path.join(submissionsDir, id + '.json');
+  let st;
+  try { st = fs.statSync(file); }
+  catch (e) { histCache.delete(id); return { records: [], broken: e.code !== 'ENOENT' }; }
+  const hit = histCache.get(id);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit;
+  let records = [], broken = false;
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (Array.isArray(data)) {
+      records = data.filter(validHistoryRecord).map(rec => ({ ...rec, submission_id: submissionId(rec) }));
+      broken = records.length !== data.length;
+    } else broken = true;
+  } catch { broken = true; }
+  const history = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, records, broken };
+  histCache.set(id, history);
+  return history;
+}
+
+function briefRec(rec) {
+  return {
+    submission_id: rec.submission_id, verdict: rec.verdict, time: rec.time, cases: rec.cases,
+    ...(rec.sessionId && {sessionId: rec.sessionId}),
+    max_ms: rec.max_ms, compile_ms: rec.compile_ms, cached: rec.cached,
+    has_code: !!rec.code, has_fail: !!rec.fail, ce: rec.ce, ce_items: rec.ce_items
+  };
+}
+
+function readTotals() {
+  const raw = readJsonFile(TOTALS_FILE, null);
+  const totals = Object.create(null);
+  const valid = raw && typeof raw === 'object' && !Array.isArray(raw);
+  if (!valid) return { totals, broken: fs.existsSync(TOTALS_FILE) };
+  for (const [id, value] of Object.entries(raw)) {
+    const count = value && typeof value === 'object' ? value.n : value;
+    const n = typeof count === 'number' || typeof count === 'string' ? Number(count) : 0;
+    totals[id] = {
+      n: Number.isSafeInteger(n) && n > 0 ? n : 0,
+      ac: value?.ac === true
+    };
+  }
+  return { totals, broken: false };
+}
+
+function historyProgress(records, total) {
+  const latest = records[0];
+  // 新记录携带最近的练习 AC，源码历史裁剪后仍可识别已补做的题。
+  let lastPracticeAc = Number.isSafeInteger(latest?.last_practice_ac) ? latest.last_practice_ac : 0;
+  for (const record of records) {
+    if (record.verdict === 'AC' && !record.sessionId) lastPracticeAc = Math.max(lastPracticeAc, record.time);
+  }
+  return {
+    lastPracticeAc,
+    n: Math.max(total?.n || 0, Number.isSafeInteger(latest?.total_attempts) ? latest.total_attempts : 0, records.length),
+    ac: !!(total?.ac || latest?.ever_ac === true || records.some(rec => rec.verdict === 'AC'))
+  };
+}
+
+function writeJsonAtomic(file, data) {
+  const temp = file + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(temp, JSON.stringify(data, null, 1), { flag: 'wx' });
+    fs.renameSync(temp, file);
+  } finally {
+    try { fs.unlinkSync(temp); } catch {}
+  }
+}
+
+function readMockEvents(id) {
+  let events;
+  try { events = JSON.parse(fs.readFileSync(path.join(MOCK_EVENTS_DIR, id + '.json'), 'utf8')); }
+  catch (e) {
+    if (e.code === 'ENOENT') return new Map();
+    throw e;
+  }
+  if (!Array.isArray(events)) throw new Error('模考计分记录格式错误');
+  const byAttempt = new Map();
+  for (const event of events) {
+    if (!event || !Number.isSafeInteger(event.attempt) || event.attempt <= 0 ||
+        !Number.isSafeInteger(event.time) || !historyVerdicts.has(event.verdict) ||
+        (event.sessionId !== undefined && (!isUuid(event.sessionId) || !isUuid(event.submission_id))) ||
+        byAttempt.has(event.attempt)) {
+      throw new Error('模考计分记录含无效条目');
+    }
+    byAttempt.set(event.attempt, event);
+  }
+  return byAttempt;
+}
+
+function archiveMockEvents(id, records, total) {
+  const evicted = records.slice(HISTORY_LIMIT - 1);
+  if (!evicted.length) return;
+  const events = readMockEvents(id);
+  evicted.forEach((rec, i) => {
+    const attempt = total - (HISTORY_LIMIT - 1) - i;
+    events.set(attempt, {
+      attempt, time: rec.time, verdict: rec.verdict,
+      ...(rec.sessionId && { sessionId: rec.sessionId, submission_id: rec.submission_id })
+    });
+  });
+  fs.mkdirSync(MOCK_EVENTS_DIR, { recursive: true });
+  // 先保存已落盘的旧记录，再裁剪源码存档。若裁剪写入失败，结算仍以存档中的这几次为准。
+  writeJsonAtomic(path.join(MOCK_EVENTS_DIR, id + '.json'), Array.from(events.values()));
+}
+
+// 用记录目录的实际路径协调本机实例。Windows 会在进程退出时释放命名管道。
+function submissionScope() {
+  fs.mkdirSync(submissionsDir, { recursive: true });
+  const real = fs.realpathSync.native(submissionsDir);
+  const key = process.platform === 'win32' ? real.toLowerCase() : real;
+  return crypto.createHash('sha256').update(key).digest('hex');
+}
+
+async function bindLocalLock(name) {
+  const endpoint = process.platform === 'win32' ? '\\\\.\\pipe\\' + name
+    : process.platform === 'linux' ? '\0' + name
+    : path.join(os.tmpdir(), 'ecnu-oj-' + crypto.createHash('sha256').update(name).digest('hex').slice(0, 24) + '.sock');
+  const lock = net.createServer(connection => connection.destroy());
+  lock.listen({ path: endpoint, exclusive: true });
+  await once(lock, 'listening');
+  return lock;
+}
+
+function releaseLocalLock(lock) {
+  return new Promise(resolve => lock.close(resolve));
+}
+
+async function withHistoryLock(action, deadline = performance.now() + 10000) {
+  const scope = submissionScope();
+  let lock;
+  for (;;) {
+    try {
+      lock = await bindLocalLock('ecnu-oj-history-' + scope);
+      break;
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) {
+        throw Object.assign(new Error('等待写入提交记录超时，请重试。'), { code: 'OJ_HISTORY_BUSY' });
+      }
+      await delay(Math.min(25, remaining));
+    }
+  }
+  try { return await action(scope); }
+  finally { await releaseLocalLock(lock); }
+}
+
+const submissionLockName = (scope, token) => 'ecnu-oj-pending-' + scope.slice(0, 32) + '-' + token;
+
+function registerSubmission(id, sessionId) {
+  return withHistoryLock(async scope => {
+    const session = sessionId ? readMockSession(sessionId) : null;
+    const time = Date.now();
+    if (session) {
+      if (session.end !== undefined || time < session.start || time >= session.start + session.durMs) {
+        throw requestError(409, '本场模考已停止接收提交，请到模考页查看成绩。');
+      }
+      if (!session.problemIds.includes(id)) throw requestError(409, id + ' 不在本场模考题单中。');
+    }
+    const token = crypto.randomUUID();
+    const lock = await bindLocalLock(submissionLockName(scope, token));
+    const file = path.join(PENDING_SUBMISSIONS_DIR, token + '.json');
+    try {
+      fs.mkdirSync(PENDING_SUBMISSIONS_DIR, { recursive: true });
+      const entry = { id, time, ...(sessionId && { sessionId }) };
+      writeJsonAtomic(file, entry);
+      return { file, lock, token, entry };
+    } catch (error) {
+      await releaseLocalLock(lock);
+      throw error;
+    }
+  });
+}
+
+function removePendingMarker(file) {
+  try { fs.unlinkSync(file); }
+  catch (error) { if (error.code !== 'ENOENT') logErr('清理判题登记失败', error); }
+}
+
+function readPendingEntry(file) {
+  let entry;
+  try { entry = JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  if (!entry || typeof entry.id !== 'string' || !Number.isSafeInteger(entry.time)) {
+    throw new Error('判题登记格式错误');
+  }
+  return entry;
+}
+
+async function checkPendingSubmissions(scope, ids, { start, end, sessionId }) {
+  let files;
+  try { files = fs.readdirSync(PENDING_SUBMISSIONS_DIR); }
+  catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
+  for (const name of files) {
+    if (!name.endsWith('.json') || !isUuid(name.slice(0, -5))) continue;
+    const token = name.slice(0, -5);
+    const file = path.join(PENDING_SUBMISSIONS_DIR, name);
+    const entry = readPendingEntry(file);
+    if (!entry || entry.sessionId !== sessionId || !ids.has(entry.id) || entry.time < start || entry.time > end) continue;
+    let probe;
+    try { probe = await bindLocalLock(submissionLockName(scope, token)); }
+    catch (error) { if (error.code === 'EADDRINUSE') return { waiting: true }; throw error; }
+    try {
+      if (sessionId) {
+        // 判题实例可能在读取登记后才提交结果或删除登记，拿到该登记的锁后须重读。
+        const current = readPendingEntry(file);
+        if (!current) continue;
+        const record = current.record;
+        if (record) {
+          if (!validHistoryRecord(record) || record.submission_id !== token ||
+              record.sessionId !== sessionId || record.time !== entry.time) {
+            return { error: entry.id + ' 的待补记提交无法读取，本场暂不能结算。' };
+          }
+          appendHistoryLocked(entry.id, record, true);
+        } else if (!alreadyRecorded(entry.id, token)) {
+          return { error: entry.id + ' 有提交已受理，但判题结果未能保存。本场暂不能准确结算。' };
+        }
+      }
+      removePendingMarker(file);
+    } catch (error) {
+      logErr('补记模考提交失败 ' + entry.id, error);
+      return { error: entry.id + ' 的提交尚未入档，请恢复提交记录的写入后重试结算。' };
+    } finally {
+      await releaseLocalLock(probe);
+    }
+  }
+  return {};
+}
+
+function alreadyRecorded(id, token, records = readHistory(id).records, total = historyProgress(records, readTotals().totals[id]).n) {
+  if (records.some(rec => rec.submission_id === token)) return true;
+  const archivedCount = total - records.length;
+  if (archivedCount <= 0) return false;
+  for (const event of readMockEvents(id).values()) {
+    if (event.attempt <= archivedCount && event.submission_id === token) return true;
+  }
+  return false;
+}
+
+function appendHistoryLocked(id, record, recovering = false) {
+  const history = readHistory(id);
+  if (history.broken) throw new Error('提交记录文件有损坏条目，需修复后才能追加记录');
+  const { totals, broken: totalsBroken } = readTotals();
+  const progress = historyProgress(history.records, totals[id]);
+  // 恢复时可能碰到上次已经写入历史、但尚未删除的登记。
+  if (recovering && alreadyRecorded(id, record.submission_id, history.records, progress.n)) return;
+  const lastPracticeAc = record.verdict === 'AC' && !record.sessionId
+    ? Math.max(progress.lastPracticeAc, record.time) : progress.lastPracticeAc;
+  const next = {
+    ...record,
+    total_attempts: progress.n + 1,
+    ever_ac: progress.ac || record.verdict === 'AC',
+    ...(lastPracticeAc > 0 && {last_practice_ac:lastPracticeAc})
+  };
+  archiveMockEvents(id, history.records, progress.n);
+  writeJsonAtomic(path.join(submissionsDir, id + '.json'), [next, ...history.records].slice(0, HISTORY_LIMIT));
+  histCache.delete(id);
+  // 新记录同时保存累计状态。计数文件写入失败时，统计可从已落盘的记录恢复。
+  totals[id] = { n: next.total_attempts, ac: next.ever_ac };
+  try { if (!totalsBroken) writeJsonAtomic(TOTALS_FILE, totals); }
+  catch (e) { logErr('更新提交总次数失败', e); }
+}
+
+let brokenSubs = [];
+function statusMap() {
+  const map = Object.create(null);
+  brokenSubs = [];
+  if (!fs.existsSync(submissionsDir)) return map;
+  const { totals } = readTotals();
+  const ids = new Set(Object.keys(totals));
+  for (const f of fs.readdirSync(submissionsDir)) {
+    if (f.endsWith('.json') && f !== '_totals.json') ids.add(f.slice(0, -5));
+  }
+  for (const id of ids) {
+    const { records, broken } = readHistory(id);
+    if (broken) brokenSubs.push(id);
+    const progress = historyProgress(records, totals[id]);
+    if (!progress.n && !progress.ac) continue;
+    map[id] = {
+      verdict: records[0]?.verdict,
+      attempts: records.length,
+      total_attempts: progress.n,
+      ever_ac: progress.ac,
+      ...(progress.lastPracticeAc > 0 && {last_practice_ac:progress.lastPracticeAc}),
+      last_time: records[0]?.time
+    };
+  }
+  return map;
+}
+
+// ── 编译加速：bits/stdc++.h 预编译头 + 源码哈希编译缓存 ──
+const CACHE_DIR = path.join(tmpDir, 'build-cache');
+const PCH_SRC = path.join(tmpDir, 'pch.hpp');
+const PCH_GCH = path.join(tmpDir, 'pch.hpp.gch');
+const CACHE_LIMIT = 200;
+const MAX_RUN_INPUT = 3 * 1024 * 1024;        // 自测输入上限：覆盖真题最大测试数据（2.1MB）并留余量
+const MAX_RUN_CODE_JSON = 4 * 1024 * 1024;  // 保留原有的自测代码请求上限
+// JSON 的一个文本单元最多展开为六个字符。另给代码和 input 字段本身留出位置。
+const MAX_RUN_BODY = MAX_RUN_CODE_JSON + 6 * MAX_RUN_INPUT + 16;
+const BASE_FLAGS = ['-O2', '-std=c++17', '-w', '-fmax-errors=8'];
+
+/* 启动时清掉**上次遗留**的编译产物：进程被强杀（restart.ps1 / Ctrl+C / 崩溃）时，
+   stamp.exe 与 stamp.cpp 走不到 unlink，会一直躺在临时目录里（实测发现过一个两天前的）。
+   只删 1 小时前的——同一台机器上可能还开着另一个实例（换个端口跑），
+   不能把它正在跑的可执行文件删掉。build-cache 与 pch 保留：那是刻意的复用。 */
+function sweepStaleJudgeFiles() {
+  try {
+    const cut = Date.now() - 3600 * 1000;
+    for (const f of fs.readdirSync(tmpDir)) {
+      if (!/\.(exe|cpp)$/.test(f) && !/^pch\.hpp\.gch\.[a-f\d-]+\.tmp$/.test(f)) continue;
+      const p = path.join(tmpDir, f);
+      try { if (fs.statSync(p).mtimeMs < cut) fs.unlinkSync(p); } catch {}
+    }
+  } catch {}
+}
+sweepStaleJudgeFiles();
+
+
+let pchBuild = null;
+let pchRetryAt = 0;
+
+function ensurePch() {
+  if (fs.existsSync(PCH_GCH)) return Promise.resolve(true);
+  if (pchBuild) return pchBuild;
+  if (performance.now() < pchRetryAt) return Promise.resolve(false);
+  pchBuild = (async () => {
+    const output = PCH_GCH + '.' + crypto.randomUUID() + '.tmp';
+    try {
+      fs.mkdirSync(tmpDir, { recursive: true });
+      if (!fs.existsSync(PCH_SRC)) fs.writeFileSync(PCH_SRC, '#include <bits/stdc++.h>\n');
+      const result = await runCompiler(['-std=c++17', '-O2', '-w', '-x', 'c++-header', PCH_SRC, '-o', output]);
+      if (result.timeout) pchRetryAt = performance.now() + 60000;
+      // 只有完整构建才能发布，其他实例可以继续使用它们已经构建好的缓存。
+      if (result.code === 0) fs.renameSync(output, PCH_GCH);
+    } catch (error) {
+      logErr('预编译头构建失败', error);
+    } finally {
+      try { fs.unlinkSync(output); } catch {}
+    }
+    return fs.existsSync(PCH_GCH);
+  })().finally(() => { pchBuild = null; });
+  return pchBuild;
+}
+
+// 编译超时：判题是串行队列，编译器一旦卡住会把后面所有提交一起堵死，必须能自己解开
+const COMPILE_TIMEOUT_MS = 30000;
+function stopCompiler(child) {
+  const killChild = () => { try { child.kill('SIGKILL'); } catch {} };
+  if (process.platform !== 'win32' || !child.pid) {
+    killChild();
+    return;
+  }
+  // 在 Windows 上 g++ 会启动子编译器，超时时一并结束这次编译的进程树。
+  let tree;
+  try { tree = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { stdio:'ignore', windowsHide:true }); }
+  catch { killChild(); return; }
+  const fallback = setTimeout(() => {
+    killChild();
+    try { tree.kill(); } catch {}
+  }, 2000);
+  tree.once('error', killChild);
+  tree.once('close', code => {
+    clearTimeout(fallback);
+    if (code !== 0) killChild();
+  });
+}
+
+function runCompiler(args) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = r => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
+    const c = spawn(GXX, args, { cwd: tmpDir });
+    let err = '';
+    const timer = setTimeout(() => {
+      stopCompiler(c);
+      finish({ code: -1, timeout: true, err: '编译超时（超过 ' + (COMPILE_TIMEOUT_MS / 1000) + ' 秒）：代码过于复杂或编译器异常，请简化后重试。' });
+    }, COMPILE_TIMEOUT_MS);
+    c.stderr.on('data', d => { if (err.length < 20000) err += d; });
+    c.on('error', e => finish({ code: -1, err: '编译器启动失败（确认 g++ 在 PATH 中）: ' + e.message }));
+    c.on('close', rc => finish({ code: rc, err }));
+  });
+}
+
+function pruneCache() {
+  try {
+    const files = fs.readdirSync(CACHE_DIR).filter(f => f.endsWith('.exe'))
+      .map(f => ({ f, t: fs.statSync(path.join(CACHE_DIR, f)).mtimeMs }))
+      .sort((a, b) => a.t - b.t);
+    while (files.length > CACHE_LIMIT) {
+      const v = files.shift();
+      try { fs.unlinkSync(path.join(CACHE_DIR, v.f)); } catch {}
+    }
+  } catch {}
+}
+
+async function compileCode(code) {
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+  // 只为显式包含万能头且没有前置指令的程序加载 PCH。其他源文件按自身声明编译。
+  const usesBits = /^\s*#[ \t]*include[ \t]*<bits\/stdc\+\+\.h>[ \t]*(?:\/\/[^\n]*)?(?:\r?\n|$)/.test(code);
+  const key = crypto.createHash('sha256').update('cpp17|O2|explicit-includes|').update(code).digest('hex').slice(0, 32);
+  const cached = path.join(CACHE_DIR, key + '.exe');
+  if (fs.existsSync(cached)) {
+    // 命中时刷新 mtime —— 不然 pruneCache 是「按编译时间保留最新 200 条」（FIFO），
+    // 你反复做的那几道题会随着时间被慢慢挤掉，而冷门的一次性代码反而占着位置。
+    // 文档一直写的是 LRU，之前实现并不是；这一句让两边对得上。
+    try { const now = new Date(); fs.utimesSync(cached, now, now); } catch {}
+    return { ok: true, exe: cached, fromCache: true, ms: 0 };
+  }
+
+  const t0 = Date.now();
+  const stamp = String(Date.now()) + '-' + crypto.randomUUID();
+  const src = path.join(tmpDir, stamp + '.cpp');
+  const exe = path.join(tmpDir, stamp + '.exe');
+  fs.writeFileSync(src, code);
+
+  const usePch = usesBits && await ensurePch();
+  const pchFlags = usePch ? ['-H', '-include', 'pch.hpp'] : [];
+  let r = await runCompiler([...BASE_FLAGS, ...pchFlags, '-o', exe, src]);
+  if (usePch && !r.timeout) {
+    // GCC 的 -H 用 x 标记不兼容的预编译头，用 ! 标记已加载的预编译头。
+    // 损坏文件也可能在读取时直接报错。只有这两种情况需要丢弃缓存。
+    const rejected = /^x[ \t]+(?:[^\r\n]*[\\/])?pch\.hpp\.gch[ \t]*\r?$/m.test(r.err);
+    const readFailed = /while reading precompiled header/i.test(r.err);
+    if (rejected || readFailed) {
+      try { fs.unlinkSync(PCH_GCH); } catch {}
+      if (r.code !== 0) r = await runCompiler([...BASE_FLAGS, '-o', exe, src]);
+    } else {
+      r.err = r.err.replace(/^![ \t]+(?:[^\r\n]*[\\/])?pch\.hpp\.gch[ \t]*\r?\n/gm, '');
+    }
+  }
+  try { fs.unlinkSync(src); } catch {}
+  if (r.code !== 0) {
+    try { fs.unlinkSync(exe); } catch {}
+    return { ok: false, ce: r.err, ms: Date.now() - t0 };
+  }
+
+  // 缓存必须**原子写入**：以前是直接 copyFileSync 到最终路径，进程若在拷贝中途被杀
+  // （或磁盘写满），缓存里就会留下半截 exe；而取用时只判断「文件存在」就复用，
+  // 于是正确的代码会被判成「运行内部错误」。改成先写同目录临时名再 rename——
+  // 同卷 rename 是原子的，读到的要么是完整的旧文件、要么是完整的新文件，不存在半截态。
+  let tmpCache = null;
+  try {
+    tmpCache = cached + ".tmp-" + stamp;
+    fs.copyFileSync(exe, tmpCache);
+    fs.renameSync(tmpCache, cached);   // Windows 上也会覆盖已存在的目标
+    tmpCache = null;
+    pruneCache();
+  } catch {
+    if (tmpCache) { try { fs.unlinkSync(tmpCache); } catch {} }   // 失败别留垃圾
+  }
+  return { ok: true, exe, fromCache: false, ms: Date.now() - t0 };
+}
+
+// ── 编译报错可读化：提取 文件:行:列: 级别: 信息，去掉模板长篇噪声 ──
+function cleanCe(raw) {
+  const text = String(raw || '').replace(/\u001b\[[0-9;]*m/g, '');
+  const re = /^(.+?):(\d+):(\d+):\s*(fatal error|error|warning|note):\s*(.*)$/;
+  // 任何「文件:行」引用，用来记住用户文件的最后位置——模板报错时它是唯一线索
+  const anyRef = /^\s*"?([^"\n]*?\.cpp)"?:(\d+):(\d+):/;
+  const items = [];
+  const seen = new Set();
+  let lastUser = null;   // { line, col } 最近一次「用户文件:行」
+  for (const line of text.split(/\r?\n/)) {
+    const ref = line.match(anyRef);
+    if (ref && !/pch\.hpp/i.test(ref[1])) lastUser = { line: +ref[2], col: +ref[3] };
+    const m = line.match(re);
+    if (!m) continue;
+    const isUser = /\.cpp$/i.test(m[1]) && !/pch\.hpp/i.test(m[1]);
+    const key = m[2] + ':' + m[3] + ':' + m[4] + ':' + m[5];
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const it = { line: +m[2], col: +m[3], level: m[4].replace('fatal error', 'error'), msg: m[5], user: isUser };
+    // 报错落在标准库/模板头里时，把最近一次用户文件的「实例化自这里」带上，
+    // 否则用户只会看到一串「标准库内部」而不知道自己哪一行写错了
+    if (!isUser && lastUser) it.via = lastUser.line;
+    items.push(it);
+    if (items.length >= 10) break;
+  }
+  let friendly;
+  if (items.length) {
+    friendly = items.map(it => (it.user ? '第 ' + it.line + ' 行' : (it.via ? '第 ' + it.via + ' 行（模板展开自这里）' : '标准库内部')) + ' · ' + it.level + '：' + it.msg).join('\n');
+  } else {
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    friendly = (lines.slice(0, 5).join('\n') || '编译失败').slice(0, 800);
+  }
+  return { items, friendly, raw: text.slice(0, 6000) };
+}
+
+// ── 判题（串行队列，避免并发编译打架）──
+let chain = Promise.resolve();
+function enqueue(fn) {
+  const run = chain.then(fn);
+  chain = run.catch(() => {});     // 队列自身保持健康；失败交给调用方处理（否则调用方只会拿到 undefined）
+  return run;
+}
+
+const LIVE_CASE_PREVIEW = 900, HISTORY_CASE_PREVIEW = 600;
+const inputFingerprint = input => crypto.createHash('sha256').update(input).digest('hex');
+
+function setCasePreview(record, field, value, limit, wasTruncated = false) {
+  const text = String(value ?? '');
+  record[field] = text.slice(0, limit);
+  record[field + '_truncated'] = wasTruncated || text.length > limit;
+}
+
+// 判题请求仍按接收顺序执行。同一份程序的独立用例按机器余量并行，返回顺序固定。
+function caseConcurrency(size) {
+  const cpus = Math.floor(os.availableParallelism() / 2);
+  const memory = Math.floor(os.freemem() / (1024 ** 3));
+  return Math.max(1, Math.min(size, cpus, memory, 4));
+}
+
+function discardExecutable(comp) {
+  try { fs.unlinkSync(comp.exe); } catch {}
+}
+
+function runProgram(comp, input, limit, cwd, judgeMode) {
+  return new Promise((resolve, reject) => {
+    const start = performance.now();
+    let prog;
+    try { prog = spawn(comp.exe, [], {cwd}); }
+    catch (error) { reject(error); return; }
+
+    const stdout = judgeMode ? captureRunOutput(prog.stdout, 5e6) : captureRunOutput(prog.stdout, 1_000_000);
+    const stderr = captureRunOutput(prog.stderr, judgeMode ? 2000 : 20_000);
+    let killed = false, timer;
+    function startTimer() {
+      if (timer) return;
+      timer = setTimeout(() => {
+        killed = true;
+        try { prog.kill('SIGKILL'); } catch {}
+      }, limit);
+    }
+    function clearTimers() {
+      clearTimeout(timer);
+      clearTimeout(bootGuard);
+    }
+    const bootGuard = setTimeout(startTimer, 2000);
+    prog.once('spawn', startTimer);
+    prog.stdin.on('error', () => {});
+    prog.once('error', error => {
+      clearTimers();
+      reject(error);
+    });
+    prog.once('close', (exitCode, signal) => {
+      clearTimers();
+      resolve({out:stdout(), err:stderr(), ms:Math.round(performance.now() - start), exitCode, signal, killed});
+    });
+    prog.stdin.end(input);
+  });
+}
+
+function launchError(comp, error) {
+  if (!comp.fromCache) return '程序无法启动：' + error.message;
+  discardExecutable(comp);
+  return '程序无法启动：编译缓存里的可执行文件无法使用。已清除缓存，请重试。';
+}
+
+function removeCaseDirectory(dir) {
+  try {
+    // 常规 stdin/stdout 程序不写文件。若产生了临时文件，只清理本次创建的目录。
+    fs.rmdirSync(dir);
+  } catch (error) {
+    if (error.code !== 'ENOTEMPTY') return;
+    try {
+      const real = fs.realpathSync(dir);
+      if (real === dir && path.dirname(real) === fs.realpathSync(tmpDir) && path.basename(real).startsWith('case-')) {
+        fs.rmSync(real, {recursive:true, force:true});
+      }
+    } catch (cleanupError) { logErr('清理用例临时目录失败', cleanupError); }
+  }
+}
+
+async function runCase(comp, test, limit, index) {
+  const dir = fs.mkdtempSync(path.join(tmpDir, 'case-'));
+  let result;
+  try {
+    result = await runProgram(comp, test.input, limit, dir, true);
+  } catch (error) {
+    throw new Error(launchError(comp, error), {cause:error});
+  } finally {
+    removeCaseDirectory(dir);
+  }
+
+  const {out, err, ms, exitCode, signal, killed} = result;
+  let status, mismatch;
+  if (killed) status = 'TLE';
+  else if (exitCode !== 0) status = 'RE';
+  else if (out.truncated) status = 'WA';
+  else {
+    mismatch = outputMismatch(out.text, test.output);
+    status = mismatch ? 'WA' : 'AC';
+  }
+  const record = {name:test.name, status, time_ms:ms, sample:!!test.sample};
+  if (status === 'AC') return record;
+  record.case_index = index;
+  setCasePreview(record, 'got', out.text, LIVE_CASE_PREVIEW, out.truncated);
+  if (out.truncated) record.output_limit = true;
+  if (mismatch) record.mismatch = mismatch;
+  if (status === 'RE') {
+    record.exit_code = exitCode;
+    record.signal = signal || null;
+    if (err.text) setCasePreview(record, 'stderr', err.text, LIVE_CASE_PREVIEW, err.truncated);
+  }
+  return record;
+}
+
+async function runCases(comp, tests, limit, retry) {
+  const width = caseConcurrency(tests.length);
+  const results = new Array(tests.length);
+  let next = 0, failed;
+  async function worker() {
+    while (!failed && next < tests.length) {
+      const index = next++;
+      try {
+        results[index] = await runCase(comp, tests[index], limit, retry ? retry.index : index);
+      } catch (error) {
+        // 已启动的其他用例退出后才能清理本次编译的程序。
+        failed = error;
+      }
+    }
+  }
+  await Promise.all(Array.from({length:width}, worker));
+  if (failed) throw failed;
+
+  let details = 0;
+  for (let i = 0; i < results.length; i++) {
+    const test = tests[i];
+    // 并发占用可能使临界程序超时，按同一时限单独核实。
+    if (width > 1 && results[i].status === 'TLE') {
+      results[i] = await runCase(comp, test, limit, i);
+    }
+    const item = results[i];
+    if (item.status === 'AC') continue;
+    if (++details > 3) {
+      const {name, status, time_ms, sample} = item;
+      results[i] = {name, status, time_ms, sample};
+      continue;
+    }
+    setCasePreview(item, 'input', test.input, LIVE_CASE_PREVIEW);
+    setCasePreview(item, 'expected', test.output, LIVE_CASE_PREVIEW);
+    item.input_sha256 = inputFingerprint(test.input);
+    item.expected_sha256 = inputFingerprint(test.output);
+  }
+  return results;
+}
+
+async function judge(id, code, retry = null) {
+  sweepStaleJudgeFiles();
+  let p;
+  try { p = loadProblem(id); }
+  catch (error) { return {verdict:'IE', ce:'无法读取题目数据：' + error.message, cases:[]}; }
+
+  // 在队列实际开始时验证用例，始终使用题库中的完整输入和期望输出。
+  const retryTest = retry && p.tests[retry.index];
+  if (retry && (!retryTest || inputFingerprint(retryTest.input) !== retry.hash ||
+      (retry.expectedHash && inputFingerprint(retryTest.output) !== retry.expectedHash))) {
+    throw requestError(409, '该组数据已变更，请重新提交判题。');
+  }
+  const tests = retry ? [retryTest] : p.tests;
+  const start = performance.now();
+  let comp;
+  try {
+    comp = await compileCode(code);
+    if (!comp.ok) {
+      const c = cleanCe(comp.ce);
+      const noCompiler = /编译器启动失败/.test(String(comp.ce || ''));
+      return {verdict:noCompiler ? 'IE' : 'CE', ce:c.friendly, ce_items:c.items, ce_raw:c.raw, cases:[], compile_ms:comp.ms};
+    }
+    const cases = await runCases(comp, tests, Math.max(200, p.time_limit_ms || 1000), retry);
+    const firstBad = cases.find(item => item.status !== 'AC');
+    const runMs = cases.reduce((max, item) => item.status === 'TLE' ? max : Math.max(max, item.time_ms), 0);
+    return {
+      verdict:firstBad?.status ?? 'AC', cases, total_ms:Math.round(performance.now() - start),
+      run_ms:runMs, compile_ms:comp.ms, cached:!!comp.fromCache
+    };
+  } catch (error) {
+    return {verdict:'IE', ce:'判题内部错误：' + error.message, cases:[]};
+  } finally {
+    if (comp?.ok && !comp.fromCache) discardExecutable(comp);
+  }
+}
+
+// ── 自测运行：用自定义输入跑一次，只看输出/耗时/退出码（不判题、不计入提交记录）──
+function captureRunOutput(stream, limit) {
+  let text = '', truncated = false;
+  stream.setEncoding('utf8');
+  stream.on('data', chunk => {
+    if (truncated) return;
+    const room = limit - text.length;
+    truncated = chunk.length > room;
+    const prefix = truncated ? chunk.slice(0, room).replace(/[\uD800-\uDBFF]$/, '') : chunk;
+    text += prefix;
+  });
+  return () => ({text, truncated});
+}
+
+async function runOnce(id, code, input) {
+  sweepStaleJudgeFiles();
+  let p;
+  try { p = loadProblem(id); }
+  catch (error) { return {ok:false, error:'无法读取题目数据：' + error.message}; }
+  let comp;
+  try {
+    comp = await compileCode(code);
+    if (!comp.ok) {
+      const c = cleanCe(comp.ce);
+      return {ok:false, ce:c.friendly, ce_items:c.items, compile_ms:comp.ms};
+    }
+    const limit = Math.max(1000, p.time_limit_ms || 1000);
+    const {out, err, ms, exitCode, signal, killed} = await runProgram(comp, input || '', limit, tmpDir, false);
+    return {
+      ok:true, out:out.text, err:err.text, out_truncated:out.truncated, err_truncated:err.truncated,
+      ms, limit_ms:limit, exit_code:exitCode, signal:signal || null, tle:killed,
+      compile_ms:comp.ms, cached:!!comp.fromCache
+    };
+  } catch (error) {
+    return {ok:false, error:comp?.ok ? launchError(comp, error) : '运行内部错误：' + error.message};
+  } finally {
+    if (comp?.ok && !comp.fromCache) discardExecutable(comp);
+  }
+}
+
+// ── HTTP ──
+function send(res, code, body, type) {
+  res.writeHead(code, {
+    'Content-Type': type || 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Cross-Origin-Resource-Policy': 'same-origin'
+  });
+  res.end(body);
+}
+function sendJson(res, code, obj) { send(res, code, JSON.stringify(obj)); }
+
+// 读取 JSON 请求体。超过 limit 时**不再缓冲**（内存有界），但要把请求读完并回一个明确错误——
+// 直接 destroy 会让浏览器只看到「网络错误」，学生根本不知道是输入太大。
+function readJsonBody(req, res, limit, cb) {
+  let body = '', tooBig = false;
+  req.setEncoding('utf8');
+  req.on('data', d => {
+    if (tooBig) return;
+    body += d;
+    if (body.length > limit) { tooBig = true; body = ''; }
+  });
+  req.on('end', () => {
+    if (tooBig) {
+      sendJson(res, 413, { ok: false, error: '请求体过大：代码或自测输入超出长度上限，请精简后重试。' });
+      return;
+    }
+    let obj = null;
+    try { obj = JSON.parse(body); } catch {}
+    cb(obj);
+  });
+}
+
+// ── 日志（便于排查异常，服务本身不因单个请求出错而退出）──
+const LOG = path.join(ROOT, 'server.log');
+function logErr(msg, e) {
+  const line = '[' + new Date().toLocaleString('zh-CN', { hour12: false }) + '] ' + msg +
+    (e ? ' :: ' + (e && (e.stack || e.message) ? (e.stack || e.message) : e) : '') + '\n';
+  try {
+    if (fs.existsSync(LOG) && fs.statSync(LOG).size > 1024 * 1024) fs.writeFileSync(LOG, '');   // 日志别无限长大
+    fs.appendFileSync(LOG, line);
+  } catch {}
+  console.error(line.trim());
+}
+
+const server = http.createServer((req, res) => {
+  try { route(req, res); }
+  catch (e) {
+    logErr('请求处理异常 ' + req.method + ' ' + req.url, e);
+    try { sendJson(res, 500, { error: '服务内部错误：' + e.message }); } catch {}
+  }
+});
+
+// 兜底：未捕获异常/未处理拒绝只记日志，服务继续运行（否则一次意外就要重启）
+process.on('uncaughtException', e => logErr('未捕获异常（服务继续运行）', e));
+process.on('unhandledRejection', e => logErr('未处理的 Promise 拒绝（服务继续运行）', e));
+
+function firstBadCase(cases) {
+  const c = cases.find(x => x.status !== 'AC');
+  if (!c) return undefined;
+  const detail = { name:c.name, status:c.status, time_ms:c.time_ms, sample:!!c.sample };
+  for (const field of ['input', 'expected', 'got']) {
+    setCasePreview(detail, field, c[field], HISTORY_CASE_PREVIEW, c[field + '_truncated']);
+  }
+  if (c.input_sha256) {
+    detail.case_index = c.case_index;
+    detail.input_sha256 = c.input_sha256;
+    detail.expected_sha256 = c.expected_sha256;
+  }
+  if (c.mismatch) detail.mismatch = c.mismatch;
+  if (c.output_limit) detail.output_limit = true;
+  if (c.status === 'RE') {
+    detail.exit_code = c.exit_code;
+    detail.signal = c.signal || null;
+    setCasePreview(detail, 'stderr', c.stderr, 400, c.stderr_truncated);
+  }
+  return detail;
+}
+
+function requestError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+async function judgeSubmission(id, code, pending) {
+  let clearMarker = !pending?.entry.sessionId;
+  try {
+    const result = await judge(id, code);
+    if (result.verdict === 'IE') {
+      clearMarker = true;
+      return { ...result, saved: true, recorded: false };
+    }
+    if (!pending) return { ...result, saved: false, recorded: false };
+
+    const { entry, token, file } = pending;
+    const record = {
+      verdict: result.verdict,
+      time: entry.time,
+      submission_id: token,
+      ...(entry.sessionId && { sessionId: entry.sessionId }),
+      cases: result.cases.length,
+      max_ms: Math.max(0, ...result.cases.map(c => c.time_ms)),
+      compile_ms: result.compile_ms,
+      cached: !!result.cached,
+      code,
+      ce: result.verdict === 'CE' ? String(result.ce || '').slice(0, 600) : undefined,
+      ce_items: result.verdict === 'CE' ? (result.ce_items || []).slice(0, 5) : undefined,
+      fail: firstBadCase(result.cases)
+    };
+    let mockPending = false;
+    if (entry.sessionId) {
+      // 先保存判题结果，再尝试写历史。另一实例可以沿用接收时间和提交编号补记。
+      try {
+        writeJsonAtomic(file, { ...entry, record });
+        mockPending = true;
+      } catch (error) { logErr('保存模考待补记提交失败 ' + id, error); }
+    }
+    try {
+      await withHistoryLock(() => appendHistoryLocked(id, record));
+      clearMarker = true;
+      return { ...result, saved: true, recorded: true };
+    } catch (error) {
+      logErr((/^(zz|__)/.test(id) ? '[探针] ' : '') + '写提交记录失败', error);
+      return { ...result, saved: false, recorded: false, ...(mockPending && { mockPending }) };
+    }
+  } finally {
+    if (pending) {
+      if (clearMarker) removePendingMarker(pending.file);
+      await releaseLocalLock(pending.lock);
+    }
+  }
+}
+
+function mockRosters(problems, broken) {
+  const sets = new Map([...OFFICIAL_ROSTERS].map(([set, ids]) => [set, new Set(ids)]));
+  for (const {id, set} of problems.concat(broken)) {
+    if (typeof set !== 'string' || !set.trim() || OFFICIAL_IDS.has(id)) continue;
+    if (!sets.has(set)) sets.set(set, new Set());
+    sets.get(set).add(id);
+  }
+  return sets;
+}
+
+function mockProblems(set, problemIds) {
+  let ids = problemIds;
+  if (!ids) {
+    const {problems, broken} = readCatalog();
+    ids = [...(mockRosters(problems, broken).get(set) || [])].sort(compareProblemIds);
+  }
+  if (!ids.length) return { error: '找不到本场模考的套卷。' };
+  const problems = [];
+  for (const id of ids) {
+    const result = readProblem(id);
+    if (!result.ok) {
+      return { error: id + (result.reason === 'malformed' ? ' 的题目文件有问题：' + result.detail : ' 的题目文件缺失') + '，请修复后重试。' };
+    }
+    if (result.data.set !== set) return { error: id + ' 的套卷归属已变化，请恢复后重试。' };
+    problems.push(result.data);
+  }
+  return { problems };
+}
+
+const MAX_MOCK_TIME = 8.64e15;
+function validMockDuration(start, durMs) {
+  return Number.isSafeInteger(durMs) && durMs > 0 && start + durMs <= MAX_MOCK_TIME;
+}
+function validMockRoster(ids) {
+  return Array.isArray(ids) && ids.length > 0 && ids.every(id => typeof id === 'string' && /^[\w-]+$/.test(id)) &&
+    new Set(ids).size === ids.length;
+}
+function mockSessionFile(id) {
+  return path.join(MOCK_SESSIONS_DIR, id + '.json');
+}
+
+function createMockSession(set, durMs) {
+  const start = Date.now();
+  if (!validMockDuration(start, durMs)) throw requestError(400, '请选择有效的模考时长。');
+  const roster = mockProblems(set);
+  if (roster.error) throw requestError(409, roster.error);
+  const session = { sessionId: crypto.randomUUID(), set, start, durMs, problemIds: roster.problems.map(p => p.id) };
+  fs.mkdirSync(MOCK_SESSIONS_DIR, { recursive: true });
+  writeJsonAtomic(mockSessionFile(session.sessionId), session);
+  return session;
+}
+
+function readMockSession(id) {
+  let session;
+  try { session = JSON.parse(fs.readFileSync(mockSessionFile(id), 'utf8')); }
+  catch (error) {
+    if (error.code === 'ENOENT') throw requestError(404, '找不到本场模考记录。请在保存该场次的项目中继续。');
+    throw error;
+  }
+  if (session?.sessionId !== id || typeof session.set !== 'string' ||
+      !Number.isSafeInteger(session.start) || session.start < 0 || !validMockDuration(session.start, session.durMs) ||
+      !validMockRoster(session.problemIds) || (session.end !== undefined &&
+        (!Number.isSafeInteger(session.end) || session.end < session.start || session.end > session.start + session.durMs))) {
+    throw new Error('模考场次文件损坏');
+  }
+  return session;
+}
+
+function closeMockSession(id, end) {
+  const session = readMockSession(id);
+  if (session.end === undefined) {
+    if (end < session.start) throw requestError(400, '模考截止时间早于开考时间。');
+    session.end = Math.min(end, session.start + session.durMs, Date.now());
+    if (session.end < session.start) throw requestError(409, '判题服务时间早于开考时间，请校正时间后重试。');
+    writeJsonAtomic(mockSessionFile(id), session);
+  }
+  return session;
+}
+
+const MOCK_SETTLEMENT_WAIT_MS = 15000;
+async function settleMock(request) {
+  let session = request.sessionId ? null : request;
+  const deadline = performance.now() + MOCK_SETTLEMENT_WAIT_MS;
+  const withCutoff = result => session?.sessionId
+    ? { ...result, sessionId: session.sessionId, end: session.end }
+    : result;
+  try {
+    do {
+      const result = await withHistoryLock(async scope => {
+        session ??= closeMockSession(request.sessionId, request.end);
+        const roster = mockProblems(session.set, session.problemIds);
+        if (roster.error) return roster;
+        // 兼容旧场次的毫秒级窗口。新场次已在同一把锁下固定早交截止时间。
+        if (!session.sessionId && Date.now() <= session.end) return null;
+        const ids = new Set(roster.problems.map(p => p.id));
+        const pending = await checkPendingSubmissions(scope, ids, session);
+        if (pending.error) return pending;
+        return pending.waiting ? null : summarizeMock(session, roster.problems);
+      }, deadline);
+      if (result) return withCutoff(result);
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) break;
+      await delay(Math.min(100, remaining));
+    } while (performance.now() < deadline);
+  } catch (error) {
+    if (error.code !== 'OJ_HISTORY_BUSY') throw error;
+  }
+  return withCutoff({ error: '仍有本场提交待确认，请保留当前截止时间并重试结算。' });
+}
+
+async function readMockProgress(params) {
+  const sessionId = params.get('sessionId');
+  const session = sessionId === null ? {
+    set: params.get('set'), start: Number(params.get('start')), durMs: Number(params.get('durMs')),
+    end: params.has('end') ? Number(params.get('end')) : undefined,
+    problemIds: params.has('ids') ? params.get('ids').split(',') : undefined
+  } : null;
+  if (sessionId !== null && !isUuid(sessionId)) throw requestError(400, '本场模考的编号无效。');
+  if (session && (!session.set?.trim() || !params.has('start') || !Number.isSafeInteger(session.start) ||
+      session.start < 0 || session.start > Date.now() || !validMockDuration(session.start, session.durMs) ||
+      (session.end !== undefined && (!Number.isSafeInteger(session.end) || session.end < session.start)) ||
+      (session.problemIds !== undefined && !validMockRoster(session.problemIds)))) {
+    throw requestError(400, '模考进度的场次或时间无效。');
+  }
+  return withHistoryLock(() => {
+    const current = session ?? readMockSession(sessionId);
+    const roster = mockProblems(current.set, current.problemIds);
+    if (roster.error) return roster;
+    const end = Math.max(current.start, Math.min(current.end ?? Infinity, current.start + current.durMs, Date.now()));
+    const progress = summarizeMock({...current, end}, roster.problems);
+    return sessionId === null ? progress : {...progress, sessionId, closed:current.end !== undefined};
+  });
+}
+
+function summarizeMock({ set, start, end, sessionId }, probs) {
+  const { totals } = readTotals();
+  const rows = [];
+  for (const p of probs) {
+    const { records, broken } = readHistory(p.id);
+    if (broken) return { error: p.id + ' 的提交记录损坏，暂时无法准确结算。' };
+    const olderCount = historyProgress(records, totals[p.id]).n - records.length;
+    let archived = [];
+    if (olderCount > 0) {
+      let events;
+      try { events = readMockEvents(p.id); }
+      catch { return { error: p.id + ' 的模考计分记录损坏，暂时无法准确结算。' }; }
+      archived = Array.from(events.values()).filter(event => event.attempt <= olderCount);
+      // 升级前已淘汰的提交无法补回。用连续记录确认本场开考时间是否落在可计分范围内。
+      let missing = olderCount, oldest = records.at(-1);
+      while (events.has(missing)) oldest = events.get(missing--);
+      if (missing > 0 && (!oldest || oldest.time >= start)) {
+        return { error: p.id + ' 有升级前已超出存档上限的提交，本场无法准确结算。' };
+      }
+    }
+    const belongs = rec => rec.sessionId === sessionId && rec.time >= start && rec.time <= end;
+    const inWindow = records.filter(belongs).concat(archived.filter(belongs).map(({time, verdict}) => ({time, verdict})));
+    const firstAC = inWindow.reduce((earliest, rec) => rec.verdict === 'AC' ? Math.min(earliest, rec.time) : earliest, Infinity);
+    const lastFail = inWindow.reduce((latest, rec) =>
+      rec.verdict !== 'AC' && (!latest || rec.time > latest.time) ? rec : latest, null);
+    const ac = Number.isFinite(firstAC);
+    rows.push({
+      id: p.id, title: p.id + ' ' + p.title, ac, attempts: inWindow.length,
+      acAt: ac ? firstAC - start : null,
+      failAt: lastFail?.time ?? null, fail_submission_id: lastFail?.submission_id ?? null,
+      hasFail: !!(lastFail?.ce || lastFail?.fail),
+      failArchived: !!lastFail && lastFail.submission_id == null
+    });
+  }
+  return { set, start, end, rows, acCount: rows.filter(row => row.ac).length, total: rows.length };
+}
+
+function route(req, res) {
+  const host = req.headers.host;
+  if (req.socket.remoteAddress !== HOST || !localHosts.has(host)) {
+    sendJson(res, 403, { error: '判题服务仅支持本机地址访问。' });
+    return;
+  }
+  const url = new URL(req.url, 'http://' + host);
+  const p = url.pathname;
+  if (req.method === 'POST') {
+    const origin = req.headers.origin;
+    const fetchSite = req.headers['sec-fetch-site'];
+    if ((origin !== undefined && origin !== 'http://' + host) ||
+        (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')) {
+      sendJson(res, 403, { error: '请从本机判题页面发起请求。' });
+      return;
+    }
+    if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+      sendJson(res, 415, { error: '请求需要使用 JSON 格式。' });
+      return;
+    }
+  }
+
+  if (req.method === 'POST' && /^\/api\/(?:submit|retest)\/[\w-]+$/.test(p)) {
+    const id = p.split('/').pop();
+    readJsonBody(req, res, 2e6, obj => {
+      const code = obj && obj.code;
+      if (!code || typeof code !== 'string') { sendJson(res, 400, { error: 'code 缺失' }); return; }
+      if (!code.trim()) { sendJson(res, 400, { error: '代码是空的：先写一个 int main() 再提交。' }); return; }
+      if (p.startsWith('/api/retest/')) {
+        const {index, hash, expectedHash} = obj;
+        const validHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+        if (obj.sessionId !== undefined || !Number.isSafeInteger(index) || index < 0 ||
+            !validHash(hash) || (expectedHash !== undefined && !validHash(expectedHash))) {
+          sendJson(res, 400, {error:'请从练习中的失败用例发起复测。'});
+          return;
+        }
+        enqueue(() => judge(id, code, {index, hash, expectedHash}))
+          .then(result => sendJson(res, 200, {...result, recorded:false, case_index:index}))
+          .catch(error => sendJson(res, error.status || 500, {error:error.status ? error.message : '本组复测失败，请重试。'}));
+        return;
+      }
+      const sessionId = obj.sessionId;
+      if (sessionId !== undefined && !isUuid(sessionId)) {
+        sendJson(res, 400, { error: '本场模考的编号无效。' });
+        return;
+      }
+      const registered = registerSubmission(id, sessionId).catch(error => {
+        if (!error.status) logErr((/^(zz|__)/.test(id) ? '[探针] ' : '') + '登记判题失败', error);
+        return sessionId ? { error: error.status ? error : requestError(503, '本次模考提交未能受理，请恢复存储后重试。') } : null;
+      });
+      enqueue(async () => {
+        const pending = await registered;
+        if (pending?.error) throw pending.error;
+        return judgeSubmission(id, code, pending);
+      }).then(result => sendJson(res, 200, result)).catch(error => {
+        if (error.status) sendJson(res, error.status, { error: error.message });
+        else {
+          logErr('判题异常', error);
+          sendJson(res, 200, { verdict: 'IE', ce: '判题服务内部错误：' + error.message, cases: [] });
+        }
+      });
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && p === '/api/mock/start') {
+    readJsonBody(req, res, 4096, obj => {
+      const { set, durMs } = obj || {};
+      if (typeof set !== 'string' || !set.trim()) {
+        sendJson(res, 400, { error: '请选择有效的套卷和模考时长。' });
+        return;
+      }
+      try { sendJson(res, 200, createMockSession(set, durMs)); }
+      catch (error) {
+        if (!error.status) logErr('创建模考场次失败', error);
+        sendJson(res, error.status || 500, { error: error.status ? error.message : '无法保存模考场次，请检查存储后重试。' });
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && p === '/api/mock/summary') {
+    readJsonBody(req, res, 4096, obj => {
+      const { set, start, durMs, end, problemIds, sessionId } = obj || {};
+      const now = Date.now();
+      if (sessionId !== undefined && !isUuid(sessionId)) {
+        sendJson(res, 400, { error: '本场模考的编号无效。' });
+        return;
+      }
+      if (!Number.isSafeInteger(end) || end < 0 || (!sessionId &&
+          (typeof set !== 'string' || !Number.isSafeInteger(start) || start < 0 || start > now ||
+           !validMockDuration(start, durMs) || end < start))) {
+        sendJson(res, 400, { error: '模考计时信息无效。' });
+        return;
+      }
+      if (!sessionId && problemIds !== undefined && !validMockRoster(problemIds)) {
+        sendJson(res, 400, { error: '本场模考的题目清单无效。' });
+        return;
+      }
+      const request = sessionId ? { sessionId, end } : { set, start, end: Math.min(end, start + durMs, now), problemIds };
+      settleMock(request)
+        .then(result => sendJson(res, result.error ? 409 : 200, result))
+        .catch(error => {
+          if (!error.status) logErr('模考结算失败', error);
+          sendJson(res, error.status || 500, { error: error.status ? error.message : '保存或读取模考记录失败，请重试。' });
+        });
+    });
+    return;
+  }
+
+  // 自测运行：只跑一次自定义输入，返回输出/耗时/退出码，不判题也不写提交记录
+  if (req.method === 'POST' && /^\/api\/run\/[\w-]+$/.test(p)) {
+    const id = p.split('/').pop();
+    readJsonBody(req, res, MAX_RUN_BODY, obj => {
+      const code = obj && obj.code;
+      if (!code || typeof code !== 'string') { sendJson(res, 400, { ok: false, error: 'code 缺失' }); return; }
+      if (!code.trim()) { sendJson(res, 200, { ok: false, error: '代码是空的：先写一个 int main() 再运行。' }); return; }
+      const raw = typeof obj.input === 'string' ? obj.input : '';
+      // 宁可明确报错也不要静默截断：截断后跑出来的结果看着像真的，反而误导（真题最大输入 2.1MB）
+      if (raw.length > MAX_RUN_INPUT) {
+        sendJson(res, 200, { ok: false, error: '自测输入过长（' + (raw.length / 1024 / 1024).toFixed(1) + 'MB，上限 ' + (MAX_RUN_INPUT / 1024 / 1024).toFixed(1) + 'MB）。建议只粘你关心的那一段，或用「提交判题」跑完整数据。' });
+        return;
+      }
+      if (code.length > MAX_RUN_CODE_JSON || JSON.stringify({code}).length > MAX_RUN_CODE_JSON) {
+        sendJson(res, 200, { ok: false, error: '自测代码过长，请精简后重试。' });
+        return;
+      }
+      enqueue(() => runOnce(id, code, raw)).then(result => sendJson(res, 200, result))
+        .catch(e => {
+          logErr('自测运行异常', e);
+          try { sendJson(res, 200, { ok: false, error: '运行失败：' + e.message }); } catch {}
+        });
+    });
+    return;
+  }
+
+  if (req.method === 'GET') {
+    if (p === '/' || p === '/index.html') {
+      send(res, 200, fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'), 'text/html; charset=utf-8');
+      return;
+    }
+    if (p === '/css/workbench.css') {
+      send(res, 200, fs.readFileSync(path.join(ROOT, 'public', 'css', 'workbench.css'), 'utf8'), 'text/css; charset=utf-8');
+      return;
+    }
+    const script = publicScripts.get(p);
+    if (script) {
+      send(res, 200, fs.readFileSync(script, 'utf8'), 'text/javascript; charset=utf-8');
+      return;
+    }
+    if (p === '/api/instance') {
+      sendJson(res, 200, { app:'ecnu-oj', project_id:projectId, pid:process.pid, compiler_ready:GXX_FOUND, compiler:GXX_FOUND ? (GXX === 'g++' ? 'g++' : path.basename(GXX)) : null });
+      return;
+    }
+    if (p === '/api/study') {
+      try {
+        const study = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'data', 'study.json'), 'utf8'));
+        sendJson(res, 200, study);
+      } catch (e) {
+        sendJson(res, 500, { error: '学习计划数据读取失败：' + e.message });
+      }
+      return;
+    }
+    if (p === '/api/mock/progress') {
+      readMockProgress(url.searchParams)
+        .then(progress => sendJson(res, progress.error ? 409 : 200, progress))
+        .catch(error => {
+          if (!error.status) logErr('读取模考进度失败', error);
+          sendJson(res, error.status || 503, { error: error.status ? error.message : '暂时无法读取本场进度，请重试。' });
+        });
+      return;
+    }
+    if (p === '/api/problems') {
+      const status = statusMap();
+      const {problems, broken} = readCatalog();
+      const mock_sets = [...mockRosters(problems, broken)].map(([set, ids]) => ({ set, total: ids.size }));
+      sendJson(res, 200, { problems, status, broken, broken_subs: brokenSubs, mock_sets });
+      return;
+    }
+    if (/^\/api\/ref\/[\w-]+$/.test(p)) {
+      const id = p.split('/').pop();
+      const r = readProblem(id);
+      if (!r.ok) { sendJson(res, 404, { error: r.reason === 'malformed' ? '题目文件有问题：' + r.detail : '题目不存在' }); return; }
+      const all = r.data.statement_md || '';
+      const i = all.search(/^##\s*参考实现/m);
+      sendJson(res, 200, { ref_md: i >= 0 ? all.slice(i) : '' });
+      return;
+    }
+    if (/^\/api\/case-input\/[\w-]+$/.test(p)) {
+      const index = url.searchParams.get('index') ?? '';
+      const hash = url.searchParams.get('hash') ?? '';
+      if (!/^(0|[1-9]\d*)$/.test(index) || !Number.isSafeInteger(Number(index)) || !/^[0-9a-f]{64}$/.test(hash)) {
+        sendJson(res, 400, { error:'缺少有效的失败用例编号。' });
+        return;
+      }
+      const problem = readProblem(p.split('/').pop());
+      const test = problem.ok ? problem.data.tests[Number(index)] : null;
+      if (!test || inputFingerprint(test.input) !== hash) {
+        sendJson(res, 404, { error:'这组测试数据已变更或不可用，请重新判题后再下载。' });
+        return;
+      }
+      sendJson(res, 200, { input:test.input });
+      return;
+    }
+    if (/^\/api\/problem\/[\w-]+$/.test(p)) {
+      const id = p.split('/').pop();
+      const r = readProblem(id);
+      if (!r.ok) {
+        // 坏文件要能一眼看出坏在哪，而不是笼统的 404
+        sendJson(res, 404, r.reason === 'malformed'
+          ? { error: '题目文件有问题：' + r.detail, id }
+          : { error: '题目不存在', id });
+        return;
+      }
+      const prob = r.data;
+      // 参考实现从题面中剥离，仅在 /api/ref/{id} 单独请求（防止练习时直接看到题解）
+      const all = prob.statement_md || '';
+      const ri = all.search(/^##\s*参考实现/m);
+      const { records, broken } = readHistory(id);
+      sendJson(res, 200, {
+        id: prob.id, title: prob.title, set: prob.set, tags: prob.tags,
+        difficulty: prob.difficulty, time_limit_ms: prob.time_limit_ms,
+        statement_md: ri >= 0 ? all.slice(0, ri) : all,
+        has_ref: ri >= 0,
+        samples: prob.tests.filter(t => t.sample),
+        test_count: prob.tests.length,
+        history: records.map(briefRec),
+        history_broken: broken
+      });
+      return;
+    }
+    if (/^\/api\/history\/[\w-]+$/.test(p)) {
+      const id = p.split('/').pop();
+      const { records } = readHistory(id);
+      const submission = url.searchParams.get('submission_id');
+      if (submission != null) {
+        const rec = records.find(x => x.submission_id === submission);
+        if (!rec) sendJson(res, 404, { error: '这条提交记录已不在存档中。' });
+        else sendJson(res, 200, { ...briefRec(rec), code: rec.code || '', fail: rec.fail || null });
+        return;
+      }
+      if (url.searchParams.has('i')) {
+        sendJson(res, 400, { error: '请刷新页面，通过提交编号查看该记录。' });
+        return;
+      }
+      sendJson(res, 200, url.searchParams.get('brief') === '1' ? records.map(briefRec) : records);
+      return;
+    }
+    if (p === '/api/stats') {
+      const {problems:probs} = readCatalog();
+      const st = statusMap();
+      // 注意：不能用普通对象再 Object.values()——"2021" 这类整数样式的键会被 JS 提前，
+      // 导致「2020-套一」被排到最后。这里用 Map 保持题目本身的先后顺序。
+      const per_set = new Map();
+      const per_tag = new Map();
+      let ac = 0;
+      for (const prob of probs) {
+        const isAC = !!(st[prob.id] && (st[prob.id].ever_ac || st[prob.id].verdict === 'AC'));
+        if (isAC) ac++;
+        if (!per_set.has(prob.set)) per_set.set(prob.set, { set: prob.set, ac: 0, total: 0 });
+        const s = per_set.get(prob.set);
+        s.total++; if (isAC) s.ac++;
+        for (const t of (prob.tags || [])) {
+          if (!per_tag.has(t)) per_tag.set(t, { tag: t, ac: 0, total: 0 });
+          const tg = per_tag.get(t);
+          tg.total++; if (isAC) tg.ac++;
+        }
+      }
+      const total_subs = probs.reduce((sum, prob) => sum + (st[prob.id]?.total_attempts || 0), 0);
+      sendJson(res, 200, {
+        total_problems: probs.length,
+        ac,
+        total_subs,
+        per_set: [...per_set.values()],
+        per_tag: [...per_tag.values()].sort((a, b) => b.total - a.total)
+      });
+      return;
+    }
+    if (p === '/api/links') {
+      try { sendJson(res, 200, readJsonFile(path.join(ROOT, 'links.json'), [])); }
+      catch { sendJson(res, 200, []); }
+      return;
+    }
+  }
+  sendJson(res, 404, { error: 'not found' });
+}
+
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') {
+    console.log('════════════════════════════════════════');
+    console.log('  端口 ' + PORT + ' 已被占用——OJ 很可能已经在运行了。');
+    console.log('  直接打开浏览器访问  http://127.0.0.1:' + PORT);
+    console.log('  （若要重启：先关掉旧的 node 窗口，再运行 start.bat）');
+    console.log('════════════════════════════════════════');
+  } else {
+    console.error('服务启动失败：' + e.message);
+  }
+  process.exit(1);
+});
+
+server.listen(PORT, HOST, () => {
+  const boundPort = server.address().port;
+  localHosts.add(HOST + ':' + boundPort);
+  localHosts.add('localhost:' + boundPort);
+  if (boundPort === 80) { localHosts.add(HOST); localHosts.add('localhost'); }
+  if (process.connected) process.send({ type:'oj-ready', port:boundPort });
+  console.log('════════════════════════════════════════');
+  console.log('  华师机考真题 OJ 已启动');
+  console.log('  打开浏览器访问  http://127.0.0.1:' + boundPort);
+  console.log('  编译器：' + (GXX_FOUND ? GXX : '未找到 g++（判题会返回 IE，请安装 MSYS2 / MinGW-w64 或设置 OJ_GXX）'));
+  console.log('  停止服务：在本窗口按 Ctrl+C');
+  console.log('════════════════════════════════════════');
+});
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    console.log('\n正在关闭判题服务…');
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 800).unref();
+  });
+}

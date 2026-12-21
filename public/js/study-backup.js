@@ -1,0 +1,307 @@
+(() => {
+  'use strict';
+
+  const edits = typeof module === 'object' && module.exports ? require('./edit-versions.js') : globalThis.OJEditVersions;
+  const BACKUP_VERSION = 1;
+  const BACKUP_PREFIXES = ['note-', 'draft-', 'runin-', 'mock-last-'];
+  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan']);
+  const PLAN_IDS = ['review8', 'days56', 'restart28'];
+  const LINK_MARK_PREFIX = 'linkDone:';
+  const backupItemKey = key => edits.versionBase(key) ?? key;
+  const backupItemCount = data => new Set(Object.keys(data).map(backupItemKey)).size;
+
+  function isBackupKey(key) {
+    return typeof key === 'string' && (BACKUP_KEYS.has(key) || BACKUP_PREFIXES.some(prefix => key.startsWith(prefix)) ||
+      edits.versionBase(key) !== null);
+  }
+
+  function isDataObject(value) {
+    return !!value && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function isMockTime(value) {
+    return Number.isSafeInteger(value) && value >= 0 && value <= 8.64e15;
+  }
+
+  const isMockSessionId = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
+  function isMockSession(mock) {
+    return isDataObject(mock) && typeof mock.set === 'string' && !!mock.set.trim() &&
+      isMockTime(mock.start) && Number.isSafeInteger(mock.durMs) && mock.durMs > 0 &&
+      isMockTime(mock.start + mock.durMs) &&
+      (mock.scopedDrafts === undefined || typeof mock.scopedDrafts === 'boolean') &&
+      (mock.sessionId === undefined || (isMockSessionId(mock.sessionId) && mock.problemIds !== undefined)) &&
+      (mock.problemIds === undefined || (Array.isArray(mock.problemIds) && mock.problemIds.length > 0 &&
+        mock.problemIds.every(id => typeof id === 'string' && /^[\w-]+$/.test(id)) &&
+        new Set(mock.problemIds).size === mock.problemIds.length)) &&
+      (mock.end == null || (isMockTime(mock.end) && mock.end >= mock.start && mock.end <= mock.start + mock.durMs));
+  }
+
+  function mockSummaryError(sum) {
+    if (!isDataObject(sum) || typeof sum.set !== 'string' || !sum.set.trim() ||
+        !isMockTime(sum.start) || !isMockTime(sum.end) || sum.end < sum.start) return '的场次或时间无效';
+    if (sum.sessionId !== undefined && !isMockSessionId(sum.sessionId)) return '的场次编号无效';
+    if (!Array.isArray(sum.rows)) return '缺少 rows（每题明细）';
+    for (let i = 0; i < sum.rows.length; i++) {
+      const row = sum.rows[i];
+      if (!isDataObject(row) || typeof row.title !== 'string' || typeof row.ac !== 'boolean' ||
+          !Number.isSafeInteger(row.attempts) || row.attempts < (row.ac ? 1 : 0) ||
+          (row.id != null && (typeof row.id !== 'string' || !/^[\w-]+$/.test(row.id))) ||
+          (row.acAt != null && (!isMockTime(row.acAt) || row.acAt > sum.end - sum.start)) ||
+          (row.failAt != null && (!isMockTime(row.failAt) || row.failAt < sum.start || row.failAt > sum.end)) ||
+          (row.fail_submission_id != null && (typeof row.fail_submission_id !== 'string' || !/^[\w-]+$/.test(row.fail_submission_id))) ||
+          (row.hasFail != null && typeof row.hasFail !== 'boolean') ||
+          (row.failArchived != null && typeof row.failArchived !== 'boolean')) {
+        return '的第 ' + (i + 1) + ' 题明细无效';
+      }
+    }
+    if (sum.total !== sum.rows.length || sum.acCount !== sum.rows.filter(row => row.ac).length) {
+      return '的汇总与每题明细不一致';
+    }
+    return null;
+  }
+
+  function parseLinkDone(raw) {
+    try {
+      const marks = JSON.parse(raw);
+      return isDataObject(marks) ? marks : null;
+    } catch { return null; }
+  }
+
+  function linkMarkKeys(storage, keys = edits.storageKeys(storage)) {
+    return keys.filter(key => key.startsWith(LINK_MARK_PREFIX));
+  }
+
+  function collectLinkMarks(storage, keys) {
+    const marks = Object.create(null);
+    try {
+      const legacy = parseLinkDone(storage.getItem('linkDone'));
+      for (const [url, done] of Object.entries(legacy || {})) if (done) marks[url] = true;
+    } catch {}
+    try {
+      for (const key of linkMarkKeys(storage, keys)) {
+        const url = key.slice(LINK_MARK_PREFIX.length);
+        const value = storage.getItem(key);
+        if (value === '1') marks[url] = true;
+        else if (value === '0') delete marks[url];
+      }
+    } catch {}
+    return marks;
+  }
+
+  function fieldError(key, value) {
+    if (typeof value !== 'string') return '应为文本';
+    if (edits.versionBase(key)) return edits.parseVersion(key, value) ? null : '的保存版本无效';
+    if (key.startsWith('mock-last-')) return /^[\w-]+$/.test(value) ? null : '的题号无效';
+    switch (key) {
+      case 'theme': return ['light', 'dark'].includes(value) ? null : '无效';
+      case 'leftTab': return ['stmt', 'ref', 'note', 'hist'].includes(value) ? null : '无效';
+      case 'lastProblem': return /^[\w-]+$/.test(value) ? null : '无效';
+      case 'activePlan': return PLAN_IDS.includes(value) ? null : '无效';
+      case 'planProgress': {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的 JSON 无效'; }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '应为按计划保存的打卡记录';
+        for (const [pid, marks] of Object.entries(parsed)) {
+          if (!PLAN_IDS.includes(pid)) return '含未知计划编号';
+          if (!marks || typeof marks !== 'object' || Array.isArray(marks)) return '的打卡记录格式无效';
+          for (const [code, done] of Object.entries(marks)) {
+            if (!/^(?:D\d{1,3}|W\d{1,2})$/.test(code) || typeof done !== 'boolean') return '的打卡条目无效';
+          }
+        }
+        return null;
+      }
+      case 'codeSize': return /^\d+$/.test(value) && Number(value) >= 11 && Number(value) <= 22 ? null : '超出字号范围';
+      case 'splitRatio': return Number(value) >= 0.2 && Number(value) <= 0.6 ? null : '超出分栏比例范围';
+      case 'linkDone': {
+        const marks = parseLinkDone(value);
+        return marks && Object.values(marks).every(done => typeof done === 'boolean') ? null : '应为按链接保存的勾选状态';
+      }
+      case 'mock':
+      case 'mockSummary':
+      case 'mockHistory': {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的 JSON 无效'; }
+        if (key === 'mock') return isMockSession(parsed) ? null : '的场次或时间无效';
+        if (key === 'mockSummary') return mockSummaryError(parsed);
+        if (!Array.isArray(parsed)) return '应为成绩列表';
+        for (let i = 0; i < parsed.length; i++) {
+          const error = mockSummaryError(parsed[i]);
+          if (error) return '第 ' + (i + 1) + ' 场' + error;
+        }
+        return null;
+      }
+      default: return null;
+    }
+  }
+
+  function parseBackup(text) {
+    let payload;
+    try { payload = JSON.parse(text); } catch { throw new Error('这个文件不是有效的 JSON'); }
+    if (!isDataObject(payload) || payload.app !== 'ecnu-oj' || !isDataObject(payload.data)) {
+      throw new Error('这不是本 OJ 导出的备份文件');
+    }
+    if (payload.version !== BACKUP_VERSION) throw new Error('不支持此备份版本（当前支持版本 ' + BACKUP_VERSION + '）');
+    const entries = Object.entries(payload.data).filter(([key]) => isBackupKey(key));
+    if (!entries.length) throw new Error('备份里没有可导入的数据');
+    for (const [key, value] of entries) {
+      const error = fieldError(key, value);
+      if (error) throw new Error('备份项「' + key + '」' + error);
+    }
+    return entries;
+  }
+
+  function backupItemContent(storage, key, keys, groups) {
+    const value = storage.getItem(key);
+    if (edits.isEditKey(key)) {
+      const {versions} = edits.readEdit(storage, key, groups.get(key) || []);
+      if (versions.length) {
+        const contents = versions.map(version => version.text);
+        if (value !== null && !edits.parseVersion(key, value) && !contents.includes(value)) contents.push(value);
+        return contents;
+      }
+    } else if (key === 'linkDone') {
+      if (value === null && !linkMarkKeys(storage, keys).length) return null;
+      return Object.keys(collectLinkMarks(storage, keys)).sort();
+    }
+    return value === null ? null : [value];
+  }
+
+  function previewBackup(storage, keys, changes, restoring) {
+    const after = new Map(changes);
+    const nextKeys = [...new Set([...keys, ...restoring.keys()])].filter(key => after.get(key) !== null);
+    const next = { getItem: key => after.has(key) ? after.get(key) : storage.getItem(key) };
+    const preview = { added:0, replaced:0, unchanged:0 };
+    const currentGroups = edits.groupVersionKeys(keys);
+    const incomingGroups = edits.groupVersionKeys(nextKeys);
+    for (const key of new Set([...restoring.keys()].map(backupItemKey))) {
+      const local = backupItemContent(storage, key, keys, currentGroups);
+      const incoming = backupItemContent(next, key, nextKeys, incomingGroups);
+      if (local === null) preview.added++;
+      else if (local.length === incoming?.length && local.every((text, i) => text === incoming[i])) preview.unchanged++;
+      else preview.replaced++;
+    }
+    return preview;
+  }
+
+  function applyBackup(storage, entries, confirmImport) {
+    const restoring = new Map(entries);
+    const versionsByBase = edits.groupVersionKeys(restoring.keys());
+    const baseKeys = new Set([...restoring.keys()].filter(edits.isEditKey));
+    for (const base of versionsByBase.keys()) baseKeys.add(base);
+    // 版本 1 导出含供旧版读取的文本副本。已有同文保存版本时只还原一次。
+    const redundant = new Set();
+    const backup = { getItem: key => restoring.get(key) ?? null };
+    for (const [base, keys] of versionsByBase) {
+      if (!restoring.has(base)) continue;
+      const { versions } = edits.readEdit(backup, base, keys);
+      if (versions.some(version => version.text === restoring.get(base))) {
+        redundant.add(base);
+        restoring.delete(base);
+      }
+    }
+    const keys = edits.storageKeys(storage);
+    const clear = keys.filter(key => !restoring.has(key) &&
+      (redundant.has(key) || (restoring.has('linkDone') && key.startsWith(LINK_MARK_PREFIX)) ||
+        baseKeys.has(edits.versionBase(key)) ||
+        (baseKeys.has(key) && edits.parseVersion(key, storage.getItem(key)))));
+    const changes = clear.map(key => [key, null]).concat(Array.from(restoring));
+    const preview = previewBackup(storage, keys, changes, restoring);
+    const total = preview.added + preview.replaced + preview.unchanged;
+    const before = new Map(changes.map(([key]) => [key, storage.getItem(key)]));
+    if (!confirmImport(preview)) return 0;
+    const written = [];
+    const write = (key, value) => value === null ? storage.removeItem(key) : storage.setItem(key, value);
+    try {
+      for (const [key, value] of changes) {
+        if (before.get(key) === value) continue;
+        write(key, value);
+        written.push([key, value]);
+      }
+    } catch (error) {
+      let restored = true;
+      for (const [key, value] of written.reverse()) {
+        try {
+          // 写入后若另一标签页已更新同一项，保留它的更新。
+          if (storage.getItem(key) === value) write(key, before.get(key));
+        } catch { restored = false; }
+      }
+      throw new Error('浏览器无法保存备份。' + (restored ? '已撤回本次写入。' : '有已写入的项目未能撤回。'), { cause: error });
+    }
+    return total;
+  }
+
+  function createStudyBackup(getStorage, now = () => new Date()) {
+    function collect() {
+      try {
+        const storage = getStorage();
+        const data = {};
+        let hasLinkMarks = false;
+        const keys = edits.storageKeys(storage);
+        const versioned = edits.groupVersionKeys(keys);
+        for (const key of keys) {
+          const base = edits.versionBase(key);
+          if (key === 'linkDone' || key.startsWith(LINK_MARK_PREFIX)) {
+            hasLinkMarks = true;
+          } else if (!base && isBackupKey(key)) {
+            const value = storage.getItem(key);
+            if (edits.isEditKey(key) && edits.parseVersion(key, value)) {
+              if (!versioned.has(key)) versioned.set(key, []);
+            } else if (value != null) data[key] = value;
+          }
+        }
+        for (const [base, names] of versioned) {
+          const {current, versions} = edits.readEdit(storage, base, names);
+          if (!versions.length) continue;
+          data[base] = current.text;  // 旧版可以读取这一份，新版还能恢复其他版本。
+          for (const version of versions) {
+            const {id, text, savedAt, replaces} = version;
+            data[edits.versionKey(base, id)] = JSON.stringify({text, savedAt, replaces});
+          }
+        }
+        if (hasLinkMarks) data.linkDone = JSON.stringify(collectLinkMarks(storage,keys));
+        return { app: 'ecnu-oj', version: BACKUP_VERSION, exportedAt: now().toISOString(), data };
+      } catch { return null; }
+    }
+
+    function exportFile() {
+      const payload = collect();
+      if (!payload) return null;
+      return {
+        filename: 'oj-backup-' + payload.exportedAt.slice(0, 10) + '.json',
+        text: JSON.stringify(payload, null, 2),
+        count: backupItemCount(payload.data)
+      };
+    }
+
+    function importText(text, confirmImport, lockEdits = action => action()) {
+      const entries = parseBackup(text);
+      return lockEdits(() => applyBackup(getStorage(), entries, confirmImport));
+    }
+
+    function readLinkDone() {
+      try { return collectLinkMarks(getStorage()); } catch { return Object.create(null); }
+    }
+
+    function replaceLinkDone(raw) {
+      const marks = parseLinkDone(raw);
+      if (!marks) return false;
+      try {
+        const storage = getStorage();
+        const keys = linkMarkKeys(storage);
+        storage.setItem('linkDone', JSON.stringify(marks));
+        let saved = true;
+        for (const key of keys) {
+          try { storage.removeItem(key); } catch { saved = false; }
+        }
+        return saved;
+      } catch { return false; }
+    }
+
+    return { collect, exportFile, importText, readLinkDone, replaceLinkDone };
+  }
+
+  const api = { LINK_MARK_PREFIX, isBackupKey, backupItemCount, isMockSession, mockSummaryError, createStudyBackup };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else globalThis.OJStudyBackup = api;
+})();

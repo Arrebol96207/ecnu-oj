@@ -1,0 +1,87 @@
+{
+ "id": "2020a5",
+ "title": "求30的倍数",
+ "set": "2020-套一",
+ "tags": [
+  "贪心",
+  "数学",
+  "字符串"
+ ],
+ "difficulty": "easy",
+ "time_limit_ms": 1000,
+ "statement_md": "# 求30的倍数\n\n## 题目描述\n\n给定一个整数 n，你可以将其中的数字以任意顺序重新排列，组成新的数字（也可以不重排，保留原数字）。\n\n请问能否组合出 30 的倍数？如果可以，则输出满足条件的最大值，否则输出 −1。\n\n例如，对于 210，你可以通过重排得到 201、210、012、021、102、120，其中 120 和 210 都是 30 的倍数，由于要找最大的，所以答案是 210。\n\n## 输入描述\n\n一个整数 n。\n\n## 输出描述\n\n输出能够通过重排得到的最大符合条件的数。如果不存在，则输出 -1。\n\n## 样例\n\n输入：\n\n```\n201\n```\n\n输出：\n\n```\n210\n```\n\n210 同时能被 3 和 10 整除，是 201 的数字重排后最大的 30 的倍数。\n\n## 数据范围\n\n- 输入为不超过 100 位的十进制数字串（无前导零）\n\n## 来源\n\n华东师大复试上机真题 2020-套一 第 5 题\n\n## 参考实现\n\n```cpp\n#include <iostream>\n#include <stdio.h>\n#include <cstring>\n#include <string>\n#include <cmath>\n#include <map>\n#include <unordered_map>\n#include <unordered_set>\n#include <set>\n#include <stack>\n#include <queue>\n#include <algorithm>\n#include <iomanip>\n#include <sstream>\n#include <numeric>\n#include <vector>\n#include <bitset>\n#include <climits>\nstd::string s;\n\nbool cmp(char c1, char c2){\n    return c1 > c2;\n}\n\nvoid solve(){\n    std::sort(s.begin(), s.end(), cmp);\n    if(s[s.size()-1] != '0'){\n        std::cout<<\"-1\\n\";\n        return;\n    }\n    int sum = 0;\n    for(int i=0; i<(int)s.size(); i++){\n        sum += s[i]-'0';\n    }\n    if(sum % 3 != 0){\n        std::cout<<\"-1\\n\";\n        return;\n    }\n    std::cout<<s<<\"\\n\";\n}\n\nint main(){\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    std::cin>>s;\n    solve();\n    return 0;\n}\n```\n\n## 思路\n\n30 = 3 × 10，所以「30 的倍数」等价于**末尾是 0** 且**数字和能被 3 整除**。\n\n关键观察：重排**不改变数字和**，所以能不能整除 3 是固定的——只需判断「有没有数字 0」和「数字和 % 3 是否为 0」；两个条件都满足时，把所有数字**降序排列、留一个 0 放末尾**就是最大的那个数。\n\n## 复杂度\n\nO(数字个数 log) （排序），空间 O(数字个数)。\n\n## 易错点\n\n- 这是**重排**不是删数字，所以数字和不变，不能用「删掉几个数字」的思路；\n- **全是 0** 时答案是 `0`，别输出空串；\n- 需要「至少有一个 0」，没有就直接 `-1`；\n- 输入可能很长，按字符串处理，别转成整数。\n",
+ "tests": [
+  {
+   "name": "sample-1",
+   "input": "201\n",
+   "output": "210\n",
+   "sample": true
+  },
+  {
+   "name": "test-2",
+   "input": "13304433\n",
+   "output": "44333310\n",
+   "sample": false
+  },
+  {
+   "name": "test-3",
+   "input": "429878585788879\n",
+   "output": "-1\n",
+   "sample": false
+  },
+  {
+   "name": "test-4",
+   "input": "366504\n",
+   "output": "665430\n",
+   "sample": false
+  },
+  {
+   "name": "test-5",
+   "input": "92495337507695305298474835946013050386525458610518\n",
+   "output": "-1\n",
+   "sample": false
+  },
+  {
+   "name": "test-6",
+   "input": "1095\n",
+   "output": "9510\n",
+   "sample": false
+  },
+  {
+   "name": "test-7",
+   "input": "454241855519413162664627309697726811969988998222090918219\n",
+   "output": "-1\n",
+   "sample": false
+  },
+  {
+   "name": "test-8",
+   "input": "1028215695\n",
+   "output": "9865522110\n",
+   "sample": false
+  },
+  {
+   "name": "test-9",
+   "input": "7142694327453647783750\n",
+   "output": "-1\n",
+   "sample": false
+  },
+  {
+   "name": "test-10",
+   "input": "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999990\n",
+   "output": "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999990\n",
+   "sample": false
+  },
+  {
+   "name": "test-11",
+   "input": "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999993\n",
+   "output": "-1\n",
+   "sample": false
+  },
+  {
+   "name": "test-12",
+   "input": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111120\n",
+   "output": "-1\n",
+   "sample": false
+  }
+ ]
+}

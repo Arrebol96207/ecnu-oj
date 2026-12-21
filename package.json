@@ -1,0 +1,29 @@
+{
+  "name": "ecnu-exam-workbench",
+  "version": "2.0.0",
+  "private": true,
+  "description": "华师机考一体化备考工作台：本地 C++ 判题 OJ + 学习计划 + 模板速查 + 错题本 + 模考 + 统计，零 npm 依赖。",
+  "license": "MIT",
+  "bin": {},
+  "scripts": {
+    "start": "node server.js",
+    "verify:workbench": "node tools/verify-workbench.mjs",
+    "verify:data": "node tools/audit-problems.mjs",
+    "verify:links": "node tools/verify-links.mjs",
+    "verify:templates": "node tools/verify-templates.mjs",
+    "verify:render": "node tools/verify-render.mjs",
+    "verify:ui": "node tools/verify-ui.mjs",
+    "selfcheck:quick": "pwsh -NoProfile -File tools/selfcheck.ps1 -Quick",
+    "selfcheck": "pwsh -NoProfile -File tools/selfcheck.ps1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "ecnu",
+    "online-judge",
+    "exam-prep",
+    "cpp",
+    "study-workbench"
+  ]
+}
