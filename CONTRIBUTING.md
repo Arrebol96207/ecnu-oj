@@ -29,6 +29,7 @@ node tools/verify-ai.mjs
 node tools/verify-update.mjs
 node tools/verify-coach.mjs
 node tools/verify-archive.mjs
+node tools/verify-testcases.mjs
 node --test --test-reporter=spec tools/verify-browser-modules.mjs
 ```
 

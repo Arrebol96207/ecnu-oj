@@ -11,6 +11,13 @@
   const REVIEW_KEY = 'reviewQueue';
   const MISTAKE_TAGS = Object.freeze(['边界', '溢出', '复杂度', '审题', '输入输出', '多组数据', '语法/模板', '实现失误']);
   const MAX_NOTE = 240;
+  const MAX_REFLECTION_CHARS = 400;
+  const REFLECTION_FIELDS = Object.freeze([
+    Object.freeze(['approach', '思路 / 算法']),
+    Object.freeze(['complexity', '时间/空间复杂度']),
+    Object.freeze(['blocker', '卡点：为什么没想出来']),
+    Object.freeze(['signal', '下次识别信号'])
+  ]);
   const DAY = 24 * 60 * 60 * 1000;
   const REVIEW_INTERVALS = Object.freeze([1, 3, 7, 15]);
   const MAX_STAGE = REVIEW_INTERVALS.length;
@@ -28,6 +35,15 @@
   function validId(id) { return typeof id === 'string' && /^[\w-]+$/.test(id); }
   function cleanNote(value) { return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE) : ''; }
   function isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function cleanReflectionValue(value) { return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_REFLECTION_CHARS) : ''; }
+  function emptyReflection() { return { approach: '', complexity: '', blocker: '', signal: '' }; }
+  function sanitizeReflection(raw) {
+    const out = emptyReflection();
+    if (!isPlainObject(raw)) return out;
+    for (const [key] of REFLECTION_FIELDS) out[key] = cleanReflectionValue(raw[key]);
+    return out;
+  }
+  function hasReflectionText(reflection) { return REFLECTION_FIELDS.some(([key]) => !!(reflection && reflection[key])); }
 
   function sanitizeMistakes(raw) {
     const out = {};
@@ -42,8 +58,9 @@
       }
       const tags = MISTAKE_TAGS.filter(tag => seen.has(tag));
       const note = cleanNote(item.note);
+      const reflection = sanitizeReflection(item.reflection);
       const updatedAt = Number.isFinite(item.updatedAt) ? item.updatedAt : 0;
-      if (tags.length || note) out[id] = { tags, note, updatedAt };
+      if (tags.length || note || hasReflectionText(reflection)) out[id] = { tags, note, reflection, updatedAt };
     }
     return out;
   }
@@ -69,12 +86,13 @@
   function toggleMistakeTag(storage, id, tag, now = Date.now()) {
     if (!validId(id) || !MISTAKE_TAGS.includes(tag)) return { ok: false, tags: [], note: '' };
     const all = readMistakes(storage);
-    const current = all[id] || { tags: [], note: '' };
+    const current = all[id] || { tags: [], note: '', reflection: emptyReflection() };
     const set = new Set(current.tags || []);
     if (set.has(tag)) set.delete(tag); else set.add(tag);
     const tags = MISTAKE_TAGS.filter(t => set.has(t));
-    const item = { tags, note: current.note || '', updatedAt: now };
-    if (!tags.length && !item.note) delete all[id]; else all[id] = item;
+    const reflection = sanitizeReflection(current.reflection);
+    const item = { tags, note: current.note || '', reflection, updatedAt: now };
+    if (!tags.length && !item.note && !hasReflectionText(reflection)) delete all[id]; else all[id] = item;
     if (!writeMistakes(storage, all)) return { ok: false, tags: current.tags || [], note: current.note || '' };
     return { ok: true, tags: tags.slice(), note: item.note };
   }
@@ -82,12 +100,26 @@
   function setMistakeNote(storage, id, note, now = Date.now()) {
     if (!validId(id)) return { ok: false, tags: [], note: '' };
     const all = readMistakes(storage);
-    const current = all[id] || { tags: [], note: '' };
+    const current = all[id] || { tags: [], note: '', reflection: emptyReflection() };
     const clean = cleanNote(note);
-    if (!current.tags.length && !clean) delete all[id];
-    else all[id] = { tags: current.tags || [], note: clean, updatedAt: now };
+    const reflection = sanitizeReflection(current.reflection);
+    if (!current.tags.length && !clean && !hasReflectionText(reflection)) delete all[id];
+    else all[id] = { tags: current.tags || [], note: clean, reflection, updatedAt: now };
     if (!writeMistakes(storage, all)) return { ok: false, tags: current.tags || [], note: current.note || '' };
     return { ok: true, tags: (all[id]?.tags || []).slice(), note: clean };
+  }
+
+  function setMistakeReflection(storage, id, fields, now = Date.now()) {
+    if (!validId(id)) return { ok: false, reflection: emptyReflection() };
+    const all = readMistakes(storage);
+    const current = all[id] || { tags: [], note: '', reflection: emptyReflection() };
+    const next = {}; fields = isPlainObject(fields) ? fields : {};
+    for (const [key] of REFLECTION_FIELDS) next[key] = cleanReflectionValue(fields[key]);
+    const reflection = sanitizeReflection(next);
+    if (!current.tags.length && !current.note && !hasReflectionText(reflection)) delete all[id];
+    else all[id] = { tags: current.tags || [], note: current.note || '', reflection, updatedAt: now };
+    if (!writeMistakes(storage, all)) return { ok: false, reflection: sanitizeReflection(current.reflection) };
+    return { ok: true, reflection };
   }
 
   function sanitizeReviewQueue(raw) {
@@ -310,7 +342,7 @@
 
   const api = {
     MISTAKE_KEY, REVIEW_KEY, MISTAKE_TAGS, MAX_NOTE, DAY, REVIEW_INTERVALS, MAX_STAGE,
-    validId, cleanNote, sanitizeMistakes, readMistakes, writeMistakes, toggleMistakeTag, setMistakeNote,
+    REFLECTION_FIELDS, MAX_REFLECTION_CHARS, validId, cleanNote, sanitizeReflection, sanitizeMistakes, readMistakes, writeMistakes, toggleMistakeTag, setMistakeNote, setMistakeReflection,
     sanitizeReviewQueue, readReviewQueue, writeReviewQueue, addReview, removeReview, applySubmit,
     dueItems, upcomingItems, dueLabel, dueDate,
     TEMPLATE_DRILLS_KEY, MAX_DRILL_STREAK, MASTERED_STREAK, DRILL_RESULTS, DRILL_INTERVALS, DRILL_INTERVAL_MAX, DRILL_EASE_DEFAULT, DRILL_EASE_MIN, DRILL_EASE_MAX,

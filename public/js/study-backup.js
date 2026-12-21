@@ -4,7 +4,7 @@
   const edits = typeof module === 'object' && module.exports ? require('./edit-versions.js') : globalThis.OJEditVersions;
   const BACKUP_VERSION = 1;
   const BACKUP_PREFIXES = ['note-', 'draft-', 'runin-', 'mock-last-'];
-  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'aiConfig', 'aiReports']);
+  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'aiConfig', 'aiReports', 'customCases']);
   const PLAN_IDS = ['review8', 'days56', 'restart28'];
   const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'mock_start', 'mock_end', 'mock_abort']);
   const MISTAKE_TAGS = new Set(['边界', '溢出', '复杂度', '审题', '输入输出', '多组数据', '语法/模板', '实现失误']);
@@ -135,7 +135,41 @@
           if (!Array.isArray(item.tags) || item.tags.some(tag => typeof tag !== 'string' || !MISTAKE_TAGS.has(tag)) || new Set(item.tags).size !== item.tags.length) return '的错因标签无效';
           if (typeof item.note !== 'string' || item.note.length > 240) return '的错因复盘备注无效或过长';
           if (item.updatedAt != null && !Number.isFinite(item.updatedAt)) return '的更新时间无效';
+          if (item.reflection !== undefined) {
+            if (!item.reflection || typeof item.reflection !== 'object' || Array.isArray(item.reflection)) return '的四问复盘格式无效';
+            const allowed = ['approach', 'complexity', 'blocker', 'signal'];
+            for (const key of Object.keys(item.reflection)) {
+              if (!allowed.includes(key)) return '的四问复盘含未知字段';
+              if (typeof item.reflection[key] !== 'string' || item.reflection[key].length > 400) return '的四问复盘内容无效或过长';
+            }
+          }
         }
+        return null;
+      }
+      case 'customCases': {
+        if (value.length > 1500000) return '的自定义用例总体积超过上限';
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的自定义用例 JSON 无效'; }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '的自定义用例应为按题保存的对象';
+        let problems = 0, total = 2;
+        for (const [pid, list] of Object.entries(parsed)) {
+          if (!/^[\w-]{1,80}$/.test(pid)) return '的自定义用例含非法题号';
+          if (!Array.isArray(list)) return '的自定义用例列表格式无效';
+          if (++problems > 80) return '的自定义用例题数超过上限';
+          if (list.length > 20) return '的自定义用例每题最多保存 20 条';
+          const ids = new Set(), names = new Set();
+          for (const item of list) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) return '的自定义用例条目格式无效';
+            if (typeof item.id !== 'string' || !/^c-[a-z0-9-]+$/.test(item.id) || item.id.length > 80 || ids.has(item.id)) return '的自定义用例编号无效或重复';
+            if (typeof item.name !== 'string' || !item.name.trim() || item.name.length > 40 || /[\u0000-\u001f\u007f]/.test(item.name) || names.has(item.name.trim())) return '的自定义用例名称无效或重复';
+            if (typeof item.input !== 'string' || item.input.length > 262144) return '的自定义用例输入无效或过长';
+            if (typeof item.expected !== 'string' || item.expected.length > 65536) return '的自定义用例期望输出无效或过长';
+            if (!Number.isFinite(item.createdAt) || !Number.isFinite(item.updatedAt)) return '的自定义用例时间无效';
+            ids.add(item.id); names.add(item.name.trim());
+            total += JSON.stringify(item).length + 6;
+          }
+        }
+        if (total > 1500000) return '的自定义用例总体积超过上限';
         return null;
       }
       case 'reviewQueue': {

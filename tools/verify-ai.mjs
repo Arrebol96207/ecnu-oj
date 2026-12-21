@@ -99,13 +99,57 @@ test('渲染：表单/状态/错误/回复/档案都转义，密钥不会出现�
   assert.ok(!empty.includes('决策') && empty.includes('DeepSeek') && empty.includes('本地 Ollama'));
 });
 
+test('多轮追问 prompt：包含背景/历史顺序/最新问题；空问题与超长被拒；只保留最近 6 轮并裁剪超长内容', () => {
+  const context = '【分析包】\n错题数据 2020a1 WA。\n';
+  let r = AI.buildFollowupPrompt(context, [{ question: '第一问', answer: '第一答' }, { question: '第二问', answer: '第二答' }], '  第三问？  ');
+  assert.equal(r.ok, true); assert.equal(r.usedTurns, 2);
+  assert.ok(r.content.includes('错题数据 2020a1 WA'));
+  assert.ok(r.content.includes('第一问') && r.content.includes('第一答') && r.content.includes('第二问') && r.content.includes('第二答'));
+  assert.ok(r.content.indexOf('第一问') < r.content.indexOf('第二问'));
+  assert.ok(r.content.includes('用户最新追问】\n第三问？'));
+  assert.equal(AI.buildFollowupPrompt(context, [], '   ').ok, false);
+  assert.equal(AI.buildFollowupPrompt(context, [], 'x'.repeat(1001)).ok, false);
+  assert.equal(AI.buildFollowupPrompt('', [], '问题').ok, false);
+  assert.equal(AI.buildFollowupPrompt(context, [], 3).ok, false);
+  assert.equal(AI.FOLLOWUP_MAX_QUESTION, 1000); assert.equal(AI.FOLLOWUP_MAX_HISTORY_TURNS, 6);
+  const turns = Array.from({ length: 9 }, (_, i) => ({ question: 'Q' + i, answer: 'A' + i }));
+  r = AI.buildFollowupPrompt('context', turns, '新问题');
+  assert.equal(r.usedTurns, 6);
+  assert.ok(!r.content.includes('Q0') && !r.content.includes('Q2'));
+  assert.ok(r.content.includes('Q3') && r.content.includes('Q8'));
+  const bigTurns = Array.from({ length: 6 }, (_, i) => ({ question: 'BQ' + i, answer: 'A'.repeat(30000) }));
+  r = AI.buildFollowupPrompt('背景'.repeat(60000), bigTurns, '最后问');
+  assert.equal(r.ok, true); assert.ok(r.content.length <= AI.FOLLOWUP_MAX_CONTEXT_CHARS);
+  assert.ok(r.usedTurns < 6); assert.ok(r.content.includes('最后问'));
+  r = AI.buildFollowupPrompt('背景'.repeat(200000), [{ question: '旧问', answer: '旧答' }], '新问');
+  assert.equal(r.ok, true); assert.ok(r.content.length <= AI.FOLLOWUP_MAX_CONTEXT_CHARS);
+  assert.ok(r.content.includes('原始分析包过长，已截断')); assert.ok(r.content.includes('新问')); assert.equal(r.usedTurns, 0);
+});
+
+test('追问区渲染：threadOpen 才出现，快捷问题与用户文本转义，busy 时禁用，无 threadOpen 兼容旧调用', () => {
+  const off = AI.renderCard({ config: {}, hasKey: false, reports: [], busy: false });
+  assert.ok(!off.includes('id="wb-ai-followup"')); assert.ok(!off.includes('wbAiFollowup()'));
+  const on = AI.renderCard({ config: {}, hasKey: true, reports: [], busy: false, reply: '首轮回答', threadOpen: true });
+  assert.ok(on.includes('id="wb-ai-followup"'));
+  assert.ok(on.includes('继续追问') && on.includes('发送追问'));
+  assert.ok(on.includes('id="wb-ai-followup-input"') && on.includes('maxlength="1000"'));
+  assert.ok(on.includes('wbAiFollowup()') && on.includes('wbAiAsk(this.dataset.question)'));
+  assert.ok(on.includes('会追加保存到「诊断档案」'));
+  for (const q of AI.FOLLOWUP_QUICK_QUESTIONS) assert.ok(on.includes(q.replace(/"/g, '&quot;')));
+  assert.ok(!/id="wb-ai-followup-input"[^>]*disabled/.test(on));
+  const busy = AI.renderCard({ config: {}, hasKey: true, reports: [], busy: true, reply: 'x', threadOpen: true });
+  assert.ok(/id="wb-ai-followup-input"[^>]*disabled/.test(busy));
+  assert.ok(/onclick="wbAiFollowup\(\)"[^>]*disabled/.test(busy));
+  const xss = AI.renderCard({ config: {}, hasKey: false, reports: [], busy: false, reply: '<img src=x onerror=1>', threadOpen: true });
+  assert.ok(!xss.includes('<img src=x'));
+});
 test('index.html 已接线：脚本、AI 卡片注入、全局函数、模板默写与帮助文案', () => {
-  for (const marker of ['js/ai-coach.js', 'aiHtml: wbAiCardHtml()', 'function wbAiCardHtml', 'function wbAiReadInputs', 'function wbAiRun',
+  for (const marker of ['js/ai-coach.js', 'aiHtml: wbAiCardHtml()', 'function wbAiCardHtml', 'function wbAiReadInputs', 'function wbAiRun', 'function wbAiAsk', 'function wbAiFollowup', 'let wbAiThread = null', 'threadOpen: !!wbAiThread', 'buildFollowupPrompt', 'wbAiThread = { context: markdown, turns: [{ question:',
     'function wbAiTest', 'function wbAiCopyReply', 'function wbAiClearKey', 'function wbAiDeleteReport', 'function wbAiClearReports', 'function wbAiPreset',
     'function wbTplSetDrill', 'function wbDrillReveal', 'function wbDrillRate', 'renderDrillLibrary', 'wbTplDrillMode = false', 'sessionStorage.setItem(\'oj-ai-key\'', 'let wbTplDrillMode = false']) {
     assert.ok(indexHtml.includes(marker), '缺少接线：' + marker);
   }
-  assert.ok(indexHtml.includes("const APP_VERSION = '3.0.0'"));
+  assert.ok(indexHtml.includes("const APP_VERSION = '4.0.0'"));
   const journalJs = fs.readFileSync(path.join(oj, 'public', 'js', 'journal.js'), 'utf8');
   assert.ok(journalJs.includes('if (data.aiHtml) html += data.aiHtml;'));
   const css = fs.readFileSync(path.join(oj, 'public', 'css', 'workbench.css'), 'utf8');

@@ -57,6 +57,52 @@ test('错因标签：切换、保存、取消、备注清洗（折叠空白/截�
   assert.equal(s.getItem('mistakeTags'), null);
 });
 
+test('四问复盘：保存/清洗/截断、保留标签与一句话复盘、旧记录补空字段、存储失败兜底', () => {
+  const s = memoryStorage();
+  const empty = { approach: '', complexity: '', blocker: '', signal: '' };
+  let r = R.setMistakeReflection(s, '2020a1', { approach: '  排序后\n双指针  ', complexity: 'O(n log n) / O(1)', blocker: '', signal: '看到任意顺序先想排序' }, T0);
+  assert.equal(r.ok, true);
+  assert.equal(r.reflection.approach, '排序后 双指针');
+  assert.equal(r.reflection.complexity, 'O(n log n) / O(1)');
+  assert.equal(r.reflection.blocker, '');
+  assert.equal(r.reflection.signal, '看到任意顺序先想排序');
+  let rec = R.readMistakes(s)['2020a1'];
+  assert.deepEqual(rec.tags, []);
+  assert.equal(rec.note, '');
+  assert.equal(rec.reflection.approach, '排序后 双指针');
+  // 已有标签/备注时保留，四问可独立保存
+  R.toggleMistakeTag(s, '2020a1', '边界', T0 + 1);
+  R.setMistakeNote(s, '2020a1', '边界没考虑', T0 + 2);
+  r = R.setMistakeReflection(s, '2020a1', { approach: '前缀和', complexity: 'x'.repeat(500), blocker: '没想到', signal: 's'.repeat(500) }, T0 + 3);
+  rec = R.readMistakes(s)['2020a1'];
+  assert.deepEqual(rec.tags, ['边界']);
+  assert.equal(rec.note, '边界没考虑');
+  assert.equal(rec.reflection.approach, '前缀和');
+  assert.equal(rec.reflection.complexity.length, 400);
+  assert.equal(rec.reflection.signal.length, 400);
+  assert.equal(rec.reflection.blocker, '没想到');
+  // 修改标签与备注后四问仍在
+  R.toggleMistakeTag(s, '2020a1', '溢出', T0 + 4);
+  R.setMistakeNote(s, '2020a1', '', T0 + 5);
+  rec = R.readMistakes(s)['2020a1'];
+  assert.deepEqual(rec.tags, ['边界', '溢出']);
+  assert.equal(rec.reflection.approach, '前缀和');
+  // 清空四问不会删除标签；全部清空才删除记录
+  R.setMistakeReflection(s, '2020a1', {}, T0 + 6);
+  assert.deepEqual(R.readMistakes(s)['2020a1'].reflection, empty);
+  assert.deepEqual(R.readMistakes(s)['2020a1'].tags, ['边界', '溢出']);
+  R.toggleMistakeTag(s, '2020a1', '边界', T0 + 7);
+  R.toggleMistakeTag(s, '2020a1', '溢出', T0 + 8);
+  assert.deepEqual(R.readMistakes(s), {});
+  // 非法题号与存储失败
+  assert.equal(R.setMistakeReflection(s, 'bad id', { approach: 'x' }, T0).ok, false);
+  assert.equal(R.setMistakeReflection(s, '2020a2', { approach: 'ok' }, T0).ok, true);
+  s._fail(true);
+  const failed = R.setMistakeReflection(s, '2020a2', { approach: 'write fail' }, T0 + 1);
+  assert.equal(failed.ok, false);
+  assert.equal(R.readMistakes(s)['2020a2'].reflection.approach, 'ok');
+});
+
 test('错因标签：非法题号/标签被拒绝，存储故障不抛异常', () => {
   const s = memoryStorage();
   assert.deepEqual(R.toggleMistakeTag(s, '../x', '边界', T0), { ok: false, tags: [], note: '' });
@@ -75,7 +121,11 @@ test('损坏数据清洗：错因只保留合法题号/标签/备注；队列丢
     '2020a2': { tags: [] },
     '2020a3': 'x'
   };
-  assert.deepEqual(R.sanitizeMistakes(raw), { '2020a1': { tags: ['边界', '溢出'], note: 'n', updatedAt: T0 } });
+  assert.deepEqual(R.sanitizeMistakes(raw), { '2020a1': { tags: ['边界', '溢出'], note: 'n', reflection: { approach: '', complexity: '', blocker: '', signal: '' }, updatedAt: T0 } });
+  // 旧记录补空 reflection；反射字段非法值被清洗或丢弃
+  assert.deepEqual(R.sanitizeMistakes({ '2020a1': { tags: ['边界'], note: 'old', updatedAt: T0 } }), { '2020a1': { tags: ['边界'], note: 'old', reflection: { approach: '', complexity: '', blocker: '', signal: '' }, updatedAt: T0 } });
+  assert.deepEqual(R.sanitizeMistakes({ '2020a1': { tags: [], note: '', reflection: { approach: ' a\n b ', complexity: 2, blocker: 'x'.repeat(500), signal: 'sig', extra: 'bad' } } }), { '2020a1': { tags: [], note: '', reflection: { approach: 'a b', complexity: '', blocker: 'x'.repeat(400), signal: 'sig' }, updatedAt: 0 } });
+  assert.deepEqual(R.sanitizeMistakes({ '2020a1': { tags: [], note: '', reflection: [] } }), {});
   const queue = {
     '2020a1': { stage: 2, due: T0 + DAY, addedAt: T0, lastAt: T0, source: 'fail' },
     '2020a2': { stage: 5, due: T0, addedAt: T0, lastAt: T0, source: 'fail' },
@@ -366,12 +416,28 @@ test('备份白名单：templateDrills / aiConfig / aiReports 可导出导入，
   assert.equal(JSON.parse(saved.aiConfig).apiKey, undefined);
 });
 
+test('备份校验：四问复盘可导出导入，旧备份无 reflection 兼容，非法 reflection 被拒绝', () => {
+  for (const key of ['templateDrills', 'aiConfig', 'aiReports', 'mistakeTags']) assert.equal(backup.isBackupKey(key), true);
+  const s = memoryStorage();
+  const api = backup.createStudyBackup(() => s);
+  const old = JSON.stringify({ app: 'ecnu-oj', version: 1, data: { mistakeTags: JSON.stringify({ '2020a1': { tags: ['边界'], note: '旧备注', updatedAt: T0 } }) } });
+  assert.equal(api.importText(old, () => true), 1);
+  const withReflection = JSON.stringify({ app: 'ecnu-oj', version: 1, data: { mistakeTags: JSON.stringify({ '2020a1': { tags: ['边界'], note: '新备注', reflection: { approach: '排序', complexity: 'O(n log n)', blocker: '卡在去重', signal: '看到重复先排序' }, updatedAt: T0 } }) } });
+  assert.equal(api.importText(withReflection, () => true), 1);
+  const saved = JSON.parse(api.collect().data.mistakeTags);
+  assert.equal(saved['2020a1'].reflection.signal, '看到重复先排序');
+  const bad = tag => assert.throws(() => api.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data: { mistakeTags: tag } }), () => true), /复盘/);
+  bad(JSON.stringify({ '2020a1': { tags: [], note: '', reflection: 'oops' } }));
+  bad(JSON.stringify({ '2020a1': { tags: [], note: '', reflection: { approach: 3 } } }));
+  bad(JSON.stringify({ '2020a1': { tags: [], note: '', reflection: { approach: 'x'.repeat(401) } } }));
+  bad(JSON.stringify({ '2020a1': { tags: [], note: '', reflection: { approach: 'ok', extra: 'bad' } } }));
+});
 test('页面接线：脚本、错因选择器、复习队列、提交/存储事件与帮助文案', () => {
   for (const marker of ['js/review.js', 'id="reviewbox"', 'function wbMistakePickerHtml', 'function wbMistakeEditorHtml', 'function wbToggleMistakeTag',
     'function wbSaveMistakeNote', 'function wbReviewAfterSubmit', 'function wbToggleReviewForProblem', 'function wbRemoveReview', 'function renderReviewQueue', 'function wbTodayTasks', 'function wbOpenDrillCard',
     'wbReviewAfterSubmit(id, d, mock);', 'wbMistakePickerHtml(problemNavigation.problemId)', 'renderReviewQueue();', 'wbMistakeEditorHtml(p.id)',
     'wbMistakeControlsHtml', 'wbToggleMistakeTag(this.dataset.mtag, this.dataset.mistakeId)', 'wbSaveMistakeNote(this.value, this.dataset.mistakeId)',
-    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'today: wbTodayTasks()', "const APP_VERSION = '3.0.0'", 'OJCoach.buildTodayTasks', 'wbOpenDrillCard', 'wbArchiveExport', 'wbArchiveImport']) {
+    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'today: wbTodayTasks()', "const APP_VERSION = '4.0.0'", 'OJCoach.buildTodayTasks', 'wbOpenDrillCard', 'wbArchiveExport', 'wbArchiveImport']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
   assert.ok(workbenchJs.includes('id="wb-daily-tasks"'));

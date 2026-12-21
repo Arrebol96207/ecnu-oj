@@ -106,6 +106,11 @@ Write-Output "════════ 1.511/7 完整学习档案（localStorage
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-archive.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
+Write-Output ""
+Write-Output "════════ 1.512/7 自定义用例本（保存 / 批量自测 / 备份）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-testcases.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
 if (-not $Quick) {
 Write-Output ""
 Write-Output "════════ 1.6/7 自检隔离回归 ════════"

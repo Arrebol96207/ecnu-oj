@@ -297,4 +297,31 @@ test('热力图卡片与完整学习档案卡片接入日志页（顺序、转�
   const model = J.buildModel({ events, problems: [], status: {}, exportedAt: now });
   assert.ok(model.heatmap && model.heatmap.weeks.length === 12);
 });
+test('四问复盘进入 AI 分析包：Markdown / JSON 包含四项，空复盘不产生多余文本，旧记录兼容', () => {
+  const T0 = new Date(2026, 11, 22, 9).getTime();
+  const problems = [{ id: '2020a1', title: 'A', tags: ['模拟'], difficulty: 'easy', set: '2020-套一' }];
+  const status = { '2020a1': { ever_ac: false, verdict: 'WA', attempts: 2, total_attempts: 2, last_time: T0 } };
+  const events = [{ t: T0, k: 'open', id: '2020a1' }];
+  const reflection = { approach: '排序 + 双指针', complexity: 'O(n log n) / O(1)', blocker: '没想到可以排序', signal: '看到两两配对先想排序' };
+  const data = { events, problems, status, exportedAt: T0, appVersion: '4.0.0', mistakes: { '2020a1': { tags: ['边界'], note: '边界 n=1 没处理', reflection, updatedAt: T0 } } };
+  const md = J.buildMarkdown(data);
+  assert.ok(md.includes('思路：排序 + 双指针'));
+  assert.ok(md.includes('复杂度：O(n log n) / O(1)'));
+  assert.ok(md.includes('卡点：没想到可以排序'));
+  assert.ok(md.includes('下次信号：看到两两配对先想排序'));
+  const json = J.buildJson(data);
+  const row = json.problems.find(p => p.id === '2020a1');
+  assert.deepEqual(row.mistakeReflection, reflection);
+  assert.deepEqual(row.mistakeTags, ['边界']);
+  assert.equal(row.mistakeNote, '边界 n=1 没处理');
+  assert.deepEqual(json.mistakes['2020a1'].reflection, reflection);
+  assert.equal(json.mistakeSummary.reflectionCount, 1);
+  // 旧记录/空 reflection 兼容
+  const old = J.buildModel({ events, problems, status, exportedAt: T0, mistakes: { '2020a1': { tags: ['边界'], note: '旧备注' } } });
+  assert.deepEqual(old.rows.find(r => r.id === '2020a1').mistakeReflection, { approach: '', complexity: '', blocker: '', signal: '' });
+  assert.deepEqual(old.mistakes['2020a1'].reflection, { approach: '', complexity: '', blocker: '', signal: '' });
+  const mdOld = J.buildMarkdown({ events, problems, status, exportedAt: T0, mistakes: { '2020a1': { tags: ['边界'], note: '旧备注' } } });
+  assert.ok(mdOld.includes('备注：旧备注'));
+  assert.ok(!mdOld.includes('思路：')); assert.ok(!mdOld.includes('复杂度：')); assert.ok(!mdOld.includes('卡点：'));
+});
 console.log('\n' + (process.exitCode ? '学习日志校验未通过' : '学习日志校验全部通过 ✓ (' + passed + ' 项)'));

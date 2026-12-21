@@ -281,24 +281,28 @@
       if (!/^[\w-]+$/.test(id) || !item || typeof item !== 'object' || Array.isArray(item)) continue;
       const tags = Array.isArray(item.tags) ? allowed.filter(t => item.tags.includes(t)) : [];
       const note = typeof item.note === 'string' ? item.note.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
-      if (tags.length || note) out[id] = { tags, note };
+      const src = item.reflection && typeof item.reflection === 'object' && !Array.isArray(item.reflection) ? item.reflection : {};
+      const reflection = {};
+      for (const key of ['approach', 'complexity', 'blocker', 'signal']) reflection[key] = typeof src[key] === 'string' ? src[key].replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+      if (tags.length || note || Object.values(reflection).some(Boolean)) out[id] = { tags, note, reflection };
     }
     return out;
   }
 
   function mistakeSummary(mistakes) {
     const counts = {};
-    let tagged = 0, noteCount = 0;
+    let tagged = 0, noteCount = 0, reflectionCount = 0;
     for (const item of Object.values(mistakes || {})) {
       if (!item) continue;
       const tags = Array.isArray(item.tags) ? item.tags : [];
       if (tags.length) tagged++;
       if (item.note) noteCount++;
+      if (item.reflection && Object.values(item.reflection).some(Boolean)) reflectionCount++;
       for (const tag of new Set(tags)) counts[tag] = (counts[tag] || 0) + 1;
     }
     const list = Object.entries(counts).map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'zh-CN'));
-    return { counts: list, tagged, noteCount };
+    return { counts: list, tagged, noteCount, reflectionCount };
   }
 
   function localDayStart(ts) {
@@ -417,9 +421,10 @@
     const tags = tagRows(problems, status);
     const mistakes = normalizeMistakes(data.mistakes);
     for (const r of rows) {
-      const m = mistakes[r.id] || { tags: [], note: '' };
+      const m = mistakes[r.id] || { tags: [], note: '', reflection: {} };
       r.mistakeTags = m.tags.slice();
       r.mistakeNote = m.note;
+      r.mistakeReflection = { approach: '', complexity: '', blocker: '', signal: '', ...(m.reflection || {}) };
     }
     const mistakeInfo = mistakeSummary(mistakes);
     const now = data.exportedAt || Date.now();
@@ -465,7 +470,13 @@
     if (!row) return '—';
     const tags = Array.isArray(row.mistakeTags) && row.mistakeTags.length ? row.mistakeTags.join('、') : '';
     const note = row.mistakeNote ? '备注：' + row.mistakeNote : '';
-    return [tags, note].filter(Boolean).join('；') || '—';
+    const rf = row.mistakeReflection || {};
+    const parts = [];
+    if (rf.approach) parts.push('思路：' + rf.approach);
+    if (rf.complexity) parts.push('复杂度：' + rf.complexity);
+    if (rf.blocker) parts.push('卡点：' + rf.blocker);
+    if (rf.signal) parts.push('下次信号：' + rf.signal);
+    return [tags, ...parts, note].filter(Boolean).join('；') || '—';
   }
 
   function buildMarkdown(data) {
