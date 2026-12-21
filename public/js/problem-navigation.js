@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const tabs = Object.freeze(['home', 'plan', 'oj', 'templates', 'wrong', 'mock', 'stats', 'links']);
+  const tabs = Object.freeze(['home', 'plan', 'oj', 'templates', 'wrong', 'mock', 'journal', 'stats', 'links']);
   // 工作台首页使用独立地址 #home；空 hash 仍然表示「题库列表」，保持原有收藏与历史行为不变。
   const HOME_TAB = 'home';
 

@@ -676,10 +676,11 @@ header :focus-visible{outline-color:#fff}
     <button id="tab-plan" data-short="计划" onclick="switchTab('plan')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="m8 15 2.2 2.2L15 13"/></svg></span><span class="nav-label" data-short="计划">学习计划</span></button>
     <button id="tab-templates" data-short="模板" onclick="switchTab('templates')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5l-3 14"/></svg></span><span class="nav-label" data-short="模板">模板速查</span></button>
     <span class="nav-group-label" aria-hidden="true">训练与复盘</span>
-    <button id="tab-wrong" data-short="错题" onclick="switchTab('wrong')">错题本</button>
-    <button id="tab-mock" data-short="模考" onclick="switchTab('mock')">模考</button>
-    <button id="tab-stats" data-short="统计" onclick="switchTab('stats')">统计</button>
-    <button id="tab-links" data-short="链接" onclick="switchTab('links')">链接</button>
+    <button id="tab-wrong" data-short="错题" onclick="switchTab('wrong')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/><path d="m9.5 9.5 5 5m0-5-5 5"/></svg></span><span class="nav-label" data-short="错题">错题本</span></button>
+    <button id="tab-mock" data-short="模考" onclick="switchTab('mock')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg></span><span class="nav-label" data-short="模考">模考</span></button>
+    <button id="tab-journal" data-short="日志" onclick="switchTab('journal')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><span class="nav-label" data-short="日志">学习日志</span></button>
+    <button id="tab-stats" data-short="统计" onclick="switchTab('stats')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg></span><span class="nav-label" data-short="统计">统计</span></button>
+    <button id="tab-links" data-short="链接" onclick="switchTab('links')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><span class="nav-label" data-short="链接">链接</span></button>
   </nav>
   <span id="mockBadge"></span>
   <div class="rail-foot">
@@ -714,6 +715,8 @@ header :focus-visible{outline-color:#fff}
 <div class="wrap hidden" id="view-plan"><main class="wb-page" id="planbox" aria-label="学习计划"></main></div>
 
 <div class="wrap hidden" id="view-templates"><main class="wb-page" id="templatesbox" aria-label="模板速查"></main></div>
+
+<div class="wrap hidden" id="view-journal"><main class="wb-page" id="journalbox" aria-label="学习日志与 AI 诊断"></main></div>
 
 <div class="wrap" id="view-oj">
   <!-- ① 题目列表页：整页展示，点题进入解题页 -->
@@ -971,6 +974,7 @@ int main(){
 <script src="js/editor-lines.js"></script>
 <script src="js/output-compare.js"></script>
 <script src="js/workbench.js"></script>
+<script src="js/journal.js"></script>
 <script>
 
 let statusFilter = 'all', diffFilter = 'all', tagsExpanded = false;
@@ -1127,6 +1131,7 @@ function renderTab(t){
   if (t==='home') wbRenderHome();
   if (t==='plan') wbRenderPlan();
   if (t==='templates') wbRenderTemplates();
+  if (t==='journal') wbRenderJournal();
   if (t==='wrong'){
     renderWrong();
     loadList();
@@ -1273,6 +1278,7 @@ function switchLeftTab(name){
   if (!Object.hasOwn(panes, name)) name = "stmt";
   // 模考进行中不允许看题解页签（与「参考实现锁定」同一套纪律）
   if (name === "ref" && getMock()){ name = "stmt"; }
+  const previousLeftTab = currentLeftTab();
   Object.keys(panes).forEach(function(k){
     const el = document.getElementById(panes[k]);
     if (el) el.classList.toggle("hidden", k !== name);
@@ -1285,6 +1291,9 @@ function switchLeftTab(name){
   const left = document.getElementById("pane-left");
   if (left) left.scrollTop = 0;
   try { localStorage.setItem("leftTab", name); } catch {}
+  if (name === 'ref' && previousLeftTab !== 'ref' && problemNavigation.ready && !getMock()){
+    journalRecord('ref', {id: problemNavigation.problemId, mode: reviewPractice ? 'review' : 'practice'});
+  }
   if (name === 'hist') refreshHistory(problemNavigation.problemId);
 }
 // 题解页签的可用性：模考中锁定
@@ -1854,6 +1863,10 @@ async function loadProblemForSession(id, isCurrent){
   const mock = getMock();
   if (mock && !mockAllowsProblem(mock, problem.id, problem.set)){
     throw new Error('本场模考只开放「' + mock.set + '」的题目，请返回题库。');
+  }
+  if (isCurrent && isCurrent()){
+    wbJournalCodeLogged.delete(id);
+    journalRecord('open', {id, mode: mock ? 'mock' : (archivedProblem || reviewPractice) ? 'review' : 'practice'});
   }
   return problem;
 }
@@ -2911,6 +2924,7 @@ async function submitCode(){
         refreshHistory(id);
       });
     }
+    journalRecordSubmit(d, id, mock ? 'mock' : reviewPractice ? 'review' : 'practice', Date.now() - t0);
     if (!isCurrent()) return;
     prog.textContent = '';
     renderVerdict(d, ((Date.now()-t0)/1000).toFixed(1), code);
@@ -3468,6 +3482,7 @@ async function runCustom(){
       runReceipts.delete(oldest.key);
       if (lastDetachedRun === oldest) lastDetachedRun = null;
     }
+    journalRecordRun(id, run.result, mock ? 'mock' : reviewPractice ? 'review' : 'practice');
     if (isCurrent()) renderCustomResult(run);
     else lastDetachedRun = run;
     syncProblemActions();
@@ -3683,6 +3698,7 @@ function insertStarter(code, name){
     editorReplace(input, 0, original.length, code, code.indexOf('\n\n') + 2);
   }
   setTplNote('已插入「' + name + '」，按 Ctrl+Z 可撤销。');
+  if (problemNavigation.ready) journalRecord('template', {id: problemNavigation.problemId, name});
 }
 /* 缩进一段代码，让它看起来像是本来就在函数体里 */
 function indentBlock(text){
@@ -3764,6 +3780,7 @@ function insertTemplateAt(i){
     editorReplace(ta, 0, original.length, updated, at + snippet.length);
     const note = addedMain && original.trim() ? '已追加 main() 并保留原代码。' : '';
     setTplNote(note + '已将「' + t.name + '」插入' + place + '，按 Ctrl+Z 可撤销。');
+    journalRecord('template', {id: problemNavigation.problemId, name: t.name});
   };
   if (inBlock && !caretInMain(original, body, caret)){
     chooseTemplatePlacement(ta, original, body, t.name, () => insert(caret, '光标处'));
@@ -3815,7 +3832,7 @@ function setupEditor(){
   const ta = document.getElementById('code');
   if (ta.dataset.ready) return;
   ta.dataset.ready = '1';
-  ta.addEventListener('input', syncEditor);
+  ta.addEventListener('input', () => { journalCodeEdit(); syncEditor(); });
   ta.addEventListener('click', syncEditor);
   ta.addEventListener('keyup', syncEditor);
   ta.addEventListener('selectionchange', syncEditor);
@@ -4656,6 +4673,7 @@ async function startMock(){
     mockSel = null;
     reviewPractice = null;
     endMockError = '';
+    journalRecord('mock_start', {set, durMin: mockDur, total: Array.isArray(session.problemIds) ? session.problemIds.length : undefined});
     if (problemNavigation.tab === 'mock') switchTab('oj');
     syncMockState();
   } catch (e){
@@ -4709,6 +4727,7 @@ async function endMock(){
       endMockError = '成绩已保存，浏览器未能关闭本场模考。恢复存储后可重试。';
       return;
     }
+    journalRecord('mock_end', {set: sum.set, ac: sum.acCount, total: sum.total, usedMin: Math.round((sum.end - sum.start) / 60000)});
     setLocalMockCutoff(null);
     setPendingMockScore(null);
     mockReview = sum;
@@ -4742,6 +4761,7 @@ function abortMock(){
     renderMock();
     return;
   }
+  journalRecord('mock_abort', {set: mock.set});
   lsDel(mockResumeKey(mock));
   syncMockState();
 }
@@ -5168,6 +5188,175 @@ function wbRenderActive(){
   if (tab === 'home') wbRenderHome();
   else if (tab === 'plan') wbRenderPlan();
   else if (tab === 'templates') wbRenderTemplates();
+  else if (tab === 'journal') wbRenderJournal();
+}
+
+/* ── 学习日志与 AI 诊断：事件记录 + 页面 ── */
+const APP_VERSION = '2.1.0';
+const wbJournalCodeLogged = new Set();
+let wbJournalFilter = 'all';
+let wbJournalIncludeCode = true;
+
+function journalRecord(kind, fields){
+  try { return OJJournal.add(window.localStorage, kind, fields); } catch { return false; }
+}
+function journalRecordSubmit(d, id, mode, elapsedMs){
+  const cases = Array.isArray(d.cases) ? d.cases : [];
+  journalRecord('submit', {
+    id, verdict: d.verdict, passed: cases.filter(c => c && c.status === 'AC').length, total: cases.length,
+    saved: d.saved !== false, mode, ms: Math.round(elapsedMs)
+  });
+}
+function journalRecordRun(id, result, mode){
+  if (!result) return;
+  let status = 'error';
+  if (result.ce) status = 'ce';
+  else if (result.error) status = 'error';
+  else if (result.tle) status = 'tle';
+  else if (result.exit_code !== 0 || result.signal) status = 're';
+  else if (result.ok) status = 'ok';
+  journalRecord('run', {
+    id, status, mode,
+    ...(Number.isFinite(result.ms) && { ms: result.ms }),
+    ...(Number.isFinite(result.exit_code) && { exit_code: result.exit_code })
+  });
+}
+function journalCodeEdit(){
+  if (!problemNavigation.ready) return;
+  const id = problemNavigation.problemId;
+  if (!id || wbJournalCodeLogged.has(id)) return;
+  wbJournalCodeLogged.add(id);
+  journalRecord('code', {id});
+}
+
+function wbPlanSummary(){
+  const plans = STUDY?.plans || [];
+  const progress = OJWorkbench.readPlanProgress(window.localStorage);
+  return {
+    plans: plans.map(p => ({ id: p.id, name: p.name, done: OJWorkbench.doneCount(progress, p), total: OJWorkbench.totalOf(p) })),
+    active: OJWorkbench.activePlanId(window.localStorage, plans)
+  };
+}
+
+function wbRenderJournal(){
+  const box = document.getElementById('journalbox');
+  if (!box || problemNavigation.tab !== 'journal') return;
+  if (!STUDY){
+    wbLoadStudy().then(() => { if (problemNavigation.tab === 'journal') wbRenderJournal(); }).catch(() => {});
+  }
+  const ps = wbPlanSummary();
+  box.innerHTML = OJJournal.renderPage({
+    events: OJJournal.read(window.localStorage),
+    problems: PROBS,
+    status: STATUS,
+    planSummary: ps.plans,
+    activePlan: ps.active,
+    mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
+    filter: wbJournalFilter,
+    includeCode: wbJournalIncludeCode,
+    appVersion: APP_VERSION
+  });
+}
+
+async function wbJournalBuildContext(){
+  const events = OJJournal.read(window.localStorage);
+  const ids = new Set(Object.keys(STATUS));
+  const known = new Set(PROBS.map(p => p.id));
+  for (const ev of events) if (typeof ev.id === 'string' && known.has(ev.id)) ids.add(ev.id);
+  const histories = {};
+  for (const id of ids){
+    try {
+      const h = await apiGet('/api/history/' + encodeURIComponent(id));
+      if (Array.isArray(h)) histories[id] = h;
+    } catch {}
+  }
+  const ps = wbPlanSummary();
+  return {
+    events, problems: PROBS, status: STATUS, histories,
+    planSummary: ps.plans, activePlan: ps.active,
+    mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
+    includeCode: wbJournalIncludeCode, exportedAt: Date.now(), appVersion: APP_VERSION
+  };
+}
+
+function wbJournalSetStatus(message, ok){
+  const el = document.getElementById('journal-status');
+  if (!el) return;
+  el.textContent = message;
+  el.style.color = ok === true ? 'var(--ok)' : ok === false ? 'var(--wa)' : '';
+}
+function wbPad2(n){ return String(n).padStart(2, '0'); }
+function wbJournalStamp(){
+  const d = new Date();
+  return d.getFullYear() + wbPad2(d.getMonth() + 1) + wbPad2(d.getDate()) + '-' + wbPad2(d.getHours()) + wbPad2(d.getMinutes());
+}
+function wbDownloadText(filename, text, mime){
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 2000);
+}
+
+async function wbJournalExport(kind){
+  wbJournalSetStatus(kind === 'json' ? '正在整理原始数据与提交记录…' : '正在整理给 AI 的分析包…');
+  try {
+    const data = await wbJournalBuildContext();
+    const stamp = wbJournalStamp();
+    let text, filename, mime;
+    if (kind === 'json'){
+      text = JSON.stringify(OJJournal.buildJson(data), null, 2);
+      filename = 'ecnu-oj-study-data-' + stamp + '.json';
+      mime = 'application/json;charset=utf-8';
+    } else {
+      text = OJJournal.buildMarkdown(data);
+      filename = 'ecnu-oj-ai-diagnosis-' + stamp + '.md';
+      mime = 'text/markdown;charset=utf-8';
+    }
+    wbDownloadText(filename, text, mime);
+    wbJournalSetStatus('已导出 ' + filename + '（' + (text.length / 1024).toFixed(1) + ' KB' +
+      (wbJournalIncludeCode ? '，包含最近未通过提交的代码' : '，未包含代码') + '）。', true);
+  } catch (error) {
+    wbJournalSetStatus('导出失败：' + error.message, false);
+  }
+}
+
+async function wbJournalCopy(){
+  wbJournalSetStatus('正在生成并复制给 AI 的分析包…');
+  try {
+    const data = await wbJournalBuildContext();
+    const text = OJJournal.buildMarkdown(data);
+    let copied = false;
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      try { await navigator.clipboard.writeText(text); copied = true; } catch {}
+    }
+    if (!copied){
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.top = '0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, ta.value.length);
+      try { copied = document.execCommand('copy'); } catch {}
+      ta.remove();
+    }
+    if (copied) wbJournalSetStatus('已复制分析包（' + text.length + ' 字符' + (wbJournalIncludeCode ? '，含最近错误代码' : '，未含代码') + '）。直接粘贴到 AI 对话框即可。', true);
+    else wbJournalSetStatus('浏览器阻止了剪贴板复制，请用「导出分析包 (.md)」下载后上传给 AI。', false);
+  } catch (error) {
+    wbJournalSetStatus('生成分析包失败：' + error.message, false);
+  }
+}
+function wbJournalSetFilter(group){
+  wbJournalFilter = OJJournal.FILTERS.some(f => f[0] === group) ? group : 'all';
+  wbRenderJournal();
+}
+function wbJournalSetIncludeCode(checked){
+  wbJournalIncludeCode = !!checked;
+  wbRenderJournal();
+}
+function wbJournalClear(){
+  if (!OJJournal.read(window.localStorage).length) return;
+  if (!confirm('清空学习日志？只删除本机的过程记录（打开/自测/提交/看题解等日志），不会删除判题服务里的提交记录、笔记和草稿。')) return;
+  OJJournal.clear(window.localStorage);
+  wbRenderJournal();
 }
 
 function wbRenderHome(){
@@ -5296,6 +5485,7 @@ function wbTogglePlanItem(planId, code){
     alert('打卡进度未能保存：请检查浏览器存储是否可用。');
     return;
   }
+  journalRecord('plan', {plan: planId, code, done: result.done});
   const row = document.querySelector('#planbox .wb-day[data-code="' + CSS.escape(code) + '"]');
   if (row) row.classList.toggle('done', result.done);
   wbRenderActive();
@@ -5376,7 +5566,7 @@ fetch('/api/instance').then(r => r.ok ? r.json() : null).then(info => {
 
 /* 帮助面板（快捷键与使用要点）：顶栏 ?、Alt+H 或 ? 键打开 */
 let helpOpen = false;
-const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 8","总览 / 学习计划 / 模板速查"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开当前题单，模考中显示答题卡"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
+const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 9","总览 / 学习计划 / 模板速查 / 学习日志"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开当前题单，模考中显示答题卡"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
 /* 「功能在哪」——新加的功能如果没人知道就等于没做，这里集中列一下入口 */
 const HELP_WHERE = [
   ["看总览", "左侧栏「总览」：整体完成率、继续上次练习、三条学习路线的打卡进度、最该补的考点、错题与最近模考，一屏掌握下一步做什么"],
@@ -5455,7 +5645,7 @@ document.addEventListener('keydown', e => {
   if (problemNavigation.problemId && e.altKey && e.key === 'ArrowLeft'){ e.preventDefault(); navProblem(-1); return; }
   if (problemNavigation.problemId && e.altKey && e.key === 'ArrowRight'){ e.preventDefault(); navProblem(1); return; }
   if (e.altKey && !e.ctrlKey && !e.shiftKey){
-    const tabs = { '1': 'oj', '2': 'wrong', '3': 'mock', '4': 'stats', '5': 'links', '6': 'home', '7': 'plan', '8': 'templates' };
+    const tabs = { '1': 'oj', '2': 'wrong', '3': 'mock', '4': 'stats', '5': 'links', '6': 'home', '7': 'plan', '8': 'templates', '9': 'journal' };
     if (tabs[e.key]){ e.preventDefault(); switchTab(tabs[e.key]); return; }
     const k = (e.key || '').toLowerCase();
     if (k === 's'){ e.preventDefault(); if (problemNavigation.problemId) submitCode(); return; }

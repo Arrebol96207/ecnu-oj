@@ -15,7 +15,7 @@ const { outputMismatch } = require('./public/js/output-compare');
 
 const ROOT = __dirname;
 const projectId = crypto.createHash('sha256').update(fs.realpathSync(ROOT)).digest('hex');
-const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'editor-lines.js', 'output-compare.js', 'workbench.js']
+const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'journal.js']
   .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
 const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
 // 判题以当前 Windows 用户权限运行。服务固定在回环地址，不能开放到其他设备。

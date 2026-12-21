@@ -76,6 +76,11 @@ Write-Output "════════ 1.55/7 一体化工作台（总览 / 学�
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-workbench.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
+Write-Output ""
+Write-Output "════════ 1.56/7 学习日志与 AI 分析包 ════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-journal.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
 if (-not $Quick) {
 Write-Output ""
 Write-Output "════════ 1.6/7 自检隔离回归 ════════"

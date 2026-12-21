@@ -4,8 +4,9 @@
   const edits = typeof module === 'object' && module.exports ? require('./edit-versions.js') : globalThis.OJEditVersions;
   const BACKUP_VERSION = 1;
   const BACKUP_PREFIXES = ['note-', 'draft-', 'runin-', 'mock-last-'];
-  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan']);
+  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog']);
   const PLAN_IDS = ['review8', 'days56', 'restart28'];
+  const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'mock_start', 'mock_end', 'mock_abort']);
   const LINK_MARK_PREFIX = 'linkDone:';
   const backupItemKey = key => edits.versionBase(key) ?? key;
   const backupItemCount = data => new Set(Object.keys(data).map(backupItemKey)).size;
@@ -108,6 +109,17 @@
           for (const [code, done] of Object.entries(marks)) {
             if (!/^(?:D\d{1,3}|W\d{1,2})$/.test(code) || typeof done !== 'boolean') return '的打卡条目无效';
           }
+        }
+        return null;
+      }
+      case 'studyLog': {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的 JSON 无效'; }
+        if (!Array.isArray(parsed)) return '应为学习日志列表';
+        if (parsed.length > 10000) return '的条数过多';
+        for (let i = 0; i < parsed.length; i++) {
+          const ev = parsed[i];
+          if (!ev || typeof ev !== 'object' || Array.isArray(ev) || !Number.isFinite(ev.t) || typeof ev.k !== 'string' || !LOG_KINDS.has(ev.k)) return '的第 ' + (i + 1) + ' 条事件无效';
         }
         return null;
       }
