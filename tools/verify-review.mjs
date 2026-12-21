@@ -13,6 +13,7 @@ const R = require(path.join(oj, 'public', 'js', 'review.js'));
 const backup = require(path.join(oj, 'public', 'js', 'study-backup.js'));
 const J = require(path.join(oj, 'public', 'js', 'journal.js'));
 const WB = require(path.join(oj, 'public', 'js', 'workbench.js'));
+const AI = require(path.join(oj, 'public', 'js', 'ai-coach.js'));
 
 let passed = 0;
 function test(name, fn) {
@@ -279,12 +280,68 @@ test('总览渲染：今日复习卡片（到期列表/空状态/连续天数/�
   assert.match(empty, /接下来 7 天还有 2 道待复习/);
 });
 
+test('模板默写记录：连续「默写正确」累积，连续 3 次掌握，「再练一次」清零；非法输入与存储失败兜底', () => {
+  const s = memoryStorage();
+  let r = R.rateTemplateDrill(s, '万能开头', 'know', T0);
+  assert.equal(r.ok, true); assert.equal(r.item.streak, 1); assert.equal(r.item.attempts, 1); assert.equal(r.item.lastResult, 'know');
+  assert.equal(R.isTemplateMastered(r.item), false);
+  r = R.rateTemplateDrill(s, '万能开头', 'know', T0 + 1); assert.equal(r.item.streak, 2);
+  r = R.rateTemplateDrill(s, '万能开头', 'know', T0 + 2); assert.equal(r.item.streak, 3); assert.equal(R.isTemplateMastered(r.item), true);
+  for (let i = 0; i < 5; i++) r = R.rateTemplateDrill(s, '万能开头', 'know', T0 + 3 + i);
+  assert.equal(r.item.streak, R.MAX_DRILL_STREAK);
+  assert.equal(r.item.attempts, 8);
+  r = R.rateTemplateDrill(s, '万能开头', 'again', T0 + 20);
+  assert.equal(r.item.streak, 0); assert.equal(r.item.attempts, 9); assert.equal(r.item.lastResult, 'again'); assert.equal(R.isTemplateMastered(r.item), false);
+  const tmpls = [{ name: '万能开头' }, { name: '前缀和' }, { name: '二分答案' }];
+  R.rateTemplateDrill(s, '前缀和', 'know', T0);
+  assert.deepEqual(R.templateDrillSummary(R.readTemplateDrills(s), tmpls), { mastered: 0, tried: 2, total: 3 });
+  // 非法名称/结果/存储失败
+  assert.equal(R.rateTemplateDrill(s, '', 'know', T0).ok, false);
+  assert.equal(R.rateTemplateDrill(s, '万能开头', 'maybe', T0).ok, false);
+  s._fail(true);
+  assert.equal(R.rateTemplateDrill(s, '万能开头', 'know', T0).ok, false);
+  assert.equal(R.readTemplateDrills(s)['万能开头'].streak, 0); // 写入失败时保留旧记录
+  assert.equal(R.readTemplateDrills(s)['万能开头'].attempts, 9);
+  // 清洗非法条目
+  assert.deepEqual(R.sanitizeTemplateDrills({ '前缀和': { streak: 2, attempts: 3, lastAt: T0, lastResult: 'know' }, 'bad\u0001': { streak: 1, attempts: 1, lastAt: T0, lastResult: 'know' }, 'x': { streak: 9, attempts: 1, lastAt: T0, lastResult: 'know' } }), { '前缀和': { streak: 2, attempts: 3, lastAt: T0, lastResult: 'know' } });
+});
+
+test('备份白名单：templateDrills / aiConfig / aiReports 可导出导入，非法值被拒绝', () => {
+  for (const key of ['templateDrills', 'aiConfig', 'aiReports']) assert.equal(backup.isBackupKey(key), true);
+  const s = memoryStorage();
+  const api = backup.createStudyBackup(() => s);
+  const reports = [{ id: 'r-abc-1', createdAt: T0, model: 'deepseek-chat', providerHost: 'api.deepseek.com', content: '### 诊断\n先补边界。' }];
+  const good = JSON.stringify({ app: 'ecnu-oj', version: 1, data: {
+    templateDrills: JSON.stringify({ '万能开头': { streak: 2, attempts: 3, lastAt: T0, lastResult: 'know' } }),
+    aiConfig: JSON.stringify({ baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' }),
+    aiReports: JSON.stringify(reports)
+  } });
+  assert.equal(api.importText(good, () => true), 3);
+  const saved = api.collect().data;
+  assert.equal(JSON.parse(saved.templateDrills)['万能开头'].streak, 2);
+  assert.equal(JSON.parse(saved.aiConfig).baseUrl, 'https://api.deepseek.com');
+  assert.equal(JSON.parse(saved.aiReports)[0].content, '### 诊断\n先补边界。');
+  const bad = (key, tag, re) => assert.throws(() => api.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data: { [key]: tag } }), () => true), re);
+  bad('templateDrills', JSON.stringify({ '万能开头': { streak: 6, attempts: 3, lastAt: T0, lastResult: 'know' } }), /默写/);
+  bad('templateDrills', JSON.stringify({ '万能开头': { streak: 1, attempts: 3, lastAt: T0, lastResult: 'hack' } }), /默写/);
+  bad('templateDrills', JSON.stringify({ '万能开头': { streak: 1, attempts: 3, lastAt: T0, lastResult: 'know' }, 'bad\u0001': { streak: 1, attempts: 1, lastAt: T0, lastResult: 'know' } }), /模板名/);
+  bad('aiConfig', JSON.stringify({ baseUrl: 'https://api.deepseek.com', model: 'm', apiKey: 'sk-should-not-be-saved' }), /API Key|密钥/);
+  bad('aiConfig', JSON.stringify({ baseUrl: 'x'.repeat(301), model: 'm' }), /接口地址/);
+  bad('aiReports', JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ ...reports[0], id: 'r-extra-' + i, content: 'ok' }))), /10 条|上限/);
+  bad('aiReports', JSON.stringify([{ ...reports[0], id: 'BAD ID' }]), /编号/);
+  bad('aiReports', JSON.stringify([{ ...reports[0], content: 'x'.repeat(30001) }]), /诊断内容/);
+  bad('aiReports', JSON.stringify([reports[0], reports[0]]), /编号/);
+  bad('aiReports', '{}', /档案/);
+  // AI 模块只导出 config 两个字段，不含 key
+  assert.equal(JSON.parse(saved.aiConfig).apiKey, undefined);
+});
+
 test('页面接线：脚本、错因选择器、复习队列、提交/存储事件与帮助文案', () => {
   for (const marker of ['js/review.js', 'id="reviewbox"', 'function wbMistakePickerHtml', 'function wbMistakeEditorHtml', 'function wbToggleMistakeTag',
     'function wbSaveMistakeNote', 'function wbReviewAfterSubmit', 'function wbToggleReviewForProblem', 'function wbRemoveReview', 'function renderReviewQueue', 'function wbReviewHomeData',
     'wbReviewAfterSubmit(id, d, mock);', 'wbMistakePickerHtml(problemNavigation.problemId)', 'renderReviewQueue();', 'wbMistakeEditorHtml(p.id)',
     'wbMistakeControlsHtml', 'wbToggleMistakeTag(this.dataset.mtag, this.dataset.mistakeId)', 'wbSaveMistakeNote(this.value, this.dataset.mistakeId)',
-    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'review: wbReviewHomeData()', "const APP_VERSION = '2.2.0'"]) {
+    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'review: wbReviewHomeData()', "const APP_VERSION = '2.3.0'"]) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
   assert.ok(workbenchJs.includes('id="wb-review"'));

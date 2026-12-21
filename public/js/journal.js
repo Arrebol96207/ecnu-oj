@@ -611,6 +611,8 @@
       '<button type="button" class="tchip danger" onclick="wbJournalClear()"' + (agg.total ? '' : ' disabled') + '>清空日志</button>' +
       '<div class="wb-journal-status wb-muted" id="journal-status" role="status" aria-live="polite">还没有导出。导出的文件名会带日期和时间。</div></div></div></section>';
 
+    if (data.aiHtml) html += data.aiHtml;
+
     // 最近 7 天小结 + 连续学习天数
     const wk = model.week;
     const maxDay = Math.max(1, ...wk.days.map(d => d.events));

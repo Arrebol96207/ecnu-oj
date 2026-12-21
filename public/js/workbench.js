@@ -480,11 +480,45 @@
       '<li>模考进行中模板与速查会锁定，交卷或放弃后恢复。</li></ul></section></aside></div>';
   }
 
+  // 模板脱稿默写：不展示答案，凭记忆写完后展开对照，自评「默写正确 / 再练一次」。
+  function drillStateText(item) {
+    if (!item || !item.attempts) return '还没练过';
+    if (item.streak >= 3) return '已掌握 · 连续正确 ' + item.streak + ' 次';
+    return '连续正确 ' + item.streak + ' 次（连续 3 次算掌握）';
+  }
+  function renderDrillLibrary(templates, drills) {
+    const list = Array.isArray(templates) ? templates : [];
+    const map = drills || {};
+    let mastered = 0, tried = 0;
+    for (const t of list) {
+      const it = map[t.name];
+      if (it && it.attempts > 0) tried++;
+      if (it && it.streak >= 3) mastered++;
+    }
+    const cards = list.map((t, i) => {
+      const idx = String(i + 1).padStart(2, '0');
+      const it = map[t.name];
+      const streak = it ? it.streak : 0;
+      const isMastered = streak >= 3;
+      return '<article class="wb-drill-card' + (isMastered ? ' mastered' : '') + '" data-drill-name="' + esc(t.name) + '">' +
+        '<div class="wb-drill-head"><div class="wb-drill-title-wrap"><span class="tpl-index">' + idx + '</span><b class="wb-drill-title">' + esc(t.name) + '</b><span class="wb-drill-hint">' + esc(t.hint || '') + '</span></div>' +
+        '<span class="wb-drill-badge' + (isMastered ? ' ok' : '') + '">' + (isMastered ? '已掌握' : '连续 ' + streak + ' / 3') + '</span></div>' +
+        '<textarea class="wb-drill-input" rows="3" spellcheck="false" placeholder="先在这里（或纸上）凭记忆默写，再点下方按钮对照答案；不会自动判分。" aria-label="默写 ' + esc(t.name) + '"></textarea>' +
+        '<div class="wb-drill-actions"><button type="button" class="tchip" data-drill-name="' + esc(t.name) + '" onclick="wbDrillReveal(this)" aria-expanded="false">对照答案</button></div>' +
+        '<div class="wb-drill-answer" hidden><div class="wb-drill-answer-label">参考模板（对照后请诚实自评）</div><pre tabindex="0" aria-label="' + esc(t.name) + ' 参考答案">' + esc(templateBody(t)) + '</pre>' +
+        '<div class="wb-drill-rate"><span class="wb-muted">这次默写对了吗？</span><button type="button" class="tchip ok" data-drill-name="' + esc(t.name) + '" onclick="wbDrillRate(this.dataset.drillName, \'know\')">默写正确 ✓</button>' +
+        '<button type="button" class="tchip" data-drill-name="' + esc(t.name) + '" onclick="wbDrillRate(this.dataset.drillName, \'again\')">没记住，再练一次</button></div></div>' +
+        '<div class="wb-drill-state wb-muted">' + esc(drillStateText(it)) + (it && it.attempts ? ' · 已练 ' + it.attempts + ' 次' : '') + '</div></article>';
+    }).join('');
+    return '<div class="wb-drill-summary"><div><b>默写模式</b><span class="wb-muted">先遮住答案自己写，再展开对照，诚实自评。连续 3 次「默写正确」记为已掌握。</span></div><span class="np-pill" id="wb-drill-progress">已掌握 ' + mastered + ' / ' + list.length + ' · 练过 ' + tried + '</span></div>' +
+      (list.length ? '<div class="wb-drill-grid">' + cards + '</div>' : '<div class="wb-empty-line">模板加载后开始默写。</div>');
+  }
+
   const api = {
     PLAN_IDS, PROGRESS_KEY, ACTIVE_KEY, DEFAULT_PLAN,
     parsePlan, daysOf, totalOf, sanitizeProgress, readPlanProgress, togglePlanItem, clearPlanProgress,
     doneCount, activePlanId, setActivePlan, findNextDay, weakTags, renderHome,
-    renderPlanBody, renderPlanSwitch, renderTemplateLibrary, templateBody, esc
+    renderPlanBody, renderPlanSwitch, renderTemplateLibrary, renderDrillLibrary, drillStateText, templateBody, esc
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.OJWorkbench = api;

@@ -4,7 +4,7 @@
   const edits = typeof module === 'object' && module.exports ? require('./edit-versions.js') : globalThis.OJEditVersions;
   const BACKUP_VERSION = 1;
   const BACKUP_PREFIXES = ['note-', 'draft-', 'runin-', 'mock-last-'];
-  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue']);
+  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'aiConfig', 'aiReports']);
   const PLAN_IDS = ['review8', 'days56', 'restart28'];
   const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'mock_start', 'mock_end', 'mock_abort']);
   const MISTAKE_TAGS = new Set(['边界', '溢出', '复杂度', '审题', '输入输出', '多组数据', '语法/模板', '实现失误']);
@@ -148,6 +148,47 @@
           if (!Number.isInteger(item.stage) || item.stage < 0 || item.stage > 4) return '的复习阶段无效';
           if (!Number.isFinite(item.due) || !Number.isFinite(item.addedAt) || !Number.isFinite(item.lastAt)) return '的复习时间无效';
           if (!REVIEW_SOURCES.has(item.source)) return '的复习来源无效';
+        }
+        return null;
+      }
+      case 'templateDrills': {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的 JSON 无效'; }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '应为按模板保存的默写记录';
+        for (const [name, item] of Object.entries(parsed)) {
+          if (typeof name !== 'string' || !name.trim() || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) return '含非法模板名';
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return '的默写记录格式无效';
+          if (!Number.isInteger(item.streak) || item.streak < 0 || item.streak > 5) return '的默写连续次数无效';
+          if (!Number.isInteger(item.attempts) || item.attempts < 0 || item.attempts > 9999) return '的默写次数无效';
+          if (!Number.isFinite(item.lastAt)) return '的默写时间无效';
+          if (item.lastResult !== 'know' && item.lastResult !== 'again') return '的默写结果无效';
+        }
+        return null;
+      }
+      case 'aiConfig': {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的 JSON 无效'; }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '应为 AI 接口配置';
+        if ('apiKey' in parsed) return '不能包含 API Key（密钥不应写入备份）';
+        for (const key of Object.keys(parsed)) if (key !== 'baseUrl' && key !== 'model') return '含未知配置项';
+        if (parsed.baseUrl != null && (typeof parsed.baseUrl !== 'string' || parsed.baseUrl.length > 300)) return '的接口地址无效';
+        if (parsed.model != null && (typeof parsed.model !== 'string' || parsed.model.length > 120)) return '的模型名无效';
+        return null;
+      }
+      case 'aiReports': {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的 JSON 无效'; }
+        if (!Array.isArray(parsed)) return '应为 AI 诊断档案列表';
+        if (parsed.length > 10) return '的条数超过 10 条上限';
+        const seenIds = new Set();
+        for (const item of parsed) {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return '的诊断记录格式无效';
+          if (typeof item.id !== 'string' || !/^[a-z0-9-]{4,60}$/.test(item.id) || seenIds.has(item.id)) return '的诊断记录编号无效';
+          seenIds.add(item.id);
+          if (!Number.isFinite(item.createdAt)) return '的诊断时间无效';
+          if (typeof item.content !== 'string' || !item.content.trim() || item.content.length > 30000) return '的诊断内容无效或过长';
+          if (typeof item.model !== 'string' || item.model.length > 120) return '的模型名无效';
+          if (typeof item.providerHost !== 'string' || item.providerHost.length > 120) return '的服务主机无效';
         }
         return null;
       }

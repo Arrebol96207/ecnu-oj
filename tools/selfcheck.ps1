@@ -86,6 +86,11 @@ Write-Output "════════ 1.57/7 错因标签与间隔复习队列 
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-review.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
+Write-Output ""
+Write-Output "════════ 1.58/7 AI 教练代理与诊断档案 ════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-ai.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
 if (-not $Quick) {
 Write-Output ""
 Write-Output "════════ 1.6/7 自检隔离回归 ════════"

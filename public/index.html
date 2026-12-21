@@ -975,6 +975,7 @@ int main(){
 <script src="js/output-compare.js"></script>
 <script src="js/workbench.js"></script>
 <script src="js/review.js"></script>
+<script src="js/ai-coach.js"></script>
 <script src="js/journal.js"></script>
 <script>
 
@@ -5201,10 +5202,17 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与 AI 诊断：事件记录 + 页面 ── */
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
+let wbTplDrillMode = false;
+let wbAiBusy = false;
+let wbAiReply = '';
+let wbAiStatus = '';
+let wbAiError = '';
+let wbAiKey = '';
+try { wbAiKey = sessionStorage.getItem('oj-ai-key') || ''; } catch {}
 
 function journalRecord(kind, fields){
   try { return OJJournal.add(window.localStorage, kind, fields); } catch { return false; }
@@ -5386,6 +5394,7 @@ function wbRenderJournal(){
     problems: PROBS,
     status: STATUS,
     mistakes: OJReview.readMistakes(window.localStorage),
+    aiHtml: wbAiCardHtml(),
     planSummary: ps.plans,
     activePlan: ps.active,
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
@@ -5496,6 +5505,186 @@ function wbJournalClear(){
   wbRenderJournal();
 }
 
+/* ── 应用内 AI 教练（可选，OpenAI 兼容接口；密钥只在当前标签页会话） ── */
+function wbAiCardHtml(){
+  return OJAI.renderCard({
+    config: OJAI.readConfig(window.localStorage),
+    hasKey: !!wbAiKey,
+    reports: OJAI.readReports(window.localStorage),
+    busy: wbAiBusy, status: wbAiStatus, reply: wbAiReply, error: wbAiError
+  });
+}
+function wbAiReadInputs(){
+  const base = (document.getElementById('wb-ai-base')?.value || '').trim();
+  const model = (document.getElementById('wb-ai-model')?.value || '').trim();
+  const keyInput = document.getElementById('wb-ai-key')?.value || '';
+  if (keyInput.trim()) {
+    wbAiKey = keyInput.trim();
+    try { sessionStorage.setItem('oj-ai-key', wbAiKey); } catch {}
+  }
+  if (!base) return {ok: false, error: '请填写 AI 接口地址（Base URL），例如 https://api.deepseek.com 。'};
+  if (!/^https?:\/\//i.test(base)) return {ok: false, error: '接口地址需以 https:// 或 http:// 开头。'};
+  if (!model) return {ok: false, error: '请填写模型名，例如 deepseek-chat 。'};
+  OJAI.writeConfig(window.localStorage, {baseUrl: base, model});
+  return {ok: true, baseUrl: base, model, apiKey: wbAiKey};
+}
+function wbAiPreset(id){
+  if (wbAiBusy) return;
+  const p = OJAI.PRESETS.find(x => x[0] === id);
+  if (!p) return;
+  const keyInput = document.getElementById('wb-ai-key');
+  if (keyInput && keyInput.value.trim()) {
+    wbAiKey = keyInput.value.trim();
+    try { sessionStorage.setItem('oj-ai-key', wbAiKey); } catch {}
+  }
+  OJAI.writeConfig(window.localStorage, {baseUrl: p[2], model: p[3]});
+  wbAiStatus = '已填入「' + p[1] + '」的接口地址和模型，请填写 API Key（本地 Ollama 可留空）。';
+  wbAiError = '';
+  wbRenderJournal();
+}
+async function wbAiPost(payload){
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 190000);
+  let res, text;
+  try {
+    res = await fetch('/api/ai/chat', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload), signal: controller.signal
+    });
+    text = await res.text();
+  } catch (error) {
+    const timedOut = error && error.name === 'AbortError';
+    throw new Error(timedOut ? '等待超时（190 秒），请检查网络或换响应更快的模型。' : '无法连接本地服务：' + (error.message || error));
+  } finally { clearTimeout(timer); }
+  let data = null;
+  try { data = JSON.parse(text); } catch {}
+  if (!res.ok || !data || data.ok !== true) throw new Error((data && data.error) || ('服务返回 HTTP ' + res.status));
+  return data;
+}
+async function wbAiTest(){
+  if (wbAiBusy) return;
+  const inp = wbAiReadInputs();
+  if (!inp.ok){ wbAiStatus = ''; wbAiError = inp.error; wbRenderJournal(); return; }
+  wbAiBusy = true; wbAiStatus = '正在测试连接…'; wbAiError = ''; wbRenderJournal();
+  try {
+    const data = await wbAiPost({baseUrl: inp.baseUrl, apiKey: inp.apiKey, model: inp.model, messages: [{role: 'user', content: '请只回复 OK，用于测试连接。'}]});
+    wbAiStatus = '连接成功：' + (data.model || inp.model) + ' 已返回响应。';
+  } catch (error) {
+    wbAiStatus = ''; wbAiError = '连接失败：' + error.message;
+  } finally {
+    wbAiBusy = false;
+    wbRenderJournal();
+  }
+}
+async function wbAiRun(){
+  if (wbAiBusy) return;
+  const inp = wbAiReadInputs();
+  if (!inp.ok){ wbAiStatus = ''; wbAiError = inp.error; wbRenderJournal(); return; }
+  wbAiBusy = true; wbAiStatus = '正在整理分析包…'; wbAiError = ''; wbAiReply = ''; wbRenderJournal();
+  try {
+    const ctx = await wbJournalBuildContext();
+    const markdown = OJJournal.buildMarkdown(ctx);
+    wbAiStatus = 'AI 正在分析，可能需要 30–120 秒…'; wbRenderJournal();
+    const data = await wbAiPost({
+      baseUrl: inp.baseUrl, apiKey: inp.apiKey, model: inp.model,
+      messages: [
+        {role: 'system', content: '请严格依照用户消息中「使用说明（给 AI）」的角色、输出结构与数据边界要求作答。'},
+        {role: 'user', content: markdown}
+      ]
+    });
+    wbAiReply = data.content;
+    const saved = OJAI.saveReport(window.localStorage, {
+      model: data.model || inp.model, providerHost: OJAI.providerHostOf(inp.baseUrl), content: data.content
+    }, Date.now());
+    wbAiStatus = '分析完成' + (data.truncated ? '（回复过长，已截断到 30000 字）' : '') +
+      (saved.ok ? '，已保存到诊断档案。' : '，但未能保存到诊断档案（浏览器存储不可用或已满）。');
+  } catch (error) {
+    wbAiStatus = ''; wbAiError = 'AI 分析失败：' + error.message;
+  } finally {
+    wbAiBusy = false;
+    wbRenderJournal();
+  }
+}
+async function wbAiCopyReply(){
+  if (!wbAiReply) return;
+  let copied = false;
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    try { await navigator.clipboard.writeText(wbAiReply); copied = true; } catch {}
+  }
+  if (!copied){
+    const ta = document.createElement('textarea');
+    ta.value = wbAiReply; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    try { copied = document.execCommand('copy'); } catch {}
+    ta.remove();
+  }
+  wbAiStatus = copied ? '已复制 AI 回复（' + wbAiReply.length + ' 字符）。' : '浏览器阻止了剪贴板，请手动选中回复文本复制。';
+  wbAiError = copied ? '' : '复制失败';
+  wbRenderJournal();
+}
+function wbAiClearKey(){
+  wbAiKey = '';
+  try { sessionStorage.removeItem('oj-ai-key'); } catch {}
+  wbAiStatus = '已清空本页会话中的 API Key。'; wbAiError = '';
+  wbRenderJournal();
+}
+function wbAiDeleteReport(id){
+  if (!id) return;
+  if (!OJAI.removeReport(window.localStorage, id)){ wbAiError = '诊断档案删除失败：浏览器存储不可用。'; wbRenderJournal(); return; }
+  wbAiStatus = '已删除一条诊断档案。'; wbAiError = '';
+  wbRenderJournal();
+}
+function wbAiClearReports(){
+  if (!OJAI.readReports(window.localStorage).length) return;
+  if (!confirm('清空全部 AI 诊断档案？只删除本机保存的 AI 回复，不影响学习日志、错因或复习队列。')) return;
+  if (!OJAI.clearReports(window.localStorage)){ wbAiError = '清空诊断档案失败：浏览器存储不可用。'; wbRenderJournal(); return; }
+  wbAiStatus = '已清空诊断档案。'; wbAiError = '';
+  wbRenderJournal();
+}
+
+/* ── 模板脱稿默写模式 ── */
+function wbTplSetDrill(on){
+  if (getMock() || endedMockEditor()) return;
+  wbTplDrillMode = !!on;
+  wbRenderTemplates();
+}
+function wbDrillReveal(btn){
+  const card = btn.closest('.wb-drill-card');
+  if (!card) return;
+  const ans = card.querySelector('.wb-drill-answer');
+  if (!ans) return;
+  const show = ans.hasAttribute('hidden');
+  if (show) ans.removeAttribute('hidden'); else ans.setAttribute('hidden', '');
+  btn.textContent = show ? '收起答案' : '对照答案';
+  btn.setAttribute('aria-expanded', String(show));
+}
+function wbDrillRate(name, result){
+  if (!name || (result !== 'know' && result !== 'again')) return;
+  const r = OJReview.rateTemplateDrill(window.localStorage, name, result, Date.now());
+  const card = Array.from(document.querySelectorAll('#templatesbox .wb-drill-card')).find(el => el.dataset.drillName === name);
+  if (!r.ok){
+    if (card){ const st = card.querySelector('.wb-drill-state'); if (st) st.textContent = '保存失败：浏览器存储不可用或已满，请重试。'; }
+    return;
+  }
+  const it = r.item, mastered = OJReview.isTemplateMastered(it), need = OJReview.MASTERED_STREAK;
+  if (card){
+    card.classList.toggle('mastered', mastered);
+    const badge = card.querySelector('.wb-drill-badge');
+    if (badge){ badge.textContent = mastered ? '已掌握' : '连续 ' + it.streak + ' / ' + need; badge.classList.toggle('ok', mastered); }
+    const st = card.querySelector('.wb-drill-state');
+    if (st){
+      const label = mastered ? '已掌握 · 连续正确 ' + it.streak + ' 次'
+        : (it.streak ? '连续正确 ' + it.streak + ' 次（连续 ' + need + ' 次算掌握）' : '再练一次（连续正确已清零）');
+      st.textContent = label + ' · 已练 ' + it.attempts + ' 次';
+    }
+  }
+  const progress = document.getElementById('wb-drill-progress');
+  if (progress){
+    const s = OJReview.templateDrillSummary(OJReview.readTemplateDrills(window.localStorage), TEMPLATES);
+    progress.textContent = '已掌握 ' + s.mastered + ' / ' + s.total + ' · 练过 ' + s.tried;
+  }
+}
+
 function wbRenderHome(){
   const box = document.getElementById('homebox');
   if (!box || problemNavigation.tab !== 'home') return;
@@ -5593,10 +5782,18 @@ function wbRenderTemplates(){
     });
   }
   const locked = !!getMock() || !!endedMockEditor();
+  const drill = wbTplDrillMode && !locked;
+  const modebar = locked ? '' : '<div class="wb-tpl-modebar" role="group" aria-label="模板复习模式"><span class="wb-muted">模板复习</span>' +
+    '<button type="button" class="tchip' + (drill ? '' : ' on') + '" aria-pressed="' + (!drill) + '" onclick="wbTplSetDrill(false)">查看模式</button>' +
+    '<button type="button" class="tchip' + (drill ? ' on' : '') + '" aria-pressed="' + drill + '" onclick="wbTplSetDrill(true)">默写模式</button></div>';
+  const intro = drill
+    ? '默写模式：先遮住答案，凭记忆写出代码，再展开对照并诚实自评。连续 3 次「默写正确」记为已掌握；进度只保存在本机并随学习数据备份。'
+    : '内容来自《机考 C++ 模板速查》：万能开头、前缀和、滑动窗口、二分答案、单调栈、并查集、Kruskal、LCA 倍增、BFS、结构体排序、素数筛、完全背包、位运算。点开可看代码并一键复制；做题时也可以回到编辑器用「模板库」直接插入。';
+  const content = drill
+    ? OJWorkbench.renderDrillLibrary(TEMPLATES, OJReview.readTemplateDrills(window.localStorage))
+    : OJWorkbench.renderTemplateLibrary(TEMPLATES, STUDY?.manual || null, { locked });
   box.innerHTML = '<div class="wb-page-head"><div><span class="eyebrow">模板速查</span><h1>13 个考点模板与考场清单</h1>' +
-    '<p>内容来自《机考 C++ 模板速查》：万能开头、前缀和、滑动窗口、二分答案、单调栈、并查集、Kruskal、LCA 倍增、BFS、结构体排序、素数筛、完全背包、位运算。' +
-    '点开可看代码并一键复制；做题时也可以回到编辑器用「模板库」直接插入。</p></div></div>' +
-    OJWorkbench.renderTemplateLibrary(TEMPLATES, STUDY?.manual || null, { locked });
+    '<p>' + intro + '</p></div></div>' + modebar + content;
 }
 
 function wbOpenTab(btn){

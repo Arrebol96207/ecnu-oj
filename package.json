@@ -1,6 +1,6 @@
 {
   "name": "ecnu-exam-workbench",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "华师机考一体化备考工作台：本地 C++ 判题 OJ + 学习计划 + 模板速查 + 错题本 + 模考 + 统计，零 npm 依赖。",
   "license": "MIT",
@@ -10,6 +10,7 @@
     "verify:workbench": "node tools/verify-workbench.mjs",
     "verify:journal": "node tools/verify-journal.mjs",
     "verify:review": "node tools/verify-review.mjs",
+    "verify:ai": "node tools/verify-ai.mjs",
     "verify:data": "node tools/audit-problems.mjs",
     "verify:links": "node tools/verify-links.mjs",
     "verify:templates": "node tools/verify-templates.mjs",

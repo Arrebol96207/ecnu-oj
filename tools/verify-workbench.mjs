@@ -197,6 +197,37 @@ test('index.html 已接线：工作台脚本/样式、三个视图、快捷键�
   assert.ok(indexHtml.indexOf('workbench.css') > indexHtml.indexOf('</style>'));
 });
 
+test('模板默写模式渲染：默认隐藏参考答案、显示进度与自评按钮、转义模板名', () => {
+  const T0 = new Date(2026, 11, 21, 21).getTime();
+  const templates = [
+    { name: '万能开头', hint: '多组输入 / long long', code: '#include <bits/stdc++.h>\nint main(){return 0;}' },
+    { name: '<img src=x>', hint: '<script>', code: 'int x = 1;' },
+    { name: '前缀和', code: 'vector<long long> pre(n+1);' }
+  ];
+  const drills = {
+    '万能开头': { streak: 3, attempts: 4, lastAt: T0, lastResult: 'know' },
+    '前缀和': { streak: 1, attempts: 2, lastAt: T0, lastResult: 'know' }
+  };
+  const html = WB.renderDrillLibrary(templates, drills);
+  assert.equal((html.match(/<article class="wb-drill-card/g) || []).length, 3);
+  assert.match(html, /已掌握 1 \/ 3 · 练过 2/);
+  assert.match(html, /class="wb-drill-badge ok">已掌握/);
+  assert.match(html, /连续 1 \/ 3/);
+  assert.match(html, /data-drill-name="万能开头"/);
+  assert.match(html, /<div class="wb-drill-answer" hidden>/);
+  assert.match(html, /data-drill-name="万能开头"[^>]*onclick="wbDrillReveal\(this\)"/);
+  assert.match(html, /wbDrillRate\(this\.dataset\.drillName, &quot;|wbDrillRate\(this\.dataset\.drillName, 'know'\)/);
+  assert.match(html, /<textarea class="wb-drill-input"/);
+  assert.ok(!html.includes('<img src=x>'));
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&lt;img src=x&gt;'));
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.equal(WB.drillStateText(null), '还没练过');
+  assert.match(WB.drillStateText({ streak: 2, attempts: 2 }), /连续正确 2 次/);
+  const empty = WB.renderDrillLibrary([], {});
+  assert.match(empty, /模板加载后开始默写/);
+});
+
 test('备份白名单接受新键，拒绝损坏的打卡数据', () => {
   const backup = require(path.join(oj, 'public', 'js', 'study-backup.js'));
   assert.equal(backup.isBackupKey('planProgress'), true);
