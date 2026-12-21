@@ -4,9 +4,11 @@
   const edits = typeof module === 'object' && module.exports ? require('./edit-versions.js') : globalThis.OJEditVersions;
   const BACKUP_VERSION = 1;
   const BACKUP_PREFIXES = ['note-', 'draft-', 'runin-', 'mock-last-'];
-  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog']);
+  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue']);
   const PLAN_IDS = ['review8', 'days56', 'restart28'];
   const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'mock_start', 'mock_end', 'mock_abort']);
+  const MISTAKE_TAGS = new Set(['边界', '溢出', '复杂度', '审题', '输入输出', '多组数据', '语法/模板', '实现失误']);
+  const REVIEW_SOURCES = new Set(['fail', 'manual']);
   const LINK_MARK_PREFIX = 'linkDone:';
   const backupItemKey = key => edits.versionBase(key) ?? key;
   const backupItemCount = data => new Set(Object.keys(data).map(backupItemKey)).size;
@@ -120,6 +122,32 @@
         for (let i = 0; i < parsed.length; i++) {
           const ev = parsed[i];
           if (!ev || typeof ev !== 'object' || Array.isArray(ev) || !Number.isFinite(ev.t) || typeof ev.k !== 'string' || !LOG_KINDS.has(ev.k)) return '的第 ' + (i + 1) + ' 条事件无效';
+        }
+        return null;
+      }
+      case 'mistakeTags': {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的 JSON 无效'; }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '应为按题保存的错因标签数据';
+        for (const [id, item] of Object.entries(parsed)) {
+          if (!/^[\w-]+$/.test(id)) return '含非法题号';
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return '的错因数据格式无效';
+          if (!Array.isArray(item.tags) || item.tags.some(tag => typeof tag !== 'string' || !MISTAKE_TAGS.has(tag)) || new Set(item.tags).size !== item.tags.length) return '的错因标签无效';
+          if (typeof item.note !== 'string' || item.note.length > 240) return '的错因复盘备注无效或过长';
+          if (item.updatedAt != null && !Number.isFinite(item.updatedAt)) return '的更新时间无效';
+        }
+        return null;
+      }
+      case 'reviewQueue': {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的 JSON 无效'; }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '应为按题保存的复习队列';
+        for (const [id, item] of Object.entries(parsed)) {
+          if (!/^[\w-]+$/.test(id)) return '含非法题号';
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return '的复习条目无效';
+          if (!Number.isInteger(item.stage) || item.stage < 0 || item.stage > 4) return '的复习阶段无效';
+          if (!Number.isFinite(item.due) || !Number.isFinite(item.addedAt) || !Number.isFinite(item.lastAt)) return '的复习时间无效';
+          if (!REVIEW_SOURCES.has(item.source)) return '的复习来源无效';
         }
         return null;
       }

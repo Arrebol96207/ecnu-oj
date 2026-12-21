@@ -193,6 +193,25 @@ test('页面渲染：空状态、筛选（只看提交）、代码开关、统�
   assert.match(html, /AI 诊断分析包/);
 });
 
+test('日志页新卡片：最近 7 天小结、错因 / 复盘列与周报数据', () => {
+  const now = new Date(2026, 11, 21, 18, 0, 0).getTime();
+  const s = memoryStorage();
+  J.add(s, 'submit', { id: '2020a1', verdict: 'WA', passed: 4, total: 12, mode: 'practice' }, now - 3600000);
+  J.add(s, 'run', { id: '2020a1', status: 'ok', ms: 12 }, now - 1800000);
+  const events = J.read(s);
+  const problems2 = [{ id: '2020a1', title: '骑车路线', set: '2020-套一', tags: ['前缀和'], difficulty: 'medium' }];
+  const mistakes = { '2020a1': { tags: ['边界'], note: 'r 可能等于 n' } };
+  const html = J.renderPage({ events, problems: problems2, status: { '2020a1': { total_attempts: 1, verdict: 'WA' } }, mistakes, planSummary: [], includeCode: false, filter: 'all', exportedAt: now });
+  for (const needle of ['最近 7 天小结', '连续学习 1 天', '有记录 <b>1</b> 天', '事件数较前 7 天增加 2', '错因 / 复盘', '边界', 'r 可能等于 n', '错因标记', '错因标签（自我复盘）']) {
+    assert.ok(html.includes(needle), '日志页缺少：' + needle);
+  }
+  assert.ok(!html.includes('<img src=x'));
+  const md = J.buildMarkdown({ events, problems: problems2, status: { '2020a1': { total_attempts: 1, verdict: 'WA' } }, mistakes, includeCode: false, exportedAt: now });
+  assert.match(md, /最近 7 天（2026-12-15 ~ 2026-12-21）/);
+  assert.match(md, /错因自我标记：\*\*1\*\* 题有标签/);
+  assert.match(md, /边界；备注：r 可能等于 n/);
+});
+
 test('备份白名单：studyLog 可导出/导入，坏事件/未知类型被拒绝', () => {
   assert.equal(backup.isBackupKey('studyLog'), true);
   const s = memoryStorage();

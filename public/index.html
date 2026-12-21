@@ -909,7 +909,7 @@ int main(){
   </main>
 </div>
 
-<div class="wrap hidden" id="view-wrong"><main class="main" style="max-width:900px;margin:0 auto"><div id="wrongbox"></div></main></div>
+<div class="wrap hidden" id="view-wrong"><main class="main" style="max-width:900px;margin:0 auto"><div id="reviewbox"></div><div id="wrongbox"></div></main></div>
 
 <div class="wrap hidden" id="view-mock"><main class="main" style="max-width:900px;margin:0 auto"><div id="mockbox"></div></main></div>
 
@@ -974,6 +974,7 @@ int main(){
 <script src="js/editor-lines.js"></script>
 <script src="js/output-compare.js"></script>
 <script src="js/workbench.js"></script>
+<script src="js/review.js"></script>
 <script src="js/journal.js"></script>
 <script>
 
@@ -1066,6 +1067,7 @@ window.addEventListener("storage", function(e){
   if (k === null){
     if (document.body.classList.contains('mock-active') || getMock()) syncMockState();
     if (problemNavigation.tab === 'links') refreshLinkMarks();
+    if (problemNavigation.tab === 'wrong') renderWrong();
     wbRenderActive();
     if (problemNavigation.ready){
       renderEditVersions('note', problemNavigation.problemId);
@@ -1083,6 +1085,10 @@ window.addEventListener("storage", function(e){
       if (problemNavigation.tab === "links") refreshLinkMarks();
     } else if (k === OJWorkbench.PROGRESS_KEY || k === OJWorkbench.ACTIVE_KEY) {
       wbRenderActive();
+    } else if (k === OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY) {
+      if (problemNavigation.tab === 'wrong') renderWrong();
+      else if (problemNavigation.tab === 'home') wbRenderHome();
+      else if (problemNavigation.tab === 'journal') wbRenderJournal();
     } else if (k === "mockHistory" || k === "mockSummary") {
       if (problemNavigation.tab === "mock") renderMock();
       wbRenderActive();
@@ -2925,6 +2931,7 @@ async function submitCode(){
       });
     }
     journalRecordSubmit(d, id, mock ? 'mock' : reviewPractice ? 'review' : 'practice', Date.now() - t0);
+    wbReviewAfterSubmit(id, d, mock);
     if (!isCurrent()) return;
     prog.textContent = '';
     renderVerdict(d, ((Date.now()-t0)/1000).toFixed(1), code);
@@ -3175,7 +3182,8 @@ function renderVerdict(d, elapsed, submittedCode){
   inlineSubmittedCode = submittedCode ?? null;
   const source = submittedCode === undefined ? '' : '<div class="note verdict-source" id="submitted-code-note"></div>';
   const box = document.getElementById('verdictbox');
-  box.innerHTML = source + html + '</div></div>';
+  const mistake = (d.verdict !== 'AC' && d.verdict !== 'IE' && !getMock()) ? wbMistakePickerHtml(problemNavigation.problemId) : '';
+  box.innerHTML = source + html + mistake + '</div></div>';
   bindCompileLines(box, line => viewCompileLine(submittedCode, line, '提交时的代码'));
   syncSubmittedCodeStatus(document.getElementById('code').value);
 }
@@ -4164,6 +4172,7 @@ function viewCompileLine(code, line, label){
 }
 
 function renderWrong(){
+  renderReviewQueue();
   const box = document.getElementById('wrongbox');
   const active = document.activeElement;
   const focusedId = box.contains(active) ? active.dataset.problemId : null;
@@ -4175,13 +4184,13 @@ function renderWrong(){
   }
   // 措辞要跟**实际规则**一致：收录的是「提交过但从未通过」的题（ever_ac 粘滞）。
   // 原来写「最近一次提交未通过的题」是错的——AC 之后再交失败也不会回到这里（那通常是实验性提交）。
-  box.innerHTML = '<div class="card" style="margin-bottom:14px"><b>错题本（'+rows.length+'）</b><div class="note">还没做出来的题。通过一次就自动移出——之后再做实验性提交（哪怕失败）也不会重新进来。</div></div>' +
+  box.innerHTML = '<div class="card" style="margin-bottom:14px"><b>错题本（'+rows.length+'）</b><div class="note">还没做出来的题。通过一次就自动移出——之后再做实验性提交（哪怕失败）也不会重新进来。每道题下面可以标记这次卡在哪，并写一句话复盘。</div></div>' +
     rows.map(p=>{
       const s = STATUS[p.id];
       const t = s.last_time ? new Date(s.last_time).toLocaleString('zh-CN',{hour12:false}) : '';
-      return '<button type="button" class="wrow" data-problem-id="'+esc(p.id)+'" onclick="openWrong(this.dataset.problemId)">'+
+      return '<div class="wrong-item"><button type="button" class="wrow" data-problem-id="'+esc(p.id)+'" onclick="openWrong(this.dataset.problemId)">'+
         '<span class="wt"><b>'+esc(p.id)+' · '+esc(p.title)+'</b><span>'+esc(p.set)+'</span></span>'+
-        '<span class="wv '+s.verdict+'">'+s.verdict+'</span><span class="wc">提交 '+(s.total_attempts!=null?s.total_attempts:s.attempts)+' 次 · '+t+'</span></button>';
+        '<span class="wv '+s.verdict+'">'+s.verdict+'</span><span class="wc">提交 '+(s.total_attempts!=null?s.total_attempts:s.attempts)+' 次 · '+t+'</span></button>' + wbMistakeEditorHtml(p.id) + '</div>';
     }).join('');
   if (focusedId){
     const next = box.querySelector('[data-problem-id="' + CSS.escape(focusedId) + '"]') || document.getElementById('tab-wrong');
@@ -5192,7 +5201,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与 AI 诊断：事件记录 + 页面 ── */
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -5229,6 +5238,133 @@ function journalCodeEdit(){
   journalRecord('code', {id});
 }
 
+/* ── 错因标签与间隔复习 ── */
+function wbMistakeRecord(id){
+  return OJReview.readMistakes(window.localStorage)[id] || {tags: [], note: ''};
+}
+function wbReviewQueueItem(id){
+  return OJReview.readReviewQueue(window.localStorage)[id] || null;
+}
+function wbReviewStatusText(item){
+  if (!item) return '未加入复习队列';
+  return '间隔复习：已完成 ' + item.stage + ' / ' + (OJReview.MAX_STAGE + 1) + ' 次有效 AC · ' + OJReview.dueLabel(item.due, Date.now());
+}
+function wbMistakeControlsHtml(id){
+  const m = wbMistakeRecord(id);
+  const item = wbReviewQueueItem(id);
+  const tags = OJReview.MISTAKE_TAGS.map(tag =>
+    '<button type="button" class="mtag' + (m.tags.includes(tag) ? ' on' : '') + '" data-mtag="' + esc(tag) + '" data-mistake-id="' + esc(id) + '" aria-pressed="' + m.tags.includes(tag) + '" onclick="wbToggleMistakeTag(this.dataset.mtag, this.dataset.mistakeId)">' + esc(tag) + '</button>').join('');
+  return '<div class="mtags" role="group" aria-label="错因标签">' + tags + '</div>' +
+    '<div class="mistake-note-row"><input type="text" class="mistake-note" data-mistake-id="' + esc(id) + '" maxlength="240" value="' + esc(m.note) + '" placeholder="一句话复盘：错在哪、下次怎么避免（可选，最多 240 字）" aria-label="一句话复盘" autocomplete="off" oninput="wbSaveMistakeNote(this.value, this.dataset.mistakeId)">' +
+    '<button type="button" class="wb-btn-arrow wb-toggle-review" data-id="' + esc(id) + '" onclick="wbToggleReviewForProblem(this.dataset.id)">' + (item ? '移出复习' : '加入复习') + '</button></div>' +
+    '<div class="mistake-status wb-muted" role="status">' + esc(wbReviewStatusText(item)) + '</div>';
+}
+function wbMistakePickerHtml(id){
+  if (!id) return '';
+  return '<div class="mistake-picker" data-mistake-id="' + esc(id) + '"><div class="mistake-head"><b>这次卡在哪？</b><span class="wb-muted">选错因并留一句话复盘；AI 分析包会带上，已自动安排明日复习。</span></div>' + wbMistakeControlsHtml(id) + '</div>';
+}
+function wbMistakeEditorHtml(id){
+  return '<div class="mistake-picker wrong-editor" data-mistake-id="' + esc(id) + '"><div class="mistake-head"><b>错因复盘</b><span class="wb-muted">标记错因、写一句话；按间隔重做</span></div>' + wbMistakeControlsHtml(id) + '</div>';
+}
+function wbSetMistakeStatus(id, message){
+  document.querySelectorAll('.mistake-picker[data-mistake-id="' + CSS.escape(id) + '"] .mistake-status').forEach(el => { el.textContent = message; });
+}
+function wbToggleMistakeTag(tag, id){
+  id = id || (problemNavigation.ready ? problemNavigation.problemId : '');
+  if (!id) return;
+  const r = OJReview.toggleMistakeTag(window.localStorage, id, tag);
+  if (!r.ok){ wbSetMistakeStatus(id, '保存失败：浏览器存储不可用或已满，本次错因未保存。'); return; }
+  document.querySelectorAll('.mistake-picker[data-mistake-id="' + CSS.escape(id) + '"] .mtag').forEach(btn => {
+    const on = r.tags.includes(btn.dataset.mtag);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+  wbUpdateReviewUi(id);
+}
+function wbSaveMistakeNote(value, id){
+  id = id || (problemNavigation.ready ? problemNavigation.problemId : '');
+  if (!id) return;
+  const r = OJReview.setMistakeNote(window.localStorage, id, value);
+  if (!r.ok){ wbSetMistakeStatus(id, '保存失败：浏览器存储不可用或已满，本次复盘备注未保存。'); return; }
+  document.querySelectorAll('.mistake-note[data-mistake-id="' + CSS.escape(id) + '"]').forEach(inp => {
+    if (document.activeElement !== inp && inp.value !== r.note) inp.value = r.note;
+  });
+}
+function wbUpdateReviewUi(id){
+  const item = wbReviewQueueItem(id);
+  document.querySelectorAll('.mistake-picker[data-mistake-id="' + CSS.escape(id) + '"]').forEach(scope => {
+    const st = scope.querySelector('.mistake-status');
+    if (st) st.textContent = wbReviewStatusText(item);
+    const btn = scope.querySelector('.wb-toggle-review');
+    if (btn) btn.textContent = item ? '移出复习' : '加入复习';
+  });
+}
+function wbReviewAfterSubmit(id, d, mock){
+  if (mock || !d || !id) return {changed: false, action: 'ignored'};
+  const saved = d.saved !== false;
+  const recorded = d.recorded !== undefined ? d.recorded !== false : (saved && d.verdict !== 'IE');
+  return OJReview.applySubmit(window.localStorage, id, d.verdict, {mock: false, saved, recorded}, Date.now());
+}
+function wbToggleReviewForProblem(id){
+  id = id || (problemNavigation.ready ? problemNavigation.problemId : '');
+  if (!id) return;
+  const queue = OJReview.readReviewQueue(window.localStorage);
+  if (queue[id]){
+    if (!confirm('把这道题移出间隔复习队列？之后再次做错会自动重新加入。')) return;
+    if (!OJReview.removeReview(window.localStorage, id)) return;
+  } else {
+    if (!OJReview.addReview(window.localStorage, id, Date.now(), 'manual').ok) return;
+  }
+  wbUpdateReviewUi(id);
+  if (problemNavigation.tab === 'wrong') renderWrong();
+  else if (problemNavigation.tab === 'home') wbRenderHome();
+}
+function wbRemoveReview(id){
+  if (!id) return;
+  if (!confirm('把这道题移出间隔复习队列？之后再次做错会自动重新加入。')) return;
+  if (!OJReview.removeReview(window.localStorage, id)) return;
+  if (problemNavigation.tab === 'wrong') renderWrong();
+  else if (problemNavigation.tab === 'home') wbRenderHome();
+  else wbRenderActive();
+}
+function wbReviewHomeData(){
+  try {
+    const now = Date.now();
+    const queue = OJReview.readReviewQueue(window.localStorage);
+    const byId = new Map(PROBS.map(p => [p.id, p]));
+    const due = OJReview.dueItems(queue, now).filter(x => byId.has(x.id)).map(x => ({id: x.id, title: byId.get(x.id).title, stage: x.stage, due: x.due}));
+    const upcoming = OJReview.upcomingItems(queue, now, 7).filter(x => byId.has(x.id));
+    const total = Object.keys(queue).filter(id => byId.has(id)).length;
+    return {due, dueCount: due.length, upcomingCount: upcoming.length, total};
+  } catch { return {due: [], dueCount: 0, upcomingCount: 0, total: 0}; }
+}
+function renderReviewQueue(){
+  const box = document.getElementById('reviewbox');
+  if (!box) return;
+  const now = Date.now();
+  const queue = OJReview.readReviewQueue(window.localStorage);
+  const byId = new Map(PROBS.map(p => [p.id, p]));
+  const due = OJReview.dueItems(queue, now).filter(x => byId.has(x.id));
+  const soon = OJReview.upcomingItems(queue, now, 7).filter(x => byId.has(x.id));
+  const total = Object.keys(queue).filter(id => byId.has(id)).length;
+  const rowHtml = x => {
+    const p = byId.get(x.id), s = STATUS[x.id];
+    const meta = [x.source === 'manual' ? '手动加入' : '做错自动加入', '已完成 ' + x.stage + ' / ' + (OJReview.MAX_STAGE + 1) + ' 次有效 AC'];
+    if (s && s.verdict) meta.push('最近判定 ' + s.verdict);
+    return '<div class="wb-review-row"><button type="button" class="wb-review-main" data-id="' + esc(x.id) + '" onclick="wbOpenProblem(this.dataset.id)" title="打开并重做 ' + esc(p.title) + '">' +
+      '<span class="wb-review-id">' + esc(x.id) + '</span><span class="wb-review-info"><b>' + esc(p.title) + '</b><small>' + esc(meta.join(' · ')) + '</small></span>' +
+      '<span class="wb-review-due">' + esc(OJReview.dueLabel(x.due, now)) + '<small>' + esc(OJReview.dueDate(x.due)) + '</small></span></button>' +
+      '<button type="button" class="tchip danger" data-id="' + esc(x.id) + '" onclick="wbRemoveReview(this.dataset.id)" title="移出复习队列">移出</button></div>';
+  };
+  let body = '';
+  if (due.length) body += '<div class="wb-review-sub">今天到期 <b>' + due.length + '</b> 题</div>' + due.map(rowHtml).join('');
+  if (soon.length) body += '<details class="wb-review-soon"' + (due.length ? '' : ' open') + '><summary>接下来 7 天待复习（' + soon.length + '）</summary>' + soon.map(rowHtml).join('') + '</details>';
+  if (!total) body = '<div class="wb-empty-line">还没有复习任务。练习提交未通过会自动排到明天；也可在错题本里手动加入或移出。</div>';
+  else if (!due.length && !soon.length) body += '<div class="wb-empty-line">今天没有到期的复习，7 天之后还有 ' + total + ' 道题在后面排队。</div>';
+  box.innerHTML = '<section class="wb-card wb-review-card"><div class="wb-card-head"><h2>间隔复习队列</h2><span class="np-pill">' + (total ? '队列 ' + total + ' 题' : '1 / 3 / 7 / 15 天') + '</span></div>' +
+    '<div class="wb-muted" style="margin-bottom:10px">规则：练习提交做错（非模考）会自动排到明天；每次有效 AC 推进一档，失败重置；连续 5 次 AC 后自动移出。到期题可以在这里或总览直接重做。</div>' + body + '</section>';
+}
+
 function wbPlanSummary(){
   const plans = STUDY?.plans || [];
   const progress = OJWorkbench.readPlanProgress(window.localStorage);
@@ -5249,6 +5385,7 @@ function wbRenderJournal(){
     events: OJJournal.read(window.localStorage),
     problems: PROBS,
     status: STATUS,
+    mistakes: OJReview.readMistakes(window.localStorage),
     planSummary: ps.plans,
     activePlan: ps.active,
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
@@ -5272,7 +5409,7 @@ async function wbJournalBuildContext(){
   }
   const ps = wbPlanSummary();
   return {
-    events, problems: PROBS, status: STATUS, histories,
+    events, problems: PROBS, status: STATUS, histories, mistakes: OJReview.readMistakes(window.localStorage),
     planSummary: ps.plans, activePlan: ps.active,
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
     includeCode: wbJournalIncludeCode, exportedAt: Date.now(), appVersion: APP_VERSION
@@ -5389,7 +5526,9 @@ function wbRenderHome(){
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
     lastProblem: lastKey,
     draftLines,
-    compilerReady: wbCompilerReady
+    compilerReady: wbCompilerReady,
+    review: wbReviewHomeData(),
+    streak: OJJournal.streakDays(OJJournal.read(window.localStorage), Date.now())
   });
   wbUpdateRailStatus();
   updateCountdowns();

@@ -354,8 +354,28 @@
     const mockCard = '<section class="wb-card" id="wb-mock-recent"><div class="wb-card-head"><h2>最近模考</h2>' +
       '<button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="mock">模考中心 →</button></div>' + mockHtml + '</section>';
 
+    // 今日复习（来自间隔复习队列；没有该数据时保持旧版总览不变）
+    let reviewCard = '';
+    const review = data.review || null;
+    if (review) {
+      const due = Array.isArray(review.due) ? review.due : [];
+      const streak = Number(data.streak) || 0;
+      const rows = due.slice(0, 3).map(item =>
+        '<button type="button" class="wb-review-item" data-id="' + esc(item.id) + '" onclick="wbOpenProblem(this.dataset.id)" title="开始重做 ' + esc(item.title || item.id) + '">' +
+        '<span class="wb-review-id">' + esc(item.id) + '</span><span class="wb-review-title">' + esc(item.title || '') + '</span><span class="wb-review-tag">到期</span></button>').join('');
+      const more = due.length > 3 ? '<div class="wb-muted" style="margin-top:6px">还有 ' + (due.length - 3) + ' 道到期，去复习队列查看全部。</div>' : '';
+      reviewCard = '<section class="wb-card" id="wb-review"><div class="wb-card-head"><h2>今日复习</h2>' +
+        (streak > 0 ? '<span class="np-pill">连续学习 ' + streak + ' 天</span>' : '<span class="np-pill">间隔 1 / 3 / 7 / 15 天</span>') + '</div>' +
+        (due.length
+          ? '<div class="wb-review-summary">今天有 <b>' + due.length + '</b> 道到期的题，先独立重做再看题解。</div><div class="wb-review-list">' + rows + more + '</div>'
+          : '<div class="wb-empty-line">今天没有到期的复习' + (Number(review.upcomingCount) ? '，接下来 7 天还有 ' + Number(review.upcomingCount) + ' 道待复习。' : '。') + '</div>') +
+        '<div class="wb-muted" style="margin-top:8px">做错会自动排到明天复习；连续 5 次有效 AC 后自动移出。' +
+        (due.length && Number(review.upcomingCount) ? '接下来 7 天还有 ' + Number(review.upcomingCount) + ' 道。' : '') + '</div>' +
+        '<div style="margin-top:8px"><button type="button" class="wb-btn-arrow" onclick="switchTab(\'wrong\')">查看复习队列 →</button></div></section>';
+    }
+
     return hero + '<div class="wb-home-grid"><div class="wb-home-col">' + cont + routeCard + tplCard + '</div>' +
-      '<div class="wb-home-col">' + today + weakCard + wrongCard + mockCard + '</div></div>';
+      '<div class="wb-home-col">' + reviewCard + today + weakCard + wrongCard + mockCard + '</div></div>';
   }
 
   // ── 学习计划页 ──

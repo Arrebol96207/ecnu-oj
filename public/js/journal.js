@@ -227,7 +227,7 @@
     if (!Array.isArray(planSummary) || !planSummary.length) return '暂无计划数据';
     return planSummary.map(p => p.name + ' ' + p.done + '/' + p.total).join('；');
   }
-  function signals(rows, agg, problems) {
+  function signals(rows, agg, problems, mistakeInfo) {
     const out = [];
     const pending = rows.filter(r => !r.solved && r.totalAttempts > 0);
     if (pending.length) out.push('提交过但还没通过的题：' + pending.slice(0, 8).map(r => r.id + '（累计 ' + r.totalAttempts + ' 次，最近 ' + (r.verdict || '—') + '）').join('、') + (pending.length > 8 ? ' 等 ' + pending.length + ' 题' : ''));
@@ -243,6 +243,9 @@
       const tech = Object.entries(agg.templateCounts).sort((a, b) => b[1] - a[1]);
       if (tech.length) out.push('插入模板：' + tech.slice(0, 6).map(([n, c]) => n + '×' + c).join('、') + (tech.length > 6 ? ' 等 ' + tech.length + ' 种' : '') + '。');
     }
+    if (mistakeInfo && mistakeInfo.counts.length) {
+      out.push('你的错因标签（自我复盘）：' + mistakeInfo.counts.slice(0, 6).map(c => c.tag + '×' + c.count).join('、') + '；共 ' + mistakeInfo.tagged + ' 题标记、' + mistakeInfo.noteCount + ' 条备注。');
+    }
     if (!out.length) out.push('还没有日志事件。先去做一两道题、跑一次自测或看一次题解，这里就会有记录。');
     return out;
   }
@@ -254,9 +257,10 @@
     '1. 薄弱考点排序：给出前 3–5 个，按「失分频率 × 考点权重 × 是否依赖题解」排序，每条引用题号或日志证据。',
     '2. 错误模式：从 WA / TLE / RE / CE 的分布、自测记录与最近的错误代码，判断最可能的编码习惯问题（边界、溢出、多组输入、复杂度等）。',
     '3. 看题解依赖：哪些题在查看题解后才通过或提交？列出需要合上重写和间隔复习的题号。',
-    '4. 节奏与时间：结合模考、提交记录和打卡记录，判断问题更偏速度、卡题、练习量还是复盘不足。',
-    '5. 未来 7 天计划：每天 2–4 个具体动作（具体到题号、模板、重写或自测要求），可执行、可验证。',
-    '6. 数据不足的地方请直接写「数据不足」，不要猜测；若日志记录时间晚于部分历史提交，请以「累计提交」字段为准。'
+    '4. 错因复盘：结合我的错因标签、一句话复盘与失败代码，指出最常重复的错误习惯，并给出考前自查清单。',
+    '5. 节奏与时间：结合模考、提交记录和打卡记录，判断问题更偏速度、卡题、练习量还是复盘不足。',
+    '6. 未来 7 天计划：每天 2–4 个具体动作（具体到题号、模板、重写或自测要求），可执行、可验证。',
+    '7. 数据不足的地方请直接写「数据不足」，不要猜测；若日志记录时间晚于部分历史提交，请以「累计提交」字段为准。'
   ].join('\n');
 
   function localDate(t) {
@@ -268,6 +272,103 @@
     return String(v == null ? '—' : v).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
   }
 
+  // ── 错因标签与最近 7 天小结（错因存储由 review.js 负责；这里兼容缺失/旧数据）──
+  function normalizeMistakes(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    const allowed = ['边界', '溢出', '复杂度', '审题', '输入输出', '多组数据', '语法/模板', '实现失误'];
+    for (const [id, item] of Object.entries(raw)) {
+      if (!/^[\w-]+$/.test(id) || !item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const tags = Array.isArray(item.tags) ? allowed.filter(t => item.tags.includes(t)) : [];
+      const note = typeof item.note === 'string' ? item.note.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
+      if (tags.length || note) out[id] = { tags, note };
+    }
+    return out;
+  }
+
+  function mistakeSummary(mistakes) {
+    const counts = {};
+    let tagged = 0, noteCount = 0;
+    for (const item of Object.values(mistakes || {})) {
+      if (!item) continue;
+      const tags = Array.isArray(item.tags) ? item.tags : [];
+      if (tags.length) tagged++;
+      if (item.note) noteCount++;
+      for (const tag of new Set(tags)) counts[tag] = (counts[tag] || 0) + 1;
+    }
+    const list = Object.entries(counts).map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'zh-CN'));
+    return { counts: list, tagged, noteCount };
+  }
+
+  function localDayStart(ts) {
+    const d = new Date(ts);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }
+  function addLocalDays(ts, n) {
+    const d = new Date(ts);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
+  }
+  function validEventList(events) {
+    return (Array.isArray(events) ? events : []).filter(ev => ev && Number.isFinite(ev.t) && validKind(ev.k));
+  }
+  function streakDays(events, now = Date.now()) {
+    const days = new Set(validEventList(events).map(ev => dateKey(ev.t)).filter(Boolean));
+    let cursor = localDayStart(now);
+    if (!days.has(dateKey(cursor))) cursor = addLocalDays(cursor, -1);
+    let n = 0;
+    while (days.has(dateKey(cursor))) { n++; cursor = addLocalDays(cursor, -1); }
+    return n;
+  }
+
+  // 最近 7 天（含今天）与之前 7 天的对比；按本地自然日分桶
+  function weekSummary(events, now = Date.now()) {
+    const today = localDayStart(now);
+    const buckets = [];
+    for (let i = -13; i <= 0; i++) {
+      const key = dateKey(addLocalDays(today, i));
+      buckets.push({ key, date: key, events: 0, submits: 0, ac: 0, runs: 0, refs: 0, templates: 0, planChecks: 0, mockEnds: 0, acProblems: new Set() });
+    }
+    const byKey = new Map(buckets.map(b => [b.key, b]));
+    for (const ev of validEventList(events)) {
+      const b = byKey.get(dateKey(ev.t));
+      if (!b) continue;
+      b.events++;
+      if (ev.k === 'submit') {
+        b.submits++;
+        if (ev.verdict === 'AC') { b.ac++; if (typeof ev.id === 'string' && ev.id) b.acProblems.add(ev.id); }
+      } else if (ev.k === 'run') b.runs++;
+      else if (ev.k === 'ref') b.refs++;
+      else if (ev.k === 'template') b.templates++;
+      else if (ev.k === 'plan' && ev.done !== false) b.planChecks++;
+      else if (ev.k === 'mock_end') b.mockEnds++;
+    }
+    const shape = list => ({
+      activeDays: list.filter(d => d.events > 0).length,
+      events: list.reduce((s, d) => s + d.events, 0),
+      submits: list.reduce((s, d) => s + d.submits, 0),
+      ac: list.reduce((s, d) => s + d.ac, 0),
+      runs: list.reduce((s, d) => s + d.runs, 0),
+      refs: list.reduce((s, d) => s + d.refs, 0),
+      templates: list.reduce((s, d) => s + d.templates, 0),
+      planChecks: list.reduce((s, d) => s + d.planChecks, 0),
+      mockEnds: list.reduce((s, d) => s + d.mockEnds, 0),
+      acProblems: new Set(list.flatMap(d => [...d.acProblems])).size
+    });
+    const prev = shape(buckets.slice(0, 7));
+    const curRaw = buckets.slice(7);
+    const cur = shape(curRaw);
+    return {
+      from: dateKey(buckets[7].key), to: dateKey(buckets[13].key), ...cur, prev,
+      streak: streakDays(events, now),
+      days: curRaw.map(d => ({ date: d.date, events: d.events, submits: d.submits, ac: d.ac, runs: d.runs, refs: d.refs, templates: d.templates, planChecks: d.planChecks }))
+    };
+  }
+  function deltaText(cur, prev) {
+    if (cur === prev) return '持平';
+    return cur > prev ? '增加 ' + (cur - prev) : '减少 ' + (prev - cur);
+  }
+
   // 供页面和导出复用的完整数据模型
   function buildModel(data) {
     const events = Array.isArray(data.events) ? data.events : [];
@@ -275,7 +376,15 @@
     const status = data.status || {};
     const { rows, agg } = problemRows(events, problems, status);
     const tags = tagRows(problems, status);
-    const signalsList = signals(rows, agg, problems);
+    const mistakes = normalizeMistakes(data.mistakes);
+    for (const r of rows) {
+      const m = mistakes[r.id] || { tags: [], note: '' };
+      r.mistakeTags = m.tags.slice();
+      r.mistakeNote = m.note;
+    }
+    const mistakeInfo = mistakeSummary(mistakes);
+    const week = weekSummary(events, data.exportedAt || Date.now());
+    const signalsList = signals(rows, agg, problems, mistakeInfo);
     const totalProblems = problems.length;
     const solved = problems.filter(p => { const s = status[p.id]; return !!(s && (s.ever_ac || s.verdict === 'AC')); }).length;
     const pending = rows.filter(r => !r.solved && r.totalAttempts > 0).length;
@@ -283,12 +392,15 @@
     const planSummary = Array.isArray(data.planSummary) ? data.planSummary : [];
     return {
       events, problems, status, rows, agg, tags, signals: signalsList,
+      mistakes, mistakeSummary: mistakeInfo, week,
       overview: {
         totalProblems, solved, solvedPct: totalProblems ? Math.round(solved / totalProblems * 100) : 0,
         pending, logDays: agg.days.length, logFirst: agg.firstT, logLast: agg.lastT,
         submitCount: agg.kindCounts.submit || 0, runCount: agg.kindCounts.run || 0,
         refCount: agg.kindCounts.ref || 0, templateCount: agg.kindCounts.template || 0,
-        planCheckCount: agg.planChecks || 0, mockHistoryCount: mockHistory.length
+        planCheckCount: agg.planChecks || 0, mockHistoryCount: mockHistory.length,
+        streakDays: week.streak, mistakeCount: mistakeInfo.tagged, mistakeNoteCount: mistakeInfo.noteCount,
+        weekEvents: week.events, weekSubmits: week.submits, weekAc: week.ac
       },
       mockHistory, planSummary, activePlan: data.activePlan || null,
       includeCode: !!data.includeCode,
@@ -308,6 +420,13 @@
     return best;
   }
 
+  function mistakeCell(row) {
+    if (!row) return '—';
+    const tags = Array.isArray(row.mistakeTags) && row.mistakeTags.length ? row.mistakeTags.join('、') : '';
+    const note = row.mistakeNote ? '备注：' + row.mistakeNote : '';
+    return [tags, note].filter(Boolean).join('；') || '—';
+  }
+
   function buildMarkdown(data) {
     const model = buildModel(data);
     const agg = model.agg, ov = model.overview;
@@ -324,6 +443,8 @@
     lines.push('- 真题进度：已通过 **' + ov.solved + ' / ' + ov.totalProblems + '**（' + ov.solvedPct + '%）；提交过但尚未通过：**' + ov.pending + '** 题。');
     lines.push('- 过程日志：共 **' + agg.total + '** 条，覆盖 **' + ov.logDays + '** 个自然日、' + agg.perProblem.size + ' 道题。');
     lines.push('- 日志内提交：**' + ov.submitCount + '** 次，判定分布 ' + fmtVerdicts(agg.verdicts) + '。');
+    lines.push('- 最近 7 天（' + model.week.from + ' ~ ' + model.week.to + '）：有记录 **' + model.week.activeDays + '** 天，事件 ' + model.week.events + ' 条，提交 ' + model.week.submits + ' 次（AC ' + model.week.ac + ' 次，涉及 ' + model.week.acProblems + ' 道题），自测 ' + model.week.runs + ' 次，看题解 ' + model.week.refs + ' 次，计划打卡 ' + model.week.planChecks + ' 次；较前 7 天事件数' + deltaText(model.week.events, model.week.prev.events) + '。连续学习 **' + model.week.streak + '** 天。');
+    lines.push('- 错因自我标记：**' + model.mistakeSummary.tagged + '** 题有标签，' + model.mistakeSummary.noteCount + ' 题有复盘备注' + (model.mistakeSummary.counts.length ? '；最高频：' + model.mistakeSummary.counts.slice(0, 5).map(c => c.tag + '×' + c.count).join('、') : '') + '。');
     lines.push('- 日志内自测：**' + ov.runCount + '** 次（正常 ' + agg.runStats.ok + ' / 编译错误 ' + agg.runStats.ce + ' / 超时 ' + agg.runStats.tle + ' / 异常退出 ' + agg.runStats.re + ' / 运行失败 ' + agg.runStats.error + '）。');
     lines.push('- 查看题解：**' + ov.refCount + '** 次；插入模板：**' + ov.templateCount + '** 次' + (Object.keys(agg.templateCounts).length ? '（' + Object.entries(agg.templateCounts).sort((a, b) => b[1] - a[1]).map(([n, c]) => n + '×' + c).join('、') + '）' : '') + '。');
     lines.push('- 计划打卡：日志内完成 ' + agg.planChecks + ' 次、取消 ' + agg.planUnchecks + ' 次；当前路线进度：' + planLine(model.planSummary) + (model.activePlan ? '（当前路线 ' + model.activePlan + '）' : '') + '。');
@@ -343,8 +464,8 @@
     const evidenceRows = model.rows;
     if (!evidenceRows.length) lines.push('_日志与提交记录里还没有做题证据。_');
     else {
-      lines.push('| 题号 | 题目 | 难度 | 标签 | 状态 | 累计提交 | 日志内提交（判定） | 自测 | 看题解 | 插入模板 | 首次打开→首次 AC | 备注 |');
-      lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+      lines.push('| 题号 | 题目 | 难度 | 标签 | 状态 | 累计提交 | 日志内提交（判定） | 自测 | 看题解 | 插入模板 | 错因 / 复盘 | 首次打开→首次 AC | 备注 |');
+      lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
       const diffCN = { easy: '简单', medium: '中等', hard: '困难' };
       for (const r of evidenceRows) {
         const notes = [];
@@ -355,7 +476,7 @@
         lines.push('| ' + [r.id, r.title, diffCN[r.difficulty] || r.difficulty || '—', (r.tags || []).join('、') || '—',
           r.solved ? '已通过' : (r.totalAttempts ? '未过' : '未做'), r.totalAttempts,
           (r.submits ? r.submits + ' 次（' + fmtVerdicts(r.verdicts) + '）' : '—'), r.runs, r.refs,
-          fmtTemplateNames(r.templates), (r.firstToAcMin !== null ? r.firstToAcMin + ' 分钟' : '—'), notes.join('；') || '—'
+          fmtTemplateNames(r.templates), mistakeCell(r), (r.firstToAcMin !== null ? r.firstToAcMin + ' 分钟' : '—'), notes.join('；') || '—'
         ].map(mdCell).join(' | ') + ' |');
       }
     }
@@ -457,6 +578,9 @@
       tags: model.tags,
       problems: model.rows,
       events: model.events,
+      weekSummary: model.week,
+      mistakeSummary: model.mistakeSummary,
+      mistakes: model.mistakes,
       planSummary: model.planSummary,
       activePlan: model.activePlan,
       mockHistory: model.mockHistory,
@@ -478,7 +602,7 @@
       '<p>打开题目、自测、提交、看题解、插入模板、计划打卡和模考都会自动记在本机。导出「AI 分析包」后，直接丢给任意 AI，让它按证据指出你的漏洞并给出未来 7 天计划。</p></div></div>';
 
     html += '<section class="wb-card wb-journal-export"><div class="wb-card-head"><h2>AI 诊断分析包</h2><span class="np-pill">仅在本机生成</span></div>' +
-      '<div class="wb-journal-export-grid"><div><p class="wb-muted">Markdown 分析包里已经写好给 AI 的任务和输出结构：薄弱考点排序、错误模式、看题解依赖、节奏判断、7 天计划；并附上学习概况、考点掌握表、按题证据表、最近 ' + MAX_REPORT_EVENTS + ' 条过程日志。复制后粘贴到对话框，或导出 .md 上传即可。</p>' +
+      '<div class="wb-journal-export-grid"><div><p class="wb-muted">Markdown 分析包里已经写好给 AI 的任务和输出结构：薄弱考点排序、错误模式、看题解依赖、错因复盘、节奏判断、7 天计划；并附上学习概况、考点掌握表、错因标签与一句话复盘、最近 ' + MAX_REPORT_EVENTS + ' 条过程日志。复制后粘贴到对话框，或导出 .md 上传即可。</p>' +
       '<label class="wb-checkline"><input type="checkbox" id="journal-include-code" ' + (includeCode ? 'checked ' : '') + 'onchange="wbJournalSetIncludeCode(this.checked)"><span>包含每道题<strong>最近一次未通过</strong>的代码（每题最多 ' + MAX_CODE_CHARS + ' 字符，方便 AI 从代码层面定位问题）</span></label>' +
       '<div class="wb-muted">日志保存在当前浏览器，最多保留 ' + MAX_EVENTS + ' 条；勾选/清空日志不会影响判题服务里的提交记录。分享分析包前请留意其中包含你的学习数据' + (includeCode ? '与代码' : '') + '。</div></div>' +
       '<div class="wb-journal-actions"><button type="button" class="primary" onclick="wbJournalCopy()">复制给 AI 的分析包</button>' +
@@ -486,6 +610,18 @@
       '<button type="button" class="tchip" onclick="wbJournalExport(\'json\')">导出原始数据 (.json)</button>' +
       '<button type="button" class="tchip danger" onclick="wbJournalClear()"' + (agg.total ? '' : ' disabled') + '>清空日志</button>' +
       '<div class="wb-journal-status wb-muted" id="journal-status" role="status" aria-live="polite">还没有导出。导出的文件名会带日期和时间。</div></div></div></section>';
+
+    // 最近 7 天小结 + 连续学习天数
+    const wk = model.week;
+    const maxDay = Math.max(1, ...wk.days.map(d => d.events));
+    const weekBars = wk.days.map(d => '<div class="wb-week-day" title="' + esc(d.date) + ' · ' + d.events + ' 条事件"><div class="wb-week-bar"><i style="height:' + Math.round(d.events / maxDay * 100) + '%"></i></div><span>' + esc(d.date.slice(5)) + '</span></div>').join('');
+    const weekCard = '<section class="wb-card wb-week-card"><div class="wb-card-head"><h2>最近 7 天小结</h2><span class="np-pill">连续学习 ' + wk.streak + ' 天</span></div>' +
+      '<div class="wb-week-lead">' + esc(wk.from) + ' ~ ' + esc(wk.to) + ' · 有记录 <b>' + wk.activeDays + '</b> 天 · 事件数较前 7 天' + deltaText(wk.events, wk.prev.events) + '</div>' +
+      '<div class="wb-week-layout"><div class="wb-week-bars" aria-label="最近 7 天每日事件数">' + weekBars + '</div>' +
+      '<div class="wb-week-facts"><div><b>' + wk.submits + '</b><span>提交（AC ' + wk.ac + ' 次，' + wk.acProblems + ' 题）</span></div>' +
+      '<div><b>' + wk.runs + '</b><span>自测</span></div><div><b>' + wk.refs + '</b><span>看题解</span></div>' +
+      '<div><b>' + wk.templates + '</b><span>插模板</span></div><div><b>' + wk.planChecks + '</b><span>计划打卡</span></div></div></div>' +
+      '<div class="wb-muted" style="margin-top:8px">对比窗口：' + esc(wk.prev.activeDays) + ' 天有记录、' + wk.prev.events + ' 条事件、' + wk.prev.submits + ' 次提交。连续学习天数按有日志的自然日计算；今天还没记录时从昨天往前算。</div></section>';
 
     // 过程统计 + 信号
     const verdictSummary = fmtVerdicts(agg.verdicts);
@@ -495,7 +631,9 @@
       pageStat('日志内自测', ov.runCount, '正常 ' + agg.runStats.ok + ' · CE ' + agg.runStats.ce + ' · TLE ' + agg.runStats.tle + ' · RE ' + agg.runStats.re) +
       pageStat('看题解 / 插模板', ov.refCount + ' / ' + ov.templateCount, Object.keys(agg.templateCounts).length ? '用过 ' + Object.keys(agg.templateCounts).length + ' 种模板' : '') +
       pageStat('计划打卡', agg.planChecks, planLine(model.planSummary)) +
-      pageStat('模考记录', model.mockHistory.length, '日志内开考 ' + agg.mockStarts + ' 次') + '</div>' +
+      pageStat('模考记录', model.mockHistory.length, '日志内开考 ' + agg.mockStarts + ' 次') +
+      pageStat('错因标记', model.mistakeSummary.tagged + ' 题', model.mistakeSummary.noteCount + ' 条复盘备注') +
+      pageStat('连续学习', wk.streak + ' 天', '按有日志的自然日') + '</div>' +
       '<div class="wb-muted" style="margin-top:12px">「累计提交」和「已通过」来自判题服务，是完整数据；「日志内」统计从 ' + (agg.firstT ? esc(fmtTime(agg.firstT, false)) : '第一次记录') + ' 才开始，更早的过程不在日志里。</div></section>';
 
     const sigHtml = '<section class="wb-card"><div class="wb-card-head"><h2>脚本发现的线索</h2><span class="wb-muted">不是结论，交给 AI 分析</span></div><ul class="wb-checklist">' +
@@ -505,16 +643,16 @@
     const diffCN = { easy: '简单', medium: '中等', hard: '困难' };
     let rowsHtml = '';
     if (model.rows.length) {
-      rowsHtml = '<div class="wb-table-scroll"><table class="wb-plan-table wb-journal-table"><thead><tr><th>题号</th><th>题目</th><th>状态</th><th>累计提交</th><th>日志内提交</th><th>自测</th><th>看题解</th><th>模板</th><th>最近记录</th></tr></thead><tbody>' +
+      rowsHtml = '<div class="wb-table-scroll"><table class="wb-plan-table wb-journal-table"><thead><tr><th>题号</th><th>题目</th><th>状态</th><th>累计提交</th><th>日志内提交</th><th>自测</th><th>看题解</th><th>模板</th><th>错因 / 复盘</th><th>最近记录</th></tr></thead><tbody>' +
         model.rows.map(r => '<tr><td>' + esc(r.id) + '</td><td><b>' + esc(r.title) + '</b><div class="wb-muted">' + esc((r.set || '') + ' · ' + (diffCN[r.difficulty] || r.difficulty || '—') + (r.tags.length ? ' · ' + r.tags.join(' / ') : '')) + '</div></td>' +
           '<td><span class="wb-jstate ' + (r.solved ? 'ok' : r.totalAttempts ? 'bad' : 'none') + '">' + (r.solved ? '已通过' : r.totalAttempts ? '未过' : '未做') + '</span>' + (r.verdict && !r.solved ? '<div class="wb-muted">最近 ' + esc(r.verdict) + '</div>' : '') + '</td>' +
           '<td>' + r.totalAttempts + '</td><td>' + (r.submits ? r.submits + ' 次<div class="wb-muted">' + esc(fmtVerdicts(r.verdicts)) + '</div>' : '—') + '</td>' +
           '<td>' + r.runs + '</td><td>' + r.refs + (r.refBeforeAc ? '<div class="wb-muted">' + (r.solved ? '通过前看过' : '看过仍未过') + '</div>' : '') + '</td>' +
-          '<td>' + esc(fmtTemplateNames(r.templates)) + '</td><td>' + esc(r.lastTime ? fmtTime(r.lastTime, false) : (r.lastLogTime ? fmtTime(r.lastLogTime, false) : '—')) + '</td></tr>').join('') + '</tbody></table></div>';
+          '<td>' + esc(fmtTemplateNames(r.templates)) + '</td><td>' + (r.mistakeTags.length ? esc(r.mistakeTags.join('、')) : '—') + (r.mistakeNote ? '<div class="wb-muted">' + esc(r.mistakeNote) + '</div>' : '') + '</td><td>' + esc(r.lastTime ? fmtTime(r.lastTime, false) : (r.lastLogTime ? fmtTime(r.lastLogTime, false) : '—')) + '</td></tr>').join('') + '</tbody></table></div>';
     } else rowsHtml = '<div class="wb-empty-line">还没有做题记录。去「题库」打开一道题，日志就会开始记录。</div>';
     const evidence = '<section class="wb-card"><div class="wb-card-head"><h2>按题证据</h2><span class="wb-muted">' + model.rows.length + ' 道题有记录</span></div>' + rowsHtml + '</section>';
 
-    html += evidence;
+    html += weekCard + evidence;
     html += '<div class="wb-journal-grid"><div class="wb-home-col">' + stats + '</div><div class="wb-home-col">' + sigHtml + '</div></div>';
 
     // 时间线
@@ -537,6 +675,7 @@
   const api = {
     LOG_KEY, MAX_EVENTS, MAX_REPORT_EVENTS, KINDS, FILTERS, AI_PROMPT,
     read, add, clear, aggregate, problemRows, tagRows, signals, buildModel,
+    weekSummary, streakDays, mistakeSummary, normalizeMistakes, deltaText,
     buildMarkdown, buildJson, renderPage, fmtTime, eventDetail, latestFailed, stripHistoryCode
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
