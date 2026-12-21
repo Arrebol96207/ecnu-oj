@@ -23,6 +23,19 @@ class EcncLauncher
         try { MessageBoxW(IntPtr.Zero, text, AppTitle, type); } catch { }
     }
 
+    static bool EnsureWritable(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            string probe = Path.Combine(dir, ".write-probe-" + Process.GetCurrentProcess().Id);
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
+        }
+        catch { return false; }
+    }
+
     static string RootDir()
     {
         string custom = Environment.GetEnvironmentVariable("OJ_EXE_DATA_DIR");
@@ -34,14 +47,27 @@ class EcncLauncher
             string profile = Environment.GetEnvironmentVariable("USERPROFILE");
             if (!string.IsNullOrWhiteSpace(profile)) local = Path.Combine(profile, "AppData", "Local");
         }
-        if (string.IsNullOrWhiteSpace(local)) throw new Exception("无法确定本机应用数据目录（LOCALAPPDATA）。");
-        string preferred = Path.Combine(local, AppFolder);
-        try { Directory.CreateDirectory(preferred); return preferred; } catch { }
-        // 极端情况（企业策略/受限账户/便携环境）写不了 LocalAppData：退回 EXE 旁的便携数据目录。
-        string exeDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-        string fallback = Path.Combine(exeDir, AppFolder + "-data");
-        Directory.CreateDirectory(fallback);
-        return fallback;
+        // v2.5.0 曾把数据放在 LocalAppData；若那里已有可写的数据，继续沿用以保留 submissions。
+        if (!string.IsNullOrWhiteSpace(local))
+        {
+            string legacy = Path.Combine(local, AppFolder);
+            if (Directory.Exists(Path.Combine(legacy, "data")) && EnsureWritable(legacy)) return legacy;
+        }
+        // 首选绿色便携数据目录：EXE 同级的 ecnu-oj-workbench-data，不依赖 AppData 权限。
+        try
+        {
+            string exeDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            string portable = Path.Combine(exeDir, AppFolder + "-data");
+            if (EnsureWritable(portable)) return portable;
+        }
+        catch { }
+        // EXE 所在目录不可写（如 Program Files）时，退回 LocalAppData。
+        if (!string.IsNullOrWhiteSpace(local))
+        {
+            string preferred = Path.Combine(local, AppFolder);
+            if (EnsureWritable(preferred)) return preferred;
+        }
+        throw new Exception("无法创建应用数据目录（已尝试 EXE 同级目录与 LOCALAPPDATA）。请把 EXE 放到你有写入权限的文件夹（如桌面）再运行。");
     }
 
     static void Log(string message)

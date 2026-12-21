@@ -21,6 +21,7 @@ const work = path.join(desktop, 'work');
 const dist = path.join(desktop, 'dist');
 const runtime = path.join(work, 'runtime');
 fs.rmSync(work, { recursive: true, force: true });
+fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(runtime, { recursive: true });
 fs.mkdirSync(dist, { recursive: true });
 

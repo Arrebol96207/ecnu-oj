@@ -40,14 +40,14 @@
 
 不想装 Node.js、也不想看到命令行窗口的同学，直接下载单文件便携 EXE：
 
-**<https://github.com/Arrebol96207/ecnu-oj/releases/download/v2.5.0/ecnu-oj-2.5.0-portable.exe>**（Windows 10/11 x64，约 41 MB，免安装）
+**<https://github.com/Arrebol96207/ecnu-oj/releases/download/v2.5.1/ecnu-oj-2.5.1-portable.exe>**（Windows 10/11 x64，约 41 MB，免安装）
 
 - 双击后首次会花几秒准备运行时，然后自动打开工作台窗口（优先 Edge / Chrome 的应用窗口，没有则用默认浏览器）。
 - **仍然需要 g++ 才能判题**：安装 [MSYS2](https://www.msys2.org/) 与 `mingw-w64-ucrt-x86_64-gcc` 后自动识别；其它位置可设置 `OJ_GXX`。只浏览 / 计划 / 模板 / 错题本 / AI 不需要编译器。
-- 运行时与学习数据放在 `%LOCALAPPDATA%\ecnu-oj-workbench\`：`bin\`（引擎）、`runtime\<版本>\`（页面与题库）、`data\submissions\`（提交记录）、`data\tmp\`（判题临时文件）、`data\port.txt`。
+- 运行时与学习数据优先放在 **EXE 同级的 `ecnu-oj-workbench-data\`**（绿色便携，整个文件夹可拷贝备份）：`bin\`（引擎）、`runtime\<版本>\`（页面与题库）、`data\submissions\`（提交记录）、`data\tmp\`（判题临时文件）、`data\port.txt`。如果 EXE 所在目录不可写（如 Program Files），自动改用 `%LOCALAPPDATA%\ecnu-oj-workbench\`；旧版 v2.5.0 的 LocalAppData 数据如果存在且可写会继续沿用。**v2.5.1 修复了受限账户下 `bin` 目录访问被拒绝的问题。**
 - 笔记、草稿、计划打卡、错因、复习队列、AI 档案、更新偏好等仍在浏览器 `localStorage`，对应地址 `http://127.0.0.1:8207`——与用 `start.bat` / `启动工作台.bat` 启动时同源，**两者可以共用同一套学习记录**。若 8207 被其它程序占用会自动换一个空闲端口并记到 `data\port.txt`（这时 localStorage 会按新端口另起一份）。
 - EXE 未做商业代码签名，Windows 首次运行可能弹出 SmartScreen「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」即可（源码在仓库里，可自行审阅或自行构建）。
-- 新版本发布后，应用内「检查更新」会提示并优先下载新版 EXE；替换旧的 EXE 即可，`%LOCALAPPDATA%\ecnu-oj-workbench\data\` 与浏览器里的学习记录都会保留。
+- 新版本发布后，应用内「检查更新」会提示并优先下载新版 EXE；替换旧的 EXE 即可，`ecnu-oj-workbench-data\data\`（或沿用中的 LocalAppData\`data\`）与浏览器里的学习记录都会保留。
 - 重新构建：`cd desktop && npm install && npm run build`（需要 Node 24、.NET Framework 4 自带的 `csc.exe`；脚本用 Node SEA 把 `public / problems / server.js` 等 55 个运行时文件嵌入引擎，再用 C# 启动器把 gzip 引擎包成单文件 EXE）。产物在 `desktop/dist/`，中间文件在 `desktop/work/`，均不提交仓库。
 
 ## 快速开始（给第一次用的同学）
@@ -164,7 +164,7 @@ pwsh -NoProfile -File tools/selfcheck.ps1 -WithUI     # 追加真实 Chrome 回�
 - 错因与间隔复习也做了真实浏览器验证：WA 后错因选择器出现 → 选择「边界 / 溢出」并写复盘 → 刷新 / 切到错题本仍在 → AC 推进到第 1 轮 → 再次 WA 重置 → 模拟到期后总览与错题本队列出现 → 日志页周报 / 错因列 → `.md` / `.json` 导出含新数据、关闭代码后仍不含代码 → 清空日志后错因和复习队列保留。
 - AI 教练与模板默写也做了真实浏览器验证（上游为本机 mock，不调用真实大模型、不需要真实 Key）：快捷填入 / 测试连接 / 开始分析 / 纯文本回复防 XSS / 自动保存档案 / 刷新与跨标签页密钥隔离 / 清空密钥 / 401 错误脱敏 / 删除档案；默写模式答案默认隐藏 → 对照 → 连续 3 次正确变为已掌握 → 再练一次清零 → 查看模式恢复 → 模考时锁定；390 / 1024 宽度无横向溢出。
 - 更新提示也做了真实浏览器验证（mock GitHub API）：启动后自动检查 → 右下角出现新版本提示与正确的下载 / 发布页链接 → 「忽略此版本」→ 刷新不再自动弹 → 左侧栏入口可重新打开 → 帮助面板手动「检查更新」→ 已是最新提示 → 关闭自动检查并刷新（不再请求）→ 重新启用 → 403 限流时显示失败与重试 → 390px 宽度提示条不溢出、侧栏入口隐藏；另外用真实 GitHub API 验证过 `/api/update` 可返回当前发布版本。
-- 便携 EXE 已在隔离数据目录中实际验证：双击启动器释放内嵌引擎并启动内置服务（首次约 2.8 秒）、`/api/instance` 返回版本 2.5.0 与编译器就绪、通过内置服务自测运行与提交判题、提交写入 `data\submissions`、重复启动复用已有服务不产生重复进程；EXE 内嵌引擎与 C# 启动器源码均在 `desktop/`，构建产物不提交仓库。
+- 便携 EXE 已在隔离数据目录中实际验证：双击启动器释放内嵌引擎并启动内置服务（首次约 2.8 秒）、`/api/instance` 返回版本 2.5.1 与编译器就绪、通过内置服务自测运行与提交判题、提交写入 `data\submissions`、重复启动复用已有服务不产生重复进程；EXE 内嵌引擎与 C# 启动器源码均在 `desktop/`，构建产物不提交仓库。
 - 另有 `tools/verify-browser-modules.mjs`、`verify-templates.mjs`、`verify-render.mjs`、`verify-links.mjs`、`verify-full.ps1`、`verify-independent.mjs` 等专项验证，入口都在 `tools/`。
 - `tools/backup-a/b/c`、`tools/archive`、`tools/screens` 等开发过程备份不随仓库发布。
 
