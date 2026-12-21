@@ -691,9 +691,12 @@ header :focus-visible{outline-color:#fff}
   <button id="helpbtn" onclick="toggleHelp()" aria-label="快捷键与使用说明" title="快捷键与使用说明（Alt+H）">?</button>
   <button id="themebtn" onclick="toggleTheme()" aria-label="切换深色主题" title="切换深色主题"><span class="theme-icon" aria-hidden="true"></span></button>
   </div>
+  <button type="button" class="rail-update" id="update-entry" onclick="onUpdateEntryClick()" title="检查 GitHub 上是否有新版本"><span class="update-dot" aria-hidden="true"></span><span id="update-entry-text">检查更新</span></button>
   <div class="rail-status" id="rail-status" role="status"><span class="status-dot"></span><span id="rail-status-text">本地判题服务</span></div>
   </div>
 </header>
+
+<div class="update-toast hidden" id="update-toast" role="status" aria-live="polite"></div>
 
 <div class="submitreceipt hidden" id="submitreceipt">
   <div class="card receipt-body">
@@ -976,6 +979,7 @@ int main(){
 <script src="js/workbench.js"></script>
 <script src="js/review.js"></script>
 <script src="js/ai-coach.js"></script>
+<script src="js/updater.js"></script>
 <script src="js/journal.js"></script>
 <script>
 
@@ -5162,6 +5166,7 @@ window.addEventListener("pagehide", noteStore.flushAll);
 window.addEventListener("pagehide", rememberEditorPosition);
 restorePracticeFilters();
 loadList().then(function(){ applyHash(); });   // 题目列表就绪后再按 URL 恢复位置
+setTimeout(wbUpdateAutoCheck, 900);   // 启动后异步检查 GitHub 更新；离线/失败静默，不阻塞使用
 
 /* ═══════════ 一体化工作台：总览 / 学习计划 / 模板速查 ═══════════
    三个新页面共用 study.json（由 Word 资料转换）与 localStorage 里的打卡进度。
@@ -5202,7 +5207,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与 AI 诊断：事件记录 + 页面 ── */
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.4.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -5685,6 +5690,104 @@ function wbDrillRate(name, result){
   }
 }
 
+/* ── GitHub 更新检查：自动静默检查 + 发现新版本时提示；可在帮助面板关闭自动检查 ── */
+let wbUpdateState = {status: 'idle', info: null, message: ''};
+let wbUpdateToastTimer = null;
+function wbUpdatePrefs(){ return OJUpdate.readPrefs(window.localStorage); }
+function wbUpdateStatusText(){
+  const s = wbUpdateState, info = s.info || {};
+  if (s.status === 'checking') return '正在检查 GitHub 上的最新版本…';
+  if (s.status === 'available' && info.hasUpdate) return '发现新版本 v' + info.latestVersion + '（当前 v' + APP_VERSION + '）';
+  if (s.status === 'uptodate') return '已是最新版本 v' + APP_VERSION + (info.checkedAt ? '（检查于 ' + OJUpdate.fmtDate(info.checkedAt) + '）' : '');
+  if (s.status === 'error') return '检查失败：' + (s.message || '请稍后重试。');
+  return '尚未检查更新。';
+}
+function wbUpdateRenderEntry(){
+  const entry = document.getElementById('update-entry'), label = document.getElementById('update-entry-text');
+  const info = wbUpdateState.info || {};
+  const showAvailable = wbUpdateState.status === 'available' && info.hasUpdate && wbUpdatePrefs().dismissedVersion !== info.latestVersion;
+  if (entry && label){
+    if (wbUpdateState.status === 'checking'){ label.textContent = '正在检查更新…'; entry.classList.remove('has-update'); }
+    else if (showAvailable){ label.textContent = '发现新版本 v' + info.latestVersion; entry.classList.add('has-update'); }
+    else { label.textContent = '检查更新'; entry.classList.remove('has-update'); }
+    entry.title = wbUpdateStatusText();
+  }
+  const hs = document.getElementById('help-update-status');
+  if (hs) hs.textContent = wbUpdateStatusText();
+}
+function wbUpdateHideToast(){
+  const el = document.getElementById('update-toast');
+  if (wbUpdateToastTimer){ clearTimeout(wbUpdateToastTimer); wbUpdateToastTimer = null; }
+  if (!el) return;
+  el.classList.add('hidden'); el.innerHTML = '';
+}
+function wbUpdateShowToast(mode){
+  const el = document.getElementById('update-toast');
+  if (!el) return;
+  el.innerHTML = OJUpdate.renderToast({mode, info: wbUpdateState.info, currentVersion: APP_VERSION, message: wbUpdateState.message});
+  el.classList.remove('hidden');
+  if (wbUpdateToastTimer){ clearTimeout(wbUpdateToastTimer); wbUpdateToastTimer = null; }
+  if (mode === 'uptodate' || mode === 'error') wbUpdateToastTimer = setTimeout(wbUpdateHideToast, 9000);
+}
+function hideUpdateToast(){ wbUpdateHideToast(); }
+function ignoreUpdateVersion(){
+  const info = wbUpdateState.info || {};
+  if (wbUpdateState.status === 'available' && info.latestVersion){
+    const p = wbUpdatePrefs(); p.dismissedVersion = info.latestVersion; OJUpdate.writePrefs(window.localStorage, p);
+  }
+  wbUpdateHideToast();
+  wbUpdateRenderEntry();
+}
+async function wbUpdateCheck(manual){
+  if (wbUpdateState.status === 'checking') return;
+  if (!manual && !wbUpdatePrefs().auto) return;
+  wbUpdateState = {status: 'checking', info: wbUpdateState.info || null, message: ''};
+  wbUpdateRenderEntry();
+  let data = null;
+  try {
+    const res = await fetch('/api/update' + (manual ? '?force=1' : ''), {headers: {'Accept': 'application/json'}});
+    let body = null;
+    try { body = await res.json(); } catch {}
+    if (!body || typeof body !== 'object') throw new Error('本地更新接口返回了无效数据');
+    data = res.ok ? body : {...body, ok: false, error: body.error || ('HTTP ' + res.status)};
+  } catch (error) {
+    data = {ok: false, error: '无法连接本地服务或 GitHub：' + (error.message || error)};
+  }
+  if (!data || data.ok !== true){
+    wbUpdateState = {status: 'error', info: data || null, message: (data && data.error) || '检查更新失败，请稍后重试。'};
+    wbUpdateRenderEntry();
+    if (manual) wbUpdateShowToast('error');
+    return;
+  }
+  if (!data.latestVersion || !data.hasUpdate || !OJUpdate.isNewer(data.latestVersion, APP_VERSION)){
+    wbUpdateState = {status: 'uptodate', info: data, message: ''};
+    wbUpdateRenderEntry();
+    if (manual) wbUpdateShowToast('uptodate');
+    return;
+  }
+  wbUpdateState = {status: 'available', info: data, message: ''};
+  wbUpdateRenderEntry();
+  if (manual || wbUpdatePrefs().dismissedVersion !== data.latestVersion) wbUpdateShowToast('available');
+  else wbUpdateHideToast();
+}
+function onUpdateEntryClick(){
+  if (wbUpdateState.status === 'checking') return;
+  if (wbUpdateState.status === 'available' && wbUpdateState.info && wbUpdateState.info.hasUpdate){
+    wbUpdateShowToast('available');
+    return;
+  }
+  wbUpdateCheck(true);
+}
+function manualUpdateCheck(){ wbUpdateCheck(true); }
+function setUpdateAuto(checked){
+  const p = wbUpdatePrefs(); p.auto = !!checked; OJUpdate.writePrefs(window.localStorage, p);
+  wbUpdateRenderEntry();
+  if (checked && wbUpdateState.status === 'idle') wbUpdateCheck(false);
+}
+function wbUpdateAutoCheck(){
+  try { if (wbUpdatePrefs().auto) wbUpdateCheck(false); } catch {}
+}
+
 function wbRenderHome(){
   const box = document.getElementById('homebox');
   if (!box || problemNavigation.tab !== 'home') return;
@@ -5954,6 +6057,11 @@ function toggleHelp(force){
   });
   h += "</table><h4>练习要点</h4>";
   HELP_TIPS.forEach(function(t){ h += "<div class=\"note\">· " + t + "</div>"; });
+  const up = wbUpdatePrefs();
+  h += "<h4>版本与更新</h4><div class=\"help-update\">" +
+    "<div class=\"help-update-line\"><span>当前版本 <b>v" + esc(APP_VERSION) + "</b></span><button type=\"button\" class=\"tchip\" onclick=\"manualUpdateCheck()\">检查更新</button></div>" +
+    "<label class=\"help-update-auto\"><input type=\"checkbox\" id=\"help-update-auto\"" + (up.auto ? " checked" : "") + " onchange=\"setUpdateAuto(this.checked)\"> 启动时自动检查 GitHub 更新（只发一次只读请求，不上传学习数据）</label>" +
+    "<div class=\"note\" id=\"help-update-status\" role=\"status\">" + esc(wbUpdateStatusText()) + "</div></div>";
   h += "<div class=\"close\"><button class=\"primary\" onclick=\"toggleHelp(false)\">知道了</button></div></div>";
   div.innerHTML = h;
   document.body.appendChild(div);

@@ -341,7 +341,7 @@ test('页面接线：脚本、错因选择器、复习队列、提交/存储事�
     'function wbSaveMistakeNote', 'function wbReviewAfterSubmit', 'function wbToggleReviewForProblem', 'function wbRemoveReview', 'function renderReviewQueue', 'function wbReviewHomeData',
     'wbReviewAfterSubmit(id, d, mock);', 'wbMistakePickerHtml(problemNavigation.problemId)', 'renderReviewQueue();', 'wbMistakeEditorHtml(p.id)',
     'wbMistakeControlsHtml', 'wbToggleMistakeTag(this.dataset.mtag, this.dataset.mistakeId)', 'wbSaveMistakeNote(this.value, this.dataset.mistakeId)',
-    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'review: wbReviewHomeData()', "const APP_VERSION = '2.3.0'"]) {
+    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'review: wbReviewHomeData()', "const APP_VERSION = '2.4.0'"]) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
   assert.ok(workbenchJs.includes('id="wb-review"'));

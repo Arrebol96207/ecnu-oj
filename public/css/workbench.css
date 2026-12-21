@@ -487,6 +487,43 @@ html[data-theme="dark"] .wb-tpl-card[open]{border-color:#3b5f8e}
   .wb-drill-rate .tchip{flex:1 1 auto;text-align:center}
 }
 
+/* ── v2.4: GitHub update check entry, help section and toast ── */
+.rail-update{display:none}
+@media (min-width:1180px){
+  .rail-update{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 10px;border-radius:8px;border:1px solid #ffffff1c;background:#ffffff0a;color:#bcd2ec;font:inherit;font-size:12px;font-weight:500;text-align:left;cursor:pointer}
+  .rail-update:hover{background:#ffffff16;color:#ffffff}
+  .rail-update .update-dot{width:7px;height:7px;border-radius:50%;background:#6d8fb5;flex:none}
+  .rail-update.has-update{color:#ffe2a8;border-color:#ffcf7a66;background:#ffbf4a18}
+  .rail-update.has-update .update-dot{background:#ffc76b;box-shadow:0 0 0 3px #ffc76b33}
+}
+.update-toast{position:fixed;right:22px;bottom:22px;z-index:160;width:min(390px,calc(100vw - 28px));pointer-events:none}
+.update-toast.hidden{display:none}
+.update-toast-box{pointer-events:auto;display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);box-shadow:0 14px 36px #0b1b3333}
+.update-toast-icon{flex:none;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:750;background:var(--accent);color:#fff}
+.update-toast-icon.ok{background:var(--ok-soft);color:var(--ok)}
+.update-toast-icon.warn{background:var(--wa-soft);color:var(--wa)}
+.update-toast-main{flex:1;min-width:0}
+.update-toast-title{font-size:14px;font-weight:650;line-height:1.45;color:var(--ink)}
+.update-toast-title b{color:var(--accent);font-weight:750}
+.update-toast-note{font-size:12px;line-height:1.6;color:var(--sub);margin-top:3px;overflow-wrap:anywhere}
+.update-toast-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:9px}
+.update-toast-actions .tchip{min-height:30px;padding:2px 10px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center}
+.update-toast .update-toast-primary{display:inline-flex;align-items:center;justify-content:center;padding:6px 12px;border-radius:8px;background:var(--accent);color:#fff;font-size:12.5px;font-weight:650;text-decoration:none}
+.update-toast .update-toast-primary:hover{filter:brightness(1.06)}
+.update-toast-close{margin-left:auto;background:none;border:none;color:var(--sub);font-size:19px;line-height:1;padding:2px 5px;border-radius:6px;cursor:pointer}
+.update-toast-close:hover{background:var(--muted);color:var(--ink)}
+.help-update{margin:4px 0 12px;font-size:12.5px;line-height:1.7}
+.help-update-line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
+.help-update-line b{font-weight:700}
+.help-update .tchip{min-height:28px;padding:2px 10px;font-size:12px}
+.help-update-auto{display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-size:12px;color:var(--sub)}
+.help-update-auto input{margin-top:3px;flex:none;accent-color:var(--accent)}
+#help-update-status{margin-top:5px;overflow-wrap:anywhere}
+@media (max-width:520px){
+  .update-toast{right:14px;left:14px;bottom:14px;width:auto}
+  .update-toast-box{padding:12px 13px}
+}
+
 /* ── Empty / locked states ── */
 .wb-state{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:44px 24px;text-align:center;color:var(--sub);font-size:13.5px;line-height:1.9}
 .wb-state b{display:block;font-size:16px;color:var(--ink);margin-bottom:4px}

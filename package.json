@@ -1,9 +1,13 @@
 {
   "name": "ecnu-exam-workbench",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "description": "华师机考一体化备考工作台：本地 C++ 判题 OJ + 学习计划 + 模板速查 + 错题本 + 模考 + 统计，零 npm 依赖。",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Arrebol96207/ecnu-oj.git"
+  },
   "bin": {},
   "scripts": {
     "start": "node server.js",
@@ -11,6 +15,7 @@
     "verify:journal": "node tools/verify-journal.mjs",
     "verify:review": "node tools/verify-review.mjs",
     "verify:ai": "node tools/verify-ai.mjs",
+    "verify:update": "node tools/verify-update.mjs",
     "verify:data": "node tools/audit-problems.mjs",
     "verify:links": "node tools/verify-links.mjs",
     "verify:templates": "node tools/verify-templates.mjs",

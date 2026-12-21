@@ -15,7 +15,15 @@ const { outputMismatch } = require('./public/js/output-compare');
 
 const ROOT = __dirname;
 const projectId = crypto.createHash('sha256').update(fs.realpathSync(ROOT)).digest('hex');
-const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'ai-coach.js', 'review.js', 'journal.js']
+const VERSION = (() => {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '0.0.0';
+  } catch { return '0.0.0'; }
+})();
+const UPDATE_REPO = process.env.OJ_UPDATE_REPO || 'Arrebol96207/ecnu-oj';
+const UPDATE_API_BASE = (process.env.OJ_UPDATE_API_BASE || 'https://api.github.com').replace(/\/+$/, '');
+const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'ai-coach.js', 'review.js', 'updater.js', 'journal.js']
   .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
 const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
 // 判题以当前 Windows 用户权限运行。服务固定在回环地址，不能开放到其他设备。
@@ -1297,6 +1305,88 @@ function handleAiChat(req, res) {
   }, 'AI 分析包过大：请减少包含的代码或先取消勾选「包含最近未通过代码」。');
 }
 
+// ── 更新检查：比较 package.json 版本与 GitHub 最新 Release；只做只读 GET，不落盘、不发送本地数据 ──
+const UPDATE_TIMEOUT_MS = 8000;
+const UPDATE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const UPDATE_ERROR_TTL_MS = 5 * 60 * 1000;
+let updateCache = { data: null, at: 0 };
+
+function updateVersionParts(value) {
+  const m = String(value == null ? '' : value).trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] || ''];
+}
+function compareUpdateVersions(a, b) {
+  const pa = updateVersionParts(a), pb = updateVersionParts(b);
+  if (!pa || !pb) return null;
+  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  if (pa[3] === pb[3]) return 0;
+  if (!pa[3]) return 1;
+  if (!pb[3]) return -1;
+  return pa[3] > pb[3] ? 1 : -1;
+}
+function updateReleaseUrl(tag) {
+  return 'https://github.com/' + UPDATE_REPO + '/releases/tag/' + encodeURIComponent(tag);
+}
+function safeUpdateAssetUrl(url) {
+  if (typeof url !== 'string') return null;
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:' && u.hostname === 'github.com' && u.pathname.startsWith('/' + UPDATE_REPO + '/releases/download/')) return u.toString();
+  } catch {}
+  return null;
+}
+async function fetchLatestUpdate() {
+  const base = { ok: true, currentVersion: VERSION, checkedAt: Date.now(), cached: false };
+  let upstream, raw;
+  try {
+    upstream = await fetch(UPDATE_API_BASE + '/repos/' + UPDATE_REPO + '/releases/latest', {
+      method: 'GET', redirect: 'error', signal: AbortSignal.timeout(UPDATE_TIMEOUT_MS),
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'ecnu-oj-update-check', 'X-GitHub-Api-Version': '2022-11-28' }
+    });
+    raw = await upstream.text();
+  } catch (error) {
+    const timedOut = !!(error && (error.name === 'TimeoutError' || error.name === 'AbortError'));
+    return { ...base, ok: false, error: timedOut ? '连接 GitHub 更新服务超时（8 秒），请稍后重试。' : '无法连接 GitHub 更新服务，请检查网络后重试。' };
+  }
+  if (upstream.status === 404) {
+    return { ...base, latestVersion: null, hasUpdate: false, releaseUrl: 'https://github.com/' + UPDATE_REPO + '/releases' };
+  }
+  if (!upstream.ok) {
+    return { ...base, ok: false, error: 'GitHub 更新服务返回 HTTP ' + upstream.status + '（可能是访问频率限制），请稍后再试。' };
+  }
+  let data;
+  try { data = JSON.parse(raw); } catch { return { ...base, ok: false, error: 'GitHub 更新服务返回了无法解析的内容。' }; }
+  const tag = data && typeof data.tag_name === 'string' ? data.tag_name.trim() : '';
+  if (!tag) return { ...base, ok: false, error: 'GitHub 更新信息缺少版本号。' };
+  const latestVersion = tag.replace(/^v/i, '');
+  const cmp = compareUpdateVersions(latestVersion, VERSION);
+  if (cmp === null) return { ...base, ok: false, error: '无法比较版本号（当前 ' + VERSION + '，最新 ' + tag + '）。' };
+  let downloadUrl = null;
+  const assets = Array.isArray(data.assets) ? data.assets : [];
+  for (const asset of assets) {
+    if (asset && typeof asset.name === 'string' && /\.zip$/i.test(asset.name) && asset.browser_download_url) {
+      const safe = safeUpdateAssetUrl(asset.browser_download_url);
+      if (safe) { downloadUrl = safe; break; }
+    }
+  }
+  return {
+    ...base, latestVersion, latestTag: tag, hasUpdate: cmp > 0,
+    releaseName: typeof data.name === 'string' ? data.name.slice(0, 200) : '',
+    publishedAt: typeof data.published_at === 'string' ? data.published_at : null,
+    releaseUrl: updateReleaseUrl(tag), downloadUrl,
+    notes: typeof data.body === 'string' ? data.body.slice(0, 1200) : ''
+  };
+}
+async function getUpdateInfo(force = false) {
+  const now = Date.now();
+  const ttl = updateCache.data && updateCache.data.ok ? UPDATE_CACHE_TTL_MS : UPDATE_ERROR_TTL_MS;
+  if (!force && updateCache.data && now - updateCache.at < ttl) return { ...updateCache.data, cached: true };
+  const data = await fetchLatestUpdate();
+  updateCache = { data, at: Date.now() };
+  return { ...data, cached: false };
+}
+
 function route(req, res) {
   const host = req.headers.host;
   if (req.socket.remoteAddress !== HOST || !localHosts.has(host)) {
@@ -1453,7 +1543,13 @@ function route(req, res) {
       return;
     }
     if (p === '/api/instance') {
-      sendJson(res, 200, { app:'ecnu-oj', project_id:projectId, pid:process.pid, compiler_ready:GXX_FOUND, compiler:GXX_FOUND ? (GXX === 'g++' ? 'g++' : path.basename(GXX)) : null });
+      sendJson(res, 200, { app:'ecnu-oj', project_id:projectId, pid:process.pid, version:VERSION, compiler_ready:GXX_FOUND, compiler:GXX_FOUND ? (GXX === 'g++' ? 'g++' : path.basename(GXX)) : null });
+      return;
+    }
+    if (p === '/api/update') {
+      getUpdateInfo(url.searchParams.get('force') === '1')
+        .then(info => sendJson(res, 200, info))
+        .catch(() => sendJson(res, 200, { ok: false, currentVersion: VERSION, error: '检查更新失败，请稍后重试。', cached: false }));
       return;
     }
     if (p === '/api/study') {
