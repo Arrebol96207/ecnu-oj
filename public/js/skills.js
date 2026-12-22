@@ -279,7 +279,7 @@
       '<p class="wb-muted">按真题考点自动归入 4 个领域、12 个能力节点；掌握度 = 通过覆盖 60% + 独立通过 20% + 复习保持 20%。这是基于本机做题日志的启发式估算，不是官方分数。</p></div>' +
       '<div class="wb-skill-overall"><b id="wb-skill-mastery">' + overall.mastery + '</b><span>/ 100</span><small>整体掌握度</small></div></div>' +
       '<div class="wb-skill-overall-meter" role="progressbar" aria-label="整体掌握度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + overall.mastery + '"><i style="width:' + overall.mastery + '%"></i></div>' +
-      '<div class="wb-skill-overview-foot"><span>已通过覆盖 ' + overall.solvedCount + ' 题次 · 4 领域 / ' + data.domains.length + ' 节点</span>' +
+      '<div class="wb-skill-overview-foot"><span>已通过覆盖 ' + overall.solvedCount + ' 题次 · 4 领域 / ' + data.nodes.length + ' 节点</span>' +
       (focusNode
         ? '<span class="wb-skill-focus">最该补：<b>' + escHtml(focusNode.name) + '</b>（' + focusNode.mastery + ' 分）<button type="button" class="primary" data-node="' + escHtml(focusNode.id) + '" onclick="trainSkillNode(this.dataset.node)">去专项练习 →</button></span>'
         : '<span class="wb-skill-focus">全部节点都已通过 🎉 可以自由加练保持手感</span>') +

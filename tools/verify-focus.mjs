@@ -159,7 +159,7 @@ test('首页渲染：专注卡 idle / running / paused、目标选项、转义�
 
 test('接线：脚本、首页挂载、全局函数、CSS、日志/备份声明全部到位', () => {
   for (const src of ['js/focus.js', 'js/acwing.js', 'js/skills.js']) assert.ok(indexHtml.includes('<script src="' + src + '"></script>'));
-  for (const marker of ['function wbFocusSnapshot', 'function wbFocusStart', 'function wbFocusToggle', 'function wbFocusFinish', 'function wbFocusComplete', 'function wbFocusTick', 'function wbFocusSetGoal', 'wbFocusEnsureInterval()', 'focus: wbFocusSnapshot()', 'wbFocusToggle()', 'wbFocusFinish()']) assert.ok(indexHtml.includes(marker), '缺接线 ' + marker);
+  for (const marker of ['function wbFocusSnapshot', 'function wbFocusStart', 'function wbFocusToggle', 'function wbFocusFinish', 'function wbFocusComplete', 'function wbFocusTick', 'function wbFocusSetGoal', 'wbFocusEnsureInterval()', 'focus: wbFocusSnapshot()', 'wbFocusToggle()', 'wbFocusFinish()', 'function wbFocusRefreshUI', "k === 'studyLog' || k === 'focusGoal'"]) assert.ok(indexHtml.includes(marker), '缺接线 ' + marker);
   const workbenchSrc = fs.readFileSync(path.join(oj, 'public', 'js', 'workbench.js'), 'utf8');
   assert.ok(workbenchSrc.includes('wbFocusStart(this.dataset.min)'));
   assert.ok(workbenchSrc.includes('wbFocusSetGoal(this.value)'));

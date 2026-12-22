@@ -79,13 +79,19 @@
   });
 
   const NODE_PROBLEMS = Object.freeze({
-    simulation: [],
+    simulation: [
+      { id: 92, title: '递归实现指数型枚举' }, { id: 93, title: '递归实现组合型枚举' },
+      { id: 94, title: '递归实现排列型枚举' }, { id: 95, title: '费解的开关' }
+    ],
     'sorting-greedy': [
       { id: 785, title: '快速排序' }, { id: 787, title: '归并排序' },
       { id: 905, title: '区间选点' }, { id: 148, title: '合并果子' }, { id: 913, title: '排队打水' }
     ],
     strings: [{ id: 831, title: 'KMP 字符串' }, { id: 835, title: 'Trie 字符串统计' }, { id: 841, title: '字符串哈希' }],
-    bitwise: [{ id: 801, title: '二进制中 1 的个数' }],
+    bitwise: [
+      { id: 801, title: '二进制中 1 的个数' }, { id: 89, title: 'a^b' },
+      { id: 90, title: '64 位整数乘法' }, { id: 998, title: '起床困难综合症' }
+    ],
     'two-pointers': [
       { id: 799, title: '最长连续不重复子序列' }, { id: 800, title: '数组元素的目标和' },
       { id: 2816, title: '判断子序列' }, { id: 154, title: '滑动窗口' }

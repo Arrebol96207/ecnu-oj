@@ -113,7 +113,7 @@ test('模板过滤只保留本项目已存在的名称，renderPage 完整渲染
   const map = SK.buildSkillMap({ problems, status: { '2021-3': { ever_ac: true } }, templates: templateObjs });
   const html = SK.renderPage(map, { acwing: AC });
   for (const text of ['能力地图', 'wb-skill-overview', 'wb-skill-mastery', 'wb-skill-weak', 'wb-acwing-courses', '专项练习', '下一题', 'AcWing 加练', '算法基础课', '滑动窗口']) assert.ok(html.includes(text), '缺渲染文本: ' + text);
-  assert.ok((html.match(/class="wb-skill-domain"/g) || []).length === 4);
+  assert.ok((html.match(/class="wb-skill-domain"/g) || []).length === 4); assert.ok(html.includes('4 领域 / 12 节点'));
   assert.ok((html.match(/class="wb-skill-node[ "]/g) || []).length === 12);
   assert.ok(html.includes('wbOpenProblem(this.dataset.id)'));
   assert.ok(!html.includes('undefined') && !html.includes('NaN'));
@@ -126,7 +126,7 @@ test('模板过滤只保留本项目已存在的名称，renderPage 完整渲染
 
 test('页面接线：脚本、tabs、导航、视图、入口、Alt+0 与样式全部到位', () => {
   for (const src of ['js/acwing.js', 'js/skills.js', 'js/focus.js']) assert.ok(indexHtml.includes('<script src="' + src + '"></script>'), '缺脚本 ' + src);
-  for (const marker of ['id="tab-skills"', 'data-short="能力">能力地图', 'id="view-skills"', 'id="skillsbox"', 'function wbRenderSkills', 'function trainSkillNode', "'0': 'skills'", 'wbRenderAcwingLinks()', 'id="wb-acwing-links"']) assert.ok(indexHtml.includes(marker), '缺接线: ' + marker);
+  for (const marker of ['id="tab-skills"', 'data-short="能力">能力地图', 'id="view-skills"', 'id="skillsbox"', 'function wbRenderSkills', 'function trainSkillNode', "'0': 'skills'", 'wbRenderAcwingLinks()', 'id="wb-acwing-links"', 'Alt + 0', '能力地图（技能树 / 弱项 / AcWing 加练）']) assert.ok(indexHtml.includes(marker), '缺接线: ' + marker);
   assert.ok(navSrc.includes("'skills'"));
   assert.ok(workbenchSrc.includes('data-tab="skills">能力地图 →'));
   assert.ok(serverSrc.includes("'focus.js', 'skills.js', 'acwing.js'"));
