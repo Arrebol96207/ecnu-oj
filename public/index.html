@@ -676,6 +676,7 @@ header :focus-visible{outline-color:#fff}
     <button id="tab-plan" data-short="计划" onclick="switchTab('plan')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="m8 15 2.2 2.2L15 13"/></svg></span><span class="nav-label" data-short="计划">学习计划</span></button>
     <button id="tab-templates" data-short="模板" onclick="switchTab('templates')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5l-3 14"/></svg></span><span class="nav-label" data-short="模板">模板速查</span></button>
     <span class="nav-group-label" aria-hidden="true">训练与复盘</span>
+    <button id="tab-skills" data-short="能力" onclick="switchTab('skills')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16"/><path d="m7 15 3-4 3 2 4-6"/><circle cx="17" cy="7" r="1.3"/></svg></span><span class="nav-label" data-short="能力">能力地图</span></button>
     <button id="tab-wrong" data-short="错题" onclick="switchTab('wrong')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/><path d="m9.5 9.5 5 5m0-5-5 5"/></svg></span><span class="nav-label" data-short="错题">错题本</span></button>
     <button id="tab-mock" data-short="模考" onclick="switchTab('mock')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg></span><span class="nav-label" data-short="模考">模考</span></button>
     <button id="tab-journal" data-short="日志" onclick="switchTab('journal')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><span class="nav-label" data-short="日志">学习日志</span></button>
@@ -718,6 +719,8 @@ header :focus-visible{outline-color:#fff}
 <div class="wrap hidden" id="view-plan"><main class="wb-page" id="planbox" aria-label="学习计划"></main></div>
 
 <div class="wrap hidden" id="view-templates"><main class="wb-page" id="templatesbox" aria-label="模板速查"></main></div>
+
+<div class="wrap hidden" id="view-skills"><main class="wb-page" id="skillsbox" aria-label="能力地图"></main></div>
 
 <div class="wrap hidden" id="view-journal"><main class="wb-page" id="journalbox" aria-label="学习日志与 AI 诊断"></main></div>
 
@@ -905,6 +908,7 @@ int main(){
         <div id="run-source" class="note verdict-source hidden" role="status" tabindex="-1"></div>
         <div id="customout" class="runout" tabindex="-1" aria-label="自测结果"></div>
         <div id="wb-casebook" class="wb-casebook"></div>
+<div id="wb-acwing-links" class="wb-acwing-problem hidden"></div>
       </details>
       <div id="verdictbox" tabindex="-1" role="status" aria-live="polite" aria-label="判题结果"></div>
       </div>
@@ -985,6 +989,9 @@ int main(){
 <script src="js/ai-coach.js"></script>
 <script src="js/updater.js"></script>
 <script src="js/journal.js"></script>
+<script src="js/acwing.js"></script>
+<script src="js/skills.js"></script>
+<script src="js/focus.js"></script>
 <script>
 
 let statusFilter = 'all', diffFilter = 'all', tagsExpanded = false;
@@ -1146,6 +1153,7 @@ function renderTab(t){
   if (t==='home') wbRenderHome();
   if (t==='plan') wbRenderPlan();
   if (t==='templates') wbRenderTemplates();
+  if (t==='skills') wbRenderSkills();
   if (t==='journal') wbRenderJournal();
   if (t==='wrong'){
     renderWrong();
@@ -3521,6 +3529,7 @@ function wbCaseSetMsg(msg){ wbCaseMessage = msg; const el = document.getElementB
 function wbRenderCasebook(){
   const box = document.getElementById('wb-casebook');
   if (!box) return;
+  wbRenderAcwingLinks();
   const id = wbCaseProblemId();
   if (!id){ box.innerHTML = ''; return; }
   const cases = OJTestCases.casesForProblem(wbCaseStorage(), id);
@@ -5345,11 +5354,12 @@ function wbRenderActive(){
   if (tab === 'home') wbRenderHome();
   else if (tab === 'plan') wbRenderPlan();
   else if (tab === 'templates') wbRenderTemplates();
+  else if (tab === 'skills') wbRenderSkills();
   else if (tab === 'journal') wbRenderJournal();
 }
 
 /* ── 学习日志与 AI 诊断：事件记录 + 页面 ── */
-const APP_VERSION = '4.2.0';
+const APP_VERSION = '5.0.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -6183,6 +6193,130 @@ function wbUpdateAutoCheck(){
   try { if (wbUpdatePrefs().auto) wbUpdateCheck(false); } catch {}
 }
 
+/* ── v5.0：能力地图、AcWing 加练外链与专注训练 ── */
+function wbSafeStorage(kind){
+  try { return kind === 'session' ? window.sessionStorage : window.localStorage; } catch { return null; }
+}
+function wbRenderSkills(){
+  const box = document.getElementById('skillsbox');
+  if (!box) return;
+  try {
+    let refs = [];
+    try {
+      const model = OJJournal.buildModel({ events: OJJournal.read(wbSafeStorage('local')), problems: PROBS, status: STATUS });
+      refs = (model.rows || []).filter(row => row.refBeforeAc).map(row => row.id);
+    } catch {}
+    const map = OJSkills.buildSkillMap({
+      problems: PROBS, status: STATUS,
+      reviewQueue: OJReview.readReviewQueue(wbSafeStorage('local')),
+      refBeforeAcIds: refs,
+      templates: typeof TEMPLATES !== 'undefined' ? TEMPLATES : []
+    });
+    box.innerHTML = OJSkills.renderPage(map, { acwing: window.OJAcwing || null });
+  } catch (e) {
+    box.innerHTML = '<div class="wb-state"><b>能力地图暂时无法生成</b>' + esc(e && e.message ? e.message : '未知错误') +
+      ' <button type="button" class="tchip" onclick="wbRenderSkills()">重试</button></div>';
+  }
+}
+function trainSkillNode(nodeId){
+  const node = OJSkills.nodeById(String(nodeId || ''));
+  if (!node) return;
+  jumpToPracticeFilter({ tags: node.tags });
+}
+function wbRenderAcwingLinks(){
+  const el = document.getElementById('wb-acwing-links');
+  if (!el) return;
+  try {
+    const id = wbCaseProblemId();
+    const problem = (typeof PROBS !== 'undefined' ? PROBS : []).find(p => p.id === id);
+    const nodeIds = problem && typeof OJSkills !== 'undefined' ? OJSkills.nodeIdsForTags(problem.tags || []) : [];
+    const html = problem && typeof OJAcwing !== 'undefined' ? OJAcwing.renderProblemResources(nodeIds) : '';
+    el.innerHTML = html;
+    el.classList.toggle('hidden', !html);
+  } catch { el.innerHTML = ''; el.classList.add('hidden'); }
+}
+function wbReadFocusTimer(){ return OJFocus.readTimer(wbSafeStorage('session')); }
+let wbFocusTimer = wbReadFocusTimer();
+let wbFocusTickHandle = null;
+let wbFocusMessage = '';
+function wbFocusSnapshot(now = Date.now()){
+  const local = wbSafeStorage('local');
+  const events = OJJournal.read(local);
+  const goal = OJFocus.readGoal(local);
+  const timer = wbFocusTimer;
+  let state = 'idle', remainingMs = 0, elapsedMs = 0, plannedMin = 0;
+  if (timer){ state = timer.state; remainingMs = OJFocus.remainingMs(timer, now); elapsedMs = OJFocus.elapsedMs(timer, now); plannedMin = timer.plannedMin; }
+  return { state, remainingMs, elapsedMs, plannedMin, goal,
+    todayMin: OJFocus.todayFocusMinutes(events, now), todaySessions: OJFocus.todayFocusSessions(events, now), message: wbFocusMessage };
+}
+function wbFocusRenderIfHome(){ if (problemNavigation.tab === 'home') wbRenderHome(); }
+function wbFocusClearInterval(){ if (wbFocusTickHandle){ clearInterval(wbFocusTickHandle); wbFocusTickHandle = null; } }
+function wbFocusEnsureInterval(){
+  if (wbFocusTimer && wbFocusTimer.state === 'running'){
+    if (!wbFocusTickHandle) wbFocusTickHandle = setInterval(wbFocusTick, 1000);
+  } else wbFocusClearInterval();
+}
+function wbFocusStart(min){
+  if (wbFocusTimer) return;
+  const timer = OJFocus.createTimer(Number(min), Date.now());
+  if (!timer) return;
+  wbFocusTimer = timer;
+  OJFocus.writeTimer(wbSafeStorage('session'), timer);
+  wbFocusMessage = '';
+  wbFocusEnsureInterval();
+  wbFocusRenderIfHome();
+}
+function wbFocusToggle(){
+  if (!wbFocusTimer) return;
+  const now = Date.now();
+  const next = wbFocusTimer.state === 'running' ? OJFocus.pauseTimer(wbFocusTimer, now) : OJFocus.resumeTimer(wbFocusTimer, now);
+  if (!next) return;
+  wbFocusTimer = next;
+  OJFocus.writeTimer(wbSafeStorage('session'), next);
+  wbFocusMessage = '';
+  wbFocusEnsureInterval();
+  wbFocusRenderIfHome();
+}
+function wbFocusFinish(){ if (wbFocusTimer) wbFocusComplete(false); }
+function wbFocusComplete(auto){
+  const timer = wbFocusTimer;
+  if (!timer) return;
+  const result = OJFocus.finishTimer(timer, Date.now());
+  wbFocusTimer = null;
+  OJFocus.clearTimer(wbSafeStorage('session'));
+  wbFocusClearInterval();
+  if (!result.ok){ wbFocusMessage = '未能读取专注时长，请重试。'; wbFocusRenderIfHome(); return; }
+  const fields = { minutes: result.minutes, planned: result.plannedMin };
+  if (result.completed) fields.completed = true;
+  const saved = journalRecord('focus', fields);
+  wbFocusMessage = saved
+    ? (auto ? '专注完成 🎉 已记录 ' + result.minutes + ' 分钟' : '已记录 ' + result.minutes + ' 分钟专注（计划 ' + result.plannedMin + ' 分钟）')
+    : '未能保存专注记录（浏览器存储不可用）。';
+  wbFocusRenderIfHome();
+}
+function wbFocusTick(){
+  if (!wbFocusTimer){ wbFocusClearInterval(); return; }
+  if (wbFocusTimer.state !== 'running') return;
+  const now = Date.now();
+  const rem = OJFocus.remainingMs(wbFocusTimer, now);
+  if (rem <= 0){ wbFocusComplete(true); return; }
+  const clock = document.getElementById('wb-focus-clock');
+  if (clock) clock.textContent = OJFocus.formatClock(rem);
+  const prog = document.getElementById('wb-focus-progress');
+  if (prog){
+    const elapsed = OJFocus.elapsedMs(wbFocusTimer, now);
+    const pct = Math.max(0, Math.min(100, Math.round(elapsed / wbFocusTimer.totalMs * 100)));
+    const bar = prog.querySelector('i'); if (bar) bar.style.width = pct + '%';
+    prog.setAttribute('aria-valuenow', String(pct));
+  }
+}
+function wbFocusSetGoal(value){
+  const ok = OJFocus.writeGoal(wbSafeStorage('local'), value);
+  wbFocusMessage = ok ? '每日专注目标已更新为 ' + OJFocus.sanitizeGoal(value) + ' 分钟。' : '未能保存每日专注目标，请检查浏览器存储权限。';
+  wbFocusRenderIfHome();
+}
+wbFocusEnsureInterval();
+
 function wbRenderHome(){
   const box = document.getElementById('homebox');
   if (!box || problemNavigation.tab !== 'home') return;
@@ -6215,8 +6349,10 @@ function wbRenderHome(){
     draftLines,
     compilerReady: wbCompilerReady,
     today: wbTodayTasks(),
-    streak: OJJournal.streakDays(OJJournal.read(window.localStorage), Date.now())
+    streak: OJJournal.streakDays(OJJournal.read(window.localStorage), Date.now()),
+    focus: wbFocusSnapshot()
   });
+  wbFocusEnsureInterval();
   wbUpdateRailStatus();
   updateCountdowns();
 }
@@ -6484,7 +6620,7 @@ document.addEventListener('keydown', e => {
   if (problemNavigation.problemId && e.altKey && e.key === 'ArrowLeft'){ e.preventDefault(); navProblem(-1); return; }
   if (problemNavigation.problemId && e.altKey && e.key === 'ArrowRight'){ e.preventDefault(); navProblem(1); return; }
   if (e.altKey && !e.ctrlKey && !e.shiftKey){
-    const tabs = { '1': 'oj', '2': 'wrong', '3': 'mock', '4': 'stats', '5': 'links', '6': 'home', '7': 'plan', '8': 'templates', '9': 'journal' };
+    const tabs = { '1': 'oj', '2': 'wrong', '3': 'mock', '4': 'stats', '5': 'links', '6': 'home', '7': 'plan', '8': 'templates', '9': 'journal', '0': 'skills' };
     if (tabs[e.key]){ e.preventDefault(); switchTab(tabs[e.key]); return; }
     const k = (e.key || '').toLowerCase();
     if (k === 's'){ e.preventDefault(); if (problemNavigation.problemId) submitCode(); return; }

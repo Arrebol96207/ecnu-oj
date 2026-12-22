@@ -21,13 +21,14 @@
     ref: { label: '查看题解', group: 'ref' },
     template: { label: '插入模板', group: 'template' },
     plan: { label: '计划打卡', group: 'plan' },
+    focus: { label: '专注学习', group: 'focus' },
     mock_start: { label: '开始模考', group: 'mock' },
     mock_end: { label: '模考交卷', group: 'mock' },
     mock_abort: { label: '放弃模考', group: 'mock' }
   };
   const FILTERS = [
     ['all', '全部'], ['submit', '提交'], ['run', '自测'], ['ref', '看题解'],
-    ['template', '模板'], ['plan', '计划'], ['mock', '模考'], ['open', '打开题目']
+    ['template', '模板'], ['plan', '计划'], ['focus', '专注'], ['mock', '模考'], ['open', '打开题目']
   ];
   const RUN_LABEL = { ok: '正常结束', ce: '编译错误', tle: '超时', re: '异常退出', error: '运行失败' };
   const VERDICT_LABEL = { AC: '通过', WA: '答案错误', TLE: '超时', RE: '运行时错误', CE: '编译错误', IE: '内部错误', PE: '格式错误', MLE: '内存超限', OLE: '输出超限' };
@@ -331,7 +332,7 @@
     const buckets = [];
     for (let i = -13; i <= 0; i++) {
       const key = dateKey(addLocalDays(today, i));
-      buckets.push({ key, date: key, events: 0, submits: 0, ac: 0, runs: 0, refs: 0, templates: 0, planChecks: 0, mockEnds: 0, acProblems: new Set() });
+      buckets.push({ key, date: key, events: 0, submits: 0, ac: 0, runs: 0, refs: 0, templates: 0, planChecks: 0, focusMin: 0, mockEnds: 0, acProblems: new Set() });
     }
     const byKey = new Map(buckets.map(b => [b.key, b]));
     for (const ev of validEventList(events)) {
@@ -345,6 +346,7 @@
       else if (ev.k === 'ref') b.refs++;
       else if (ev.k === 'template') b.templates++;
       else if (ev.k === 'plan' && ev.done !== false) b.planChecks++;
+      else if (ev.k === 'focus') { const m = Number(ev.minutes); if (Number.isFinite(m)) b.focusMin += Math.max(0, Math.min(240, Math.round(m))); }
       else if (ev.k === 'mock_end') b.mockEnds++;
     }
     const shape = list => ({
@@ -356,6 +358,7 @@
       refs: list.reduce((s, d) => s + d.refs, 0),
       templates: list.reduce((s, d) => s + d.templates, 0),
       planChecks: list.reduce((s, d) => s + d.planChecks, 0),
+      focusMin: list.reduce((s, d) => s + d.focusMin, 0),
       mockEnds: list.reduce((s, d) => s + d.mockEnds, 0),
       acProblems: new Set(list.flatMap(d => [...d.acProblems])).size
     });
@@ -365,7 +368,7 @@
     return {
       from: dateKey(buckets[7].key), to: dateKey(buckets[13].key), ...cur, prev,
       streak: streakDays(events, now),
-      days: curRaw.map(d => ({ date: d.date, events: d.events, submits: d.submits, ac: d.ac, runs: d.runs, refs: d.refs, templates: d.templates, planChecks: d.planChecks }))
+      days: curRaw.map(d => ({ date: d.date, events: d.events, submits: d.submits, ac: d.ac, runs: d.runs, refs: d.refs, templates: d.templates, planChecks: d.planChecks, focusMin: d.focusMin }))
     };
   }
   function deltaText(cur, prev) {
@@ -446,7 +449,7 @@
         refCount: agg.kindCounts.ref || 0, templateCount: agg.kindCounts.template || 0,
         planCheckCount: agg.planChecks || 0, mockHistoryCount: mockHistory.length,
         streakDays: week.streak, mistakeCount: mistakeInfo.tagged, mistakeNoteCount: mistakeInfo.noteCount,
-        weekEvents: week.events, weekSubmits: week.submits, weekAc: week.ac
+        weekEvents: week.events, weekSubmits: week.submits, weekAc: week.ac, focusMinutes: week.focusMin
       },
       mockHistory, planSummary, activePlan: data.activePlan || null,
       includeCode: !!data.includeCode,
@@ -597,6 +600,11 @@
       case 'ref': return where + ' 查看题解' + (ev.mode === 'review' ? '（复盘）' : '');
       case 'template': return where + ' 插入模板「' + (ev.name || '未知') + '」';
       case 'plan': return (planNames && planNames.get(ev.plan) ? planNames.get(ev.plan) : (ev.plan || '学习计划')) + ' · ' + (ev.code || '—') + (ev.done === false ? ' 取消打卡' : ' 打卡完成');
+      case 'focus': {
+        const m = Number.isFinite(Number(ev.minutes)) ? Math.max(0, Math.round(Number(ev.minutes))) : 0;
+        const planned = Number(ev.planned);
+        return '专注学习 ' + m + ' 分钟' + (Number.isFinite(planned) && planned > 0 && planned !== m ? '（计划 ' + Math.round(planned) + ' 分钟）' : '');
+      }
       case 'mock_start': return (ev.set || '—') + ' · ' + (ev.durMin != null ? ev.durMin + ' 分钟' : '—') + (ev.total != null ? ' · ' + ev.total + ' 题' : '');
       case 'mock_end': return (ev.set || '—') + ' · 限时内通过 ' + (ev.ac != null ? ev.ac : '—') + '/' + (ev.total != null ? ev.total : '—') + (ev.usedMin != null ? ' · 用时 ' + ev.usedMin + ' 分钟' : '');
       case 'mock_abort': return (ev.set || '—') + ' · 主动放弃（不计成绩）';
@@ -675,7 +683,8 @@
       '<div class="wb-week-layout"><div class="wb-week-bars" aria-label="最近 7 天每日事件数">' + weekBars + '</div>' +
       '<div class="wb-week-facts"><div><b>' + wk.submits + '</b><span>提交（AC ' + wk.ac + ' 次，' + wk.acProblems + ' 题）</span></div>' +
       '<div><b>' + wk.runs + '</b><span>自测</span></div><div><b>' + wk.refs + '</b><span>看题解</span></div>' +
-      '<div><b>' + wk.templates + '</b><span>插模板</span></div><div><b>' + wk.planChecks + '</b><span>计划打卡</span></div></div></div>' +
+      '<div><b>' + wk.templates + '</b><span>插模板</span></div><div><b>' + wk.planChecks + '</b><span>计划打卡</span></div>' +
+      (wk.focusMin > 0 ? '<div><b>' + wk.focusMin + '</b><span>专注（分钟）</span></div>' : '') + '</div></div>' +
       '<div class="wb-muted" style="margin-top:8px">对比窗口：' + esc(wk.prev.activeDays) + ' 天有记录、' + wk.prev.events + ' 条事件、' + wk.prev.submits + ' 次提交。连续学习天数按有日志的自然日计算；今天还没记录时从昨天往前算。</div></section>';
 
     // 近 12 周学习热力图（周一起始）

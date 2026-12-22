@@ -21,6 +21,9 @@
 - **学习日志 · AI 诊断** — 自动记录打开题目、开始写码、自测、提交判定、看题解、插入模板、计划打卡、模考开考 / 交卷；学习日志页还有「最近 7 天小结」「连续学习天数」「错因分布」，v3.0 新增**近 12 周学习热力图**（按本地自然日统计日志条数，周一为一周起点，支持深色 / 窄屏）。一键「复制给 AI 的分析包」或导出 `.md` / `.json`，里面已经写好给 AI 的任务、按题证据表（含错因 / 复盘）、过程信号、最近 400 条日志与可选的最新错误代码，直接丢给任意 AI 就能分析薄弱点并给出未来 7 天计划。
 - **应用内 AI 教练（可选）+ 多轮追问（v4.0）** — 配置自己的 OpenAI 兼容接口（DeepSeek / OpenAI / 本地 Ollama 等）后，点「开始 AI 分析」在本页拿到诊断回复（纯文本、可复制、自动保存到本机「诊断档案」，最多 10 条）。v4.0 起完成一次分析后可以**继续追问**：3 个快捷追问或自定义问题（最多 1000 字），AI 会带着原始分析包与此前问答继续回答；每次回答追加保存为诊断档案。对话上下文只在当前页面会话内保留，刷新后旧上下文不再发送但档案仍在。**API Key 只保存在当前标签页会话，不写入 localStorage / 备份 / 日志**；不配置也完全不影响复制和导出。
 - **自动检查 GitHub 更新 + 版内一键更新（v4.1）** — 启动后自动向 GitHub 查询仓库最新 Release，与当前版本（`package.json` 的 `version`）比较；发现新版本时在右下角弹出提示条。**便携 EXE** 会显示「立即更新」：自动下载新版 EXE 到本机数据目录，按 Release 资产的 SHA256（或 `.sha256` 校验文件）校验并确认是有效 PE 后，自动备份旧 EXE、替换当前文件、重启服务并刷新页面；学习数据与 submissions 保留在同一端口和同一数据目录，整个过程不用手动另存新版本。浏览器 / 源码运行模式没有需要替换的 EXE，仍显示「下载新版」链接；旧版（≤ v4.0.0）升级到 v4.1.0 需要手动下载一次，之后即可使用版内更新。左侧栏底部有「检查更新」入口，可手动检查；帮助面板可关闭「启动时自动检查」；结果在内存缓存 6 小时。
+- **能力地图 · 算法技能树（v5.0）** — 新增「能力地图」页：把现有 35 道真题按考点标签归入 **4 个领域 / 12 个能力节点**（模拟与枚举、排序与贪心、字符串、位运算、双指针、前缀和与哈希、二分答案、动态规划、栈与单调栈、数论与计数、图论与生成树、搜索与 BFS）。每个节点展示 0–100 掌握度、等级、通过/已练题数、覆盖/独立通过/复习保持三项分解、对应模板默写入口、节点题目按钮、下一题推荐与「专项练习」（复用题库 tag 过滤）；领域与整体按题数加权。掌握度 = 通过覆盖 60% + 独立通过 20% + 复习保持 20%，是基于本机做题日志的启发式估算，不是官方分数；数据实时由题库/判题状态/错题日志计算，不新增技能树持久化。
+- **专注训练与每日目标（v5.0）** — 首页「专注训练」卡支持 15 / 25 / 45 / 60 分钟计时，开始、暂停、继续、结束并记录；完成或提前结束把专注分钟写入学习日志的 `focus` 事件，计入「今日专注」、每日目标进度（30 / 60 / 90 / 120 分钟可选）、近 7 天小结、近 12 周热力图、AI 分析包与统计概览。计时器只放 `sessionStorage`（同一标签页刷新可恢复），每日目标 `focusGoal` 随学习备份与完整档案导出/导入；旧备份无该键兼容。
+- **AcWing 课程与加练接入（v5.0，轻量外链）** — 能力地图内置「AcWing 课程与加练」：核心算法课（算法基础课 / 提高课 / 进阶课 / 蓝桥杯辅导课）与可折叠的更多课程（C++ / Java / Python 语法、LeetCode 究极班、笔试面试、CCF-CSP、考研上机题打卡等），每门提供官方「课程详情」「去打卡」外链；12 个能力节点各配对应 AcWing 基础课章节打卡页与 2–5 道精选题号链接（无把握的节点只给课程章节），本地题目页也会显示匹配节点的 AcWing 加练。所有链接只允许 `https://www.acwing.com/`，点击后在新标签页打开，沿用你浏览器里已有的 AcWing 登录态；**本应用不读取账号、Cookie、排名或做题进度，不抓取题面/题解/视频**。
 - **Windows 便携 EXE** — 单文件 ~41 MB，内嵌 Node 引擎与完整运行时；双击后自动释放并在本机启动服务、打开 Edge / Chrome 独立应用窗口，不需要安装 Node.js。判题仍需要 g++（会自动在 MSYS2 / MinGW 常见目录查找，或按 `OJ_GXX` 指定）；没有 g++ 时仍可浏览题库、计划、模板和 AI 分析。
 
 | 学习计划（可打卡） | 模板速查 |
@@ -51,7 +54,7 @@
 
 不想装 Node.js、也不想看到命令行窗口的同学，直接下载单文件便携 EXE：
 
-**<https://github.com/Arrebol96207/ecnu-oj/releases/download/v4.2.0/ecnu-oj-4.2.0-portable.exe>**（Windows 10/11 x64，约 41 MB，免安装）
+**<https://github.com/Arrebol96207/ecnu-oj/releases/download/v5.0.0/ecnu-oj-5.0.0-portable.exe>**（Windows 10/11 x64，约 41 MB，免安装）
 
 - 双击后首次会花几秒准备运行时，然后自动打开工作台窗口（优先 Edge / Chrome 的应用窗口，没有则用默认浏览器）。
 - **仍然需要 g++ 才能判题**：安装 [MSYS2](https://www.msys2.org/) 与 `mingw-w64-ucrt-x86_64-gcc` 后自动识别；其它位置可设置 `OJ_GXX`。只浏览 / 计划 / 模板 / 错题本 / AI 不需要编译器。
@@ -59,7 +62,7 @@
 - 笔记、草稿、计划打卡、错因、复习队列、AI 档案、更新偏好等仍在浏览器 `localStorage`，对应地址 `http://127.0.0.1:8207`——与用 `start.bat` / `启动工作台.bat` 启动时同源，**两者可以共用同一套学习记录**。若 8207 被其它程序占用会自动换一个空闲端口并记到 `data\port.txt`（这时 localStorage 会按新端口另起一份）。
 - EXE 未做商业代码签名，Windows 首次运行可能弹出 SmartScreen「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」即可（源码在仓库里，可自行审阅或自行构建）。
 - 新版本发布后，应用内「检查更新」会提示并优先选择新版 EXE；**从 v4.1.0 起**在提示条点「立即更新」即可版内下载、校验 SHA256、备份旧 EXE 并自动重启（下载后页面会显示下载 → 校验 → 替换 → 重启的进度，完成后自动刷新）。更新在数据目录 `updates/` 保留旧 EXE 备份（v4.2 起最多保留 3 个最新的 `backup-*.exe`，自动清理旧下载临时文件）；`ecnu-oj-workbench-data\data\` 与浏览器里的学习记录保留。仍可展开「更新说明」或点「手动下载」使用外链。**从 v4.0.0 或更早版本升级到 v4.1.0 需手动下载一次**，因为旧版本自身不含版内更新代码。
-- 重新构建：`cd desktop && npm install && npm run build`（需要 Node 24、.NET Framework 4 自带的 `csc.exe`；脚本用 Node SEA 把 `public / problems / server.js` 等 55 个运行时文件嵌入引擎，再用 C# 启动器把 gzip 引擎包成单文件 EXE）。产物在 `desktop/dist/`，中间文件在 `desktop/work/`，均不提交仓库。
+- 重新构建：`cd desktop && npm install && npm run build`（需要 Node 24、.NET Framework 4 自带的 `csc.exe`；脚本用 Node SEA 把 `public / problems / server.js` 等 58 个运行时文件嵌入引擎，再用 C# 启动器把 gzip 引擎包成单文件 EXE）。产物在 `desktop/dist/`，中间文件在 `desktop/work/`，均不提交仓库。
 
 ## 快速开始（给第一次用的同学）
 
@@ -68,10 +71,10 @@
 1. **Node.js 20 或更新版本**：到 <https://nodejs.org/> 下载 LTS 安装包，一路下一步即可（会自带 `npm`）。
 2. **一个支持 C++17 的 g++ 编译器**（Windows 推荐 MSYS2 的 MinGW-w64）：
    - 安装 [MSYS2](https://www.msys2.org/)，然后打开 **MSYS2 UCRT64** 终端执行：
-     ```bash
+     ``bash
      pacman -Syu
 pacman -S mingw-w64-ucrt-x86_64-gcc
-     ```
+     ``
    - 装好后默认位于 `C:\msys64\ucrt64\bin\g++.exe`。**不一定要手动加 PATH**：本项目启动时会自动在 `C:\msys64`（ucrt64 / mingw64 / mingw32）、`C:\mingw64`、`C:\MinGW`、`C:\TDM-GCC-64` 等常见目录里查找 g++。
    - 如果装在其它位置，可以设置环境变量 `OJ_GXX` 指向 `g++.exe` 的完整路径。
 
@@ -107,13 +110,14 @@ npm start              # 等价于 node server.js，然后手动打开 http://12
 - 提交失败后，判定结果下方会出现「这次卡在哪？」标签条：勾选最像的错因、写一句「下次怎么避免」，顺手记下来即可，不用写长文；不写标签也不影响使用。隔天打开总览「今日复习」或错题本顶部的「间隔复习队列」，把到期的题独立重做一遍。
 - 换设备前到「统计 → 学习数据备份」点「导出备份 (.json)」；新设备打开后点「导入备份」即可恢复笔记、草稿、计划打卡、模考记录等。
 - 错题本收录规则是「提交过但从未通过」；通过一次后粘滞保留为已过，之后的实验性提交不会把它打回未过。
-- 常用快捷键：`Ctrl+K` 快速跳题；`Alt+1~5` 题库 / 错题本 / 模考 / 统计 / 链接；`Alt+6~9` 总览 / 学习计划 / 模板速查 / 学习日志；`Alt+S` 提交；`Alt+R` 自测；`Alt+H` 使用说明；`Ctrl+Enter` 编辑器内提交。
+- 常用快捷键：`Ctrl+K` 快速跳题；`Alt+1~5` 题库 / 错题本 / 模考 / 统计 / 链接；`Alt+6~9` 总览 / 学习计划 / 模板速查 / 学习日志；`Alt+S` 提交；`Alt+0` 能力地图；`Alt+R` 自测；`Alt+H` 使用说明；`Ctrl+Enter` 编辑器内提交。
 
 ## 数据与隐私
 
 - 判题服务只监听 `127.0.0.1`，只接受本机同源页面发来的判题请求，不向外部上传任何代码或记录。
 - 提交记录、代码存档保存在本机 `submissions/` 目录；笔记、草稿、计划打卡、模考成绩保存在当前浏览器的 localStorage 里。
 - 学习日志同样只保存在当前浏览器的 localStorage（`studyLog`，最多 3000 条）；导出文件由浏览器本地生成，不会自动上传。分析包默认会包含每道题最近一次未通过的代码片段（最多 1800 字符/题），分享前请按需取消勾选或清空日志。
+- 专注训练只把「分钟数」写入 `studyLog` 的 `focus` 事件（不记录学了什么）；计时器的运行状态只在 `sessionStorage`，每日目标保存在 `focusGoal` 并随学习备份/完整档案导出。AcWing 集成只提供静态外链，不在应用内请求 AcWing、不保存 AcWing 登录信息或进度；点击外链后由浏览器自行处理登录态。
 - 错因标签与一句话复盘（`mistakeTags`）、间隔复习队列（`reviewQueue`）也只保存在本机浏览器，并随「学习数据备份」一起导出 / 导入；清空学习日志不会清空它们。工作台不会自动上传任何数据。
 - AI 教练只在你点击「测试连接」或「开始 AI 分析」时，把请求经本机服务转发到你填写的接口；若填的是远程服务，分析包（受「包含最近未通过代码」开关控制）会发送给该服务，请自行确认服务商与隐私政策；本地 Ollama 则不出本机。接口地址仅允许 https（本机地址可为 http），不跟随重定向，密钥不进入日志或备份。`aiConfig`（Base URL 与模型）、`aiReports`（诊断档案）和 `templateDrills`（模板默写进度）保存在本机 localStorage 并随备份迁移；**API Key 不在其中**。
 - 自动更新检查只向 GitHub API 发一个只读 `GET /repos/Arrebol96207/ecnu-oj/releases/latest`（带 `User-Agent`，不携带 API Key、学习记录、笔记或任何本机数据），结果只在内存中缓存 6 小时，不写入学习备份。可在 `?` →「版本与更新」取消勾选「启动时自动检查 GitHub 更新」彻底关闭自动请求（手动点「检查更新」仍会发起一次）。检查失败 / 离线时不会弹错误，只在手动检查时显示失败原因与重试按钮。 版内更新仅在便携 EXE 中可用：会从 GitHub Release 下载 EXE 到本机数据目录 `updates/`，校验 SHA256 后备份旧 EXE 并替换当前 EXE、重启本地服务；不会上传本机学习数据。
@@ -169,6 +173,9 @@ node tools/verify-coach.mjs              # 5 项：今日任务优先级/截断/
 node tools/verify-archive.mjs            # 8 项：完整档案外壳校验/转义 + 真实服务 /api/archive/submissions（导出、非法拒绝、同源守卫、备份、恢复）
 node tools/verify-testcases.mjs          # 6 项：自定义用例本读写/清洗/上限/删除/存储失败 + 备份校验 + 页面接线
 node tools/verify-selfupdate.mjs         # 6 项：版内自更新（下载 / SHA256 / checksum 回退 / 启动器 PID 等待 / 清理与备份 / 替换 / 拒绝非法更新）
+node tools/verify-focus.mjs              # 9 项：专注计时器状态机 / 每日目标 / focus 日志与周报 / 备份校验 / 首页渲染
+node tools/verify-skills.mjs             # 6 项：能力地图技能树 / 掌握度公式 / 弱项推荐 / 模板过滤 / 渲染转义 / 页面接线
+node tools/verify-acwing.mjs             # 5 项：AcWing 课程与节点加练映射 / URL 白名单 / 安全外链属性 / 无账号请求与读取
 ```
 
 完整自检（需要 PowerShell 7 的 `pwsh`；Windows PowerShell 5.1 不能正确读取含中文的旧脚本）：
@@ -184,10 +191,13 @@ pwsh -NoProfile -File tools/selfcheck.ps1 -WithUI     # 追加真实 Chrome 回�
 - 错因与间隔复习也做了真实浏览器验证：WA 后错因选择器出现 → 选择「边界 / 溢出」并写复盘 → 刷新 / 切到错题本仍在 → AC 推进到第 1 轮 → 再次 WA 重置 → 模拟到期后总览与错题本队列出现 → 日志页周报 / 错因列 → `.md` / `.json` 导出含新数据、关闭代码后仍不含代码 → 清空日志后错因和复习队列保留。
 - AI 教练与模板默写也做了真实浏览器验证（上游为本机 mock，不调用真实大模型、不需要真实 Key）：快捷填入 / 测试连接 / 开始分析 / 纯文本回复防 XSS / 自动保存档案 / 刷新与跨标签页密钥隔离 / 清空密钥 / 401 错误脱敏 / 删除档案；默写模式答案默认隐藏 → 对照 → 连续 3 次正确变为已掌握 → 再练一次清零 → 查看模式恢复 → 模考时锁定；390 / 1024 宽度无横向溢出。
 - 更新提示也做了真实浏览器验证（mock GitHub API）：启动后自动检查 → 右下角出现新版本提示与正确的下载 / 发布页链接 → 「忽略此版本」→ 刷新不再自动弹 → 左侧栏入口可重新打开 → 帮助面板手动「检查更新」→ 已是最新提示 → 关闭自动检查并刷新（不再请求）→ 重新启用 → 403 限流时显示失败与重试 → 390px 宽度提示条不溢出、侧栏入口隐藏；另外用真实 GitHub API 验证过 `/api/update` 可返回当前发布版本。
-- 便携 EXE 已在隔离数据目录中实际验证：双击启动器释放内嵌引擎并启动内置服务（首次约 2.8 秒）、`/api/instance` 返回版本 4.2.0 与编译器就绪、通过内置服务自测运行与提交判题、提交写入 `data\submissions`、重复启动复用已有服务不产生重复进程；EXE 内嵌引擎与 C# 启动器源码均在 `desktop/`，构建产物不提交仓库。
+- 便携 EXE 已在隔离数据目录中实际验证：双击启动器释放内嵌引擎并启动内置服务（首次约 2.8 秒）、`/api/instance` 返回版本 5.0.0 与编译器就绪、通过内置服务自测运行与提交判题、提交写入 `data\submissions`、重复启动复用已有服务不产生重复进程；EXE 内嵌引擎与 C# 启动器源码均在 `desktop/`，构建产物不提交仓库。
 - v3.0 功能已做真实浏览器端到端验证（隔离数据目录 + 无头 Chrome）：旧版 `templateDrills` 迁移后总览「今日任务」出现逾期复习/到期模板/薄弱考点/计划任务 → 点击模板任务自动进入默写模式并聚焦对应卡片 → 四档评分「记住了」后间隔 7 天、连续 3 次变已掌握、下次日期显示且今日任务移除 → 热力图显示、完整档案导出包含 local + submissions → 修改 localStorage 和 submissions 后通过动态文件选择器导入恢复 → 页面刷新数据回来、旧 submissions 进入 `archive-backups/` → 390px 窄屏无横向溢出。全量节点测试与 144 项旧 UI 回归保持通过。
 - v4.0 功能已做真实浏览器端到端验证（隔离数据目录 + 无头 Chrome + mock AI 上游）：自定义用例本保存 3 条 → 刷新仍在 → 运行全部得到「通过 1 / 失败 1 / 未判定 1」并显示期望/实际差异 → 删除；错题本旧记录（无四问）保存四问后刷新仍在且标签/一句话复盘保留，AI 分析包包含四问；AI 首轮分析 → 快捷追问 → 自定义追问（第二轮带上首轮问答）→ 诊断档案从 1 条增至 3 条 → 刷新后追问区消失但档案仍在；390px 题目页/错题本无横向溢出、无 pageerror。
-- v4.2.0 质量修复：版内更新重启不再重复打开浏览器窗口；慢网络轮询上限对齐到 240 秒；替换前显式等待外层启动器 PID 退出；`updates/` 自动清理临时下载并最多保留 3 个最新备份；自定义用例结果绑定代码哈希，改码后显示 stale 提示；AI 追问失败保留输入草稿；更新进行中点击侧栏入口保持进度条；错题四问在 localStorage 不可用时安全降级。`n- GitHub Actions CI（`.github/workflows/ci.yml`）在 `windows-latest` 上运行不依赖 g++ / Chrome 的模块与接口测试，并执行 `node desktop/build.mjs` 构建 EXE 工件；依赖本机 Chrome / g++ 的完整自检与 UI 回归在发布前本地执行。
+- v4.2.0 质量修复：版内更新重启不再重复打开浏览器窗口；慢网络轮询上限对齐到 240 秒；替换前显式等待外层启动器 PID 退出；`updates/` 自动清理临时下载并最多保留 3 个最新备份；自定义用例结果绑定代码哈希，改码后显示 stale 提示；AI 追问失败保留输入草稿；更新进行中点击侧栏入口保持进度条；错题四问在 localStorage 不可用时安全降级。
+- v5.0.0 功能已做真实浏览器端到端验证（隔离数据目录 + 无头 Chrome）：首页专注计时 25:00 → 暂停后计时不变 → 继续 → 结束记录（`studyLog` 产生 `focus` 事件）→ 目标切到 90 并保存 → 刷新后 sessionStorage 恢复计时并再次记录；能力地图 4 领域 12 节点、种子 AC 显示已通过、节点「专项练习」带 tag 过滤题库、模板 chip 进入默写、390px 无横向溢出；AcWing 课程/节点/题目页加练外链均为安全 `target="_blank" rel="noopener noreferrer"`，全程无 pageerror、应用未发起任何 AcWing 请求。
+- v5.0 参考了 [XCPC Workstation](https://www.luogu.com.cn/article/h6pvqfar)（技能树/0–100 熟练度）、[cpp-learning-system](https://github.com/gdsgzdx/cpp-learning-system)（学习计时/每日目标）、[BeeCode](https://github.com/bee-san/BeeCode) 与 [Ankicode](https://github.com/Secode/Ankicode)（题目驱动复习）以及 [AcWing](https://www.acwing.com/activity/content/introduction/11/) 官方课程页的课程/打卡结构；只借鉴产品设计并静态链接官方页面，不复制第三方内容或代码。
+- GitHub Actions CI（`.github/workflows/ci.yml`）在 `windows-latest` 上运行不依赖 g++ / Chrome 的模块与接口测试，并执行 `node desktop/build.mjs` 构建 EXE 工件；依赖本机 Chrome / g++ 的完整自检与 UI 回归在发布前本地执行。
 - v4.0 文档与命令列表已更新：新增 `verify-testcases.mjs`（6 项），`verify-ai.mjs` 14 项、`verify-review.mjs` 18 项、`verify-journal.mjs` 15 项；CI 已加入自定义用例本校验。
 - 另有 `tools/verify-browser-modules.mjs`、`verify-templates.mjs`、`verify-render.mjs`、`verify-links.mjs`、`verify-full.ps1`、`verify-independent.mjs` 等专项验证，入口都在 `tools/`。
 - `tools/backup-a/b/c`、`tools/archive`、`tools/screens` 等开发过程备份不随仓库发布。
@@ -203,6 +213,7 @@ v3.0 / v4.0 的设计参考了以下公开项目/文章的产品思路（**只�
 - [Hydro](https://github.com/hydro-dev/Hydro)：一键备份 / 恢复与数据管理 → 对应完整学习档案（含 submissions）的导出 / 导入与自动备份；
 - [QingdaoU/OnlineJudge](https://github.com/QingdaoU/OnlineJudge) / [Judge0](https://github.com/judge0/judge0)：判题与展示分离、可视化、沙箱 → 我们保持现有本地判题架构，不引入外部服务；
 - [OierToolKit](https://pkg.go.dev/github.com/Gr3yPh/OierToolKit/v2) / [CP Editor](https://cpeditor.org/)：本地评测、样例管理、自动保存 → 我们的草稿版本 / 模板插入 / 自测已覆盖基础体验，自定义测试用例集与对拍列为后续方向。
+- v5.0 补充：XCPC Workstation 的算法技能树 / 统一 0–100 熟练度 → 我们的「能力地图」；cpp-learning-system 的每日目标 / 学习 Session 计时器 → 我们的「专注训练」；BeeCode / Ankicode 的题目驱动间隔复习 → 我们保持真题、执行测试与复习队列结合；[AcWing 官方课程](https://www.acwing.com/activity/content/introduction/11/) → 轻量课程/加练外链（不读取账号或进度）。
 
 ## 判题与资料说明
 

@@ -116,6 +116,21 @@ Write-Output "════════ 1.513/7 版内自更新（下载 / 校验
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-selfupdate.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
+Write-Output ""
+Write-Output "════════ 1.514/7 专注训练（计时 / 目标 / 日志 / 备份）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-focus.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
+Write-Output ""
+Write-Output "════════ 1.515/7 能力地图（技能树 / 掌握度 / 弱项推荐）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-skills.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
+Write-Output ""
+Write-Output "════════ 1.516/7 AcWing 课程与加练外链接入 ════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-acwing.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
 if (-not $Quick) {
 Write-Output ""
 Write-Output "════════ 1.6/7 自检隔离回归 ════════"

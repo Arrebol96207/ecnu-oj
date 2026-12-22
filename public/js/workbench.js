@@ -186,6 +186,50 @@
       '</svg><div class="wb-ring-center"><b>' + pct + '%</b><span>完成率</span></div></div>';
   }
 
+  function renderFocusCard(focus) {
+    const f = focus && typeof focus === 'object' ? focus : {};
+    const rawGoal = Number(f.goal);
+    const goal = Number.isFinite(rawGoal) && rawGoal >= 15 && rawGoal <= 240 ? Math.round(rawGoal) : 60;
+    const todayMin = Math.max(0, Math.round(Number(f.todayMin) || 0));
+    const sessions = Math.max(0, Math.round(Number(f.todaySessions) || 0));
+    const todayPct = Math.min(100, Math.round(todayMin / goal * 100));
+    const state = f.state === 'running' || f.state === 'paused' ? f.state : 'idle';
+    const goals = [30, 60, 90, 120];
+    if (!goals.includes(goal)) { goals.push(goal); goals.sort((a, b) => a - b); }
+    const goalOptions = goals.map(n => '<option value="' + n + '"' + (n === goal ? ' selected' : '') + '>' + n + ' 分钟</option>').join('');
+    let body = '';
+    if (state === 'idle') {
+      body = '<div class="wb-focus-idle"><p class="wb-focus-hint">选一个时长，把注意力放在一道题或一节课上；结束时记入学习日志。</p>' +
+        '<div class="wb-focus-presets" role="group" aria-label="选择专注时长">' +
+        [15, 25, 45, 60].map(n => '<button type="button" class="tchip wb-focus-preset" data-min="' + n + '" onclick="wbFocusStart(this.dataset.min)">' + n + ' 分钟</button>').join('') +
+        '</div></div>';
+    } else {
+      const output = workbenchFocusClock(f.remainingMs);
+      const plannedMin = Math.max(1, Math.round(Number(f.plannedMin) || 25));
+      const elapsed = Math.max(0, Math.min(plannedMin * 60000, Number(f.elapsedMs) || 0));
+      const timerPct = Math.min(100, Math.round(elapsed / (plannedMin * 60000) * 100));
+      body = '<div class="wb-focus-active" data-state="' + state + '">' +
+        '<div class="wb-focus-status"><span class="wb-focus-badge ' + state + '">' + (state === 'running' ? '专注中' : '已暂停') + '</span><span class="wb-muted">计划 ' + plannedMin + ' 分钟</span></div>' +
+        '<div class="wb-focus-clock" id="wb-focus-clock" role="timer" aria-live="off">' + esc(output) + '</div>' +
+        '<div class="wb-focus-progress" id="wb-focus-progress" role="progressbar" aria-label="专注进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + timerPct + '"><i style="width:' + timerPct + '%"></i></div>' +
+        '<div class="wb-focus-actions"><button type="button" class="tchip" onclick="wbFocusToggle()">' + (state === 'running' ? '暂停' : '继续') + '</button>' +
+        '<button type="button" class="primary" onclick="wbFocusFinish()">结束并记录</button></div></div>';
+    }
+    return '<section class="wb-card wb-focus-card" id="wb-focus-card" aria-label="专注训练"><div class="wb-card-head"><h2>专注训练</h2>' +
+      '<span class="np-pill wb-focus-today">今日专注 ' + todayMin + ' / ' + goal + ' 分钟</span></div>' +
+      '<div class="wb-focus-goal-row"><label for="wb-focus-goal">每日目标</label><select id="wb-focus-goal" aria-label="每日专注目标" onchange="wbFocusSetGoal(this.value)">' + goalOptions + '</select>' +
+      '<span class="wb-muted">已记录 ' + sessions + ' 次专注</span></div>' +
+      '<div class="wb-focus-today-bar" role="progressbar" aria-label="今日专注目标进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + todayPct + '"><i style="width:' + todayPct + '%"></i></div>' +
+      body +
+      '<div class="wb-focus-msg" id="wb-focus-msg" role="status" aria-live="polite">' + esc(f.message || '') + '</div>' +
+      '<div class="wb-muted wb-focus-note">只记录时长，不记录你学了什么；目标随学习备份保存，计时器仅在本标签页会话保留。</div></section>';
+  }
+
+  function workbenchFocusClock(ms) {
+    const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+    return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+  }
+
   function renderHome(data) {
     const problems = data.problems || [];
     const status = data.status || {};
@@ -319,6 +363,7 @@
         '<span class="wb-bar"><i style="width:' + wp + '%"></i></span></button>';
     }).join('') : '<div class="wb-empty-line">' + (total ? '全部考点都已通过，保持手感就好。' : '题库加载后显示考点掌握度。') + '</div>';
     const weakCard = '<section class="wb-card" id="wb-weak"><div class="wb-card-head"><h2>最该补的考点</h2>' +
+      '<button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="skills">能力地图 →</button>' +
       '<button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="stats">完整统计 →</button></div>' +
       '<div class="wb-weak-list">' + weakHtml + '</div></section>';
 
@@ -385,7 +430,7 @@
       '<div style="margin-top:8px"><button type="button" class="wb-btn-arrow" onclick="switchTab(\'wrong\')">查看全部复习队列 →</button></div></section>';
 
     return hero + '<div class="wb-home-grid"><div class="wb-home-col">' + cont + routeCard + tplCard + '</div>' +
-      '<div class="wb-home-col">' + dailyCard + today + weakCard + wrongCard + mockCard + '</div></div>';
+      '<div class="wb-home-col">' + dailyCard + renderFocusCard(data.focus) + today + weakCard + wrongCard + mockCard + '</div></div>';
   }
 
   // ── 学习计划页 ──
@@ -539,7 +584,7 @@
   const api = {
     PLAN_IDS, PROGRESS_KEY, ACTIVE_KEY, DEFAULT_PLAN,
     parsePlan, daysOf, totalOf, sanitizeProgress, readPlanProgress, togglePlanItem, clearPlanProgress,
-    doneCount, activePlanId, setActivePlan, findNextDay, weakTags, renderHome,
+    doneCount, activePlanId, setActivePlan, findNextDay, weakTags, renderFocusCard, renderHome,
     renderPlanBody, renderPlanSwitch, renderTemplateLibrary, renderDrillLibrary, drillStateText, templateBody, esc
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

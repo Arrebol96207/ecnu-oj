@@ -673,3 +673,138 @@ html[data-theme="dark"] .wb-tpl-card[open]{border-color:#3b5f8e}
 /* ── v4.2：自定义用例 stale 提示 ── */
 .wb-case-stale{font-size:12px;line-height:1.5;color:var(--wb-warn);background:color-mix(in srgb,var(--wb-warn) 10%,var(--wb-card));border:1px solid color-mix(in srgb,var(--wb-warn) 35%,var(--wb-line));border-radius:7px;padding:6px 9px;margin:6px 0}
 .wb-case-stale.hidden{display:none}
+
+/* ── v5.0：能力地图（技能树） ── */
+.wb-skills-page{display:grid;gap:16px}
+.wb-skill-hero{padding:22px 24px}
+.wb-skill-hero-head{display:flex;gap:24px;justify-content:space-between;align-items:flex-end;flex-wrap:wrap}
+.wb-skill-hero h1{font-size:clamp(22px,2.6vw,32px);line-height:1.2;margin:4px 0 8px;color:var(--wb-ink)}
+.wb-skill-hero p{margin:0;max-width:760px;line-height:1.7}
+.wb-skill-overall{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.wb-skill-overall b{font-size:54px;line-height:1;font-variant-numeric:tabular-nums;color:var(--wb-accent)}
+.wb-skill-overall span{font-size:15px;color:var(--wb-sub)}
+.wb-skill-overall small{flex-basis:100%;text-align:right;font-size:12px;color:var(--wb-sub);letter-spacing:.08em}
+.wb-skill-overall-meter,.wb-skill-meter,.wb-focus-today-bar,.wb-focus-progress{height:8px;border-radius:999px;background:color-mix(in srgb,var(--wb-line) 55%,transparent);overflow:hidden}
+.wb-skill-overall-meter{margin:16px 0 12px;height:10px}
+.wb-skill-overall-meter i,.wb-skill-meter i,.wb-skill-today-bar i,.wb-focus-today-bar i,.wb-focus-progress i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--wb-accent),#33b7a3);transition:width .35s var(--wb-ease)}
+.wb-skill-overview-foot{display:flex;gap:12px 18px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:13px;color:var(--wb-sub)}
+.wb-skill-focus{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--wb-ink)}
+.wb-skill-focus b{color:var(--wb-warn)}
+.wb-skill-weak{padding:18px 22px}
+.wb-skill-weak-list{display:grid;gap:8px;margin-top:10px}
+.wb-skill-weak-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--wb-line);border-radius:10px;background:color-mix(in srgb,var(--wb-card) 88%,var(--wb-soft))}
+.wb-skill-weak-item>div:first-child{flex:1;min-width:0;display:grid;gap:3px}
+.wb-skill-weak-item small{font-size:12px;color:var(--wb-sub)}
+.wb-skill-weak-score{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;color:var(--wb-warn);min-width:38px;text-align:right}
+.wb-skill-domain{display:grid;gap:12px}
+.wb-skill-domain-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:6px 2px 0}
+.wb-skill-domain-head h2{margin:0;font-size:20px;color:var(--wb-ink)}
+.wb-skill-domain-head p{margin:4px 0 0;font-size:13px;line-height:1.55}
+.wb-skill-domain-score{display:flex;align-items:baseline;gap:3px;justify-content:flex-end;flex-wrap:wrap;min-width:110px}
+.wb-skill-domain-score b{font-size:26px;font-variant-numeric:tabular-nums;color:var(--wb-accent)}
+.wb-skill-domain-score span{font-size:12px;color:var(--wb-sub)}
+.wb-skill-domain-score small{flex-basis:100%;text-align:right;font-size:11px;color:var(--wb-sub)}
+.wb-skill-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.wb-skill-node{border:1px solid var(--wb-line);border-radius:14px;padding:16px 16px 14px;background:var(--wb-card);display:flex;flex-direction:column;gap:9px;box-shadow:0 1px 0 rgba(9,30,66,.04);min-width:0}
+.wb-skill-node.is-strong{border-color:color-mix(in srgb,var(--wb-ok) 40%,var(--wb-line))}
+.wb-skill-node-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.wb-skill-node-head>div:first-child{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.wb-skill-node-head h3{margin:0;font-size:16px;color:var(--wb-ink)}
+.wb-skill-level{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--wb-line);color:var(--wb-sub);white-space:nowrap}
+.wb-skill-level.lv-3{color:var(--wb-ok);border-color:color-mix(in srgb,var(--wb-ok) 45%,var(--wb-line));background:color-mix(in srgb,var(--wb-ok) 9%,transparent)}
+.wb-skill-level.lv-4{color:#fff;background:var(--wb-ok);border-color:var(--wb-ok)}
+.wb-skill-node-score{display:flex;align-items:baseline;gap:2px;flex:none}
+.wb-skill-node-score b{font-size:24px;line-height:1;font-variant-numeric:tabular-nums;color:var(--wb-ink)}
+.wb-skill-node-score span{font-size:11px;color:var(--wb-sub)}
+.wb-skill-node-summary{margin:0;font-size:12.5px;line-height:1.65;color:var(--wb-sub);min-height:2.9em}
+.wb-skill-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--wb-sub)}
+.wb-skill-meta b{color:var(--wb-ink);font-weight:650}
+.wb-skill-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wb-skill-done{font-size:12px;color:var(--wb-ok);font-weight:650}
+.wb-skill-line{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.55}
+.wb-skill-line-label{flex:none;font-size:11px;font-weight:650;color:var(--wb-sub);padding-top:4px;min-width:64px}
+.wb-skill-chips,.wb-acw-links{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.wb-skill-chip{font-size:11.5px;padding:3px 8px;border-radius:6px;border:1px solid var(--wb-line);background:transparent;color:var(--wb-ink);cursor:pointer}
+.wb-skill-chip:hover{border-color:var(--wb-accent);color:var(--wb-accent)}
+.wb-skill-problems{border-top:1px dashed var(--wb-line);padding-top:8px;margin-top:1px}
+.wb-skill-problems summary{cursor:pointer;font-size:12px;color:var(--wb-sub);font-weight:600}
+.wb-skill-problem-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.wb-skill-problem{display:inline-flex;align-items:center;gap:5px;max-width:100%;font:inherit;font-size:11.5px;padding:4px 8px;border-radius:6px;border:1px solid var(--wb-line);background:color-mix(in srgb,var(--wb-card) 85%,var(--wb-soft));color:var(--wb-ink);cursor:pointer;text-align:left}
+.wb-skill-problem:hover{border-color:var(--wb-accent)}
+.wb-skill-problem-id{font-weight:700;font-variant-numeric:tabular-nums}
+.wb-skill-problem-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
+.wb-skill-problem-state{font-size:10px;color:var(--wb-sub);white-space:nowrap}
+.wb-skill-problem.is-solved{border-color:color-mix(in srgb,var(--wb-ok) 45%,var(--wb-line))}
+.wb-skill-problem.is-solved .wb-skill-problem-state{color:var(--wb-ok)}
+.wb-skill-problem.is-review .wb-skill-problem-state{color:var(--wb-warn)}
+.wb-skill-problem.is-tried .wb-skill-problem-state{color:var(--wb-accent)}
+
+/* ── v5.0：AcWing 课程与加练外链 ── */
+.wb-acw-courses{padding:18px 20px}
+.wb-acw-badge{font-size:11px;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--wb-warn) 12%,transparent);color:var(--wb-warn);border:1px solid color-mix(in srgb,var(--wb-warn) 30%,var(--wb-line));white-space:nowrap}
+.wb-acw-note{margin:0 0 12px;font-size:12.5px;line-height:1.6}
+.wb-acw-course-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.wb-acw-course{border:1px solid var(--wb-line);border-radius:11px;padding:12px;background:color-mix(in srgb,var(--wb-card) 90%,var(--wb-soft));display:flex;flex-direction:column;gap:7px;min-width:0}
+.wb-acw-course.is-compact{padding:10px 11px}
+.wb-acw-course-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.wb-acw-course-head h3{margin:0;font-size:14px;line-height:1.45;color:var(--wb-ink)}
+.wb-acw-pill{font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--wb-soft);color:var(--wb-accent);white-space:nowrap}
+.wb-acw-course-desc{margin:0;font-size:12px;line-height:1.55;color:var(--wb-sub);flex:1}
+.wb-acw-course-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.wb-acw-link{display:inline-flex;align-items:center;gap:2px;font-size:12px;line-height:1.5;padding:3px 8px;border-radius:6px;border:1px solid var(--wb-line);color:var(--wb-accent);text-decoration:none;background:color-mix(in srgb,var(--wb-card) 80%,transparent);overflow-wrap:anywhere;max-width:100%}
+.wb-acw-link:hover{border-color:var(--wb-accent);background:var(--wb-soft)}
+.wb-acw-link.is-primary{background:var(--wb-accent);color:#fff;border-color:var(--wb-accent)}
+.wb-acw-link.is-primary:hover{filter:brightness(1.06)}
+.wb-acw-link.is-course{font-weight:600}
+.wb-acw-more{margin-top:10px;border-top:1px dashed var(--wb-line);padding-top:10px}
+.wb-acw-more summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--wb-ink)}
+.wb-acw-more-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:9px}
+.wb-acw-quick{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--wb-line)}
+.wb-skill-node .wb-acw-node{padding-top:7px;border-top:1px dashed var(--wb-line);flex-wrap:wrap}
+.wb-skill-node .wb-acw-node .wb-skill-line-label{color:var(--wb-accent);min-width:auto}
+.wb-skill-node .wb-acw-link{font-size:11px;padding:2px 6px}
+.wb-acwing-problem{margin:10px 0 4px;padding:10px 12px;border:1px dashed var(--wb-line);border-radius:9px;background:color-mix(in srgb,var(--wb-card) 85%,var(--wb-soft));font-size:12px}
+.wb-acw-problem{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+.wb-acw-inline-label{flex:none;font-weight:650;font-size:11.5px;color:var(--wb-accent);padding-top:3px}
+.wb-acwing-problem.hidden{display:none}
+
+/* ── v5.0：专注训练计时卡 ── */
+.wb-focus-card{padding:16px 18px}
+.wb-focus-today{white-space:nowrap}
+.wb-focus-goal-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--wb-sub);margin-bottom:8px}
+.wb-focus-goal-row label{font-weight:600;color:var(--wb-ink)}
+.wb-focus-goal-row select{font:inherit;font-size:12px;padding:4px 7px;border-radius:7px;border:1px solid var(--wb-line);background:var(--wb-card);color:var(--wb-ink)}
+.wb-focus-today-bar{margin:0 0 12px;height:6px}
+.wb-focus-hint{margin:0 0 10px;font-size:12.5px;line-height:1.65;color:var(--wb-sub)}
+.wb-focus-presets{display:flex;flex-wrap:wrap;gap:7px}
+.wb-focus-preset{font-variant-numeric:tabular-nums}
+.wb-focus-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;margin-bottom:4px}
+.wb-focus-badge{font-size:11px;padding:2px 8px;border-radius:999px;font-weight:650}
+.wb-focus-badge.running{background:color-mix(in srgb,var(--wb-ok) 15%,transparent);color:var(--wb-ok);border:1px solid color-mix(in srgb,var(--wb-ok) 38%,var(--wb-line))}
+.wb-focus-badge.paused{background:color-mix(in srgb,var(--wb-warn) 13%,transparent);color:var(--wb-warn);border:1px solid color-mix(in srgb,var(--wb-warn) 35%,var(--wb-line))}
+.wb-focus-clock{font-size:42px;font-weight:750;letter-spacing:.02em;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--wb-ink)}
+.wb-focus-progress{height:6px;margin:10px 0 12px}
+.wb-focus-actions{display:flex;gap:8px;flex-wrap:wrap}
+.wb-focus-msg{font-size:12.5px;line-height:1.55;color:var(--wb-accent);min-height:1.3em;margin-top:8px}
+.wb-focus-msg:empty{display:none}
+.wb-focus-note{font-size:11.5px;line-height:1.55;margin-top:6px}
+@media (max-width:1100px){
+  .wb-acw-course-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wb-acw-more-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:820px){
+  .wb-skill-grid{grid-template-columns:1fr}
+  .wb-skill-hero{padding:18px}
+  .wb-skill-overall{justify-content:flex-start}
+  .wb-skill-overall small{text-align:left}
+  .wb-skill-overview-foot{flex-direction:column;align-items:flex-start}
+  .wb-skill-weak-item{flex-wrap:wrap}
+  .wb-skill-weak-item>div:first-child{flex-basis:100%}
+  .wb-skill-domain-head{align-items:flex-start}
+}
+@media (max-width:560px){
+  .wb-acw-course-grid,.wb-acw-more-grid{grid-template-columns:1fr}
+  .wb-skill-problem-title{max-width:120px}
+  .wb-focus-clock{font-size:36px}
+  .wb-skill-weak-score{text-align:left}
+}

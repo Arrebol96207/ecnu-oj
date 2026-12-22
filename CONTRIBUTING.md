@@ -31,6 +31,9 @@ node tools/verify-coach.mjs
 node tools/verify-archive.mjs
 node tools/verify-testcases.mjs
 node tools/verify-selfupdate.mjs
+node tools/verify-focus.mjs
+node tools/verify-skills.mjs
+node tools/verify-acwing.mjs
 node --test --test-reporter=spec tools/verify-browser-modules.mjs
 ```
 

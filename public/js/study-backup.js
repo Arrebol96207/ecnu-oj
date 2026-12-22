@@ -4,9 +4,9 @@
   const edits = typeof module === 'object' && module.exports ? require('./edit-versions.js') : globalThis.OJEditVersions;
   const BACKUP_VERSION = 1;
   const BACKUP_PREFIXES = ['note-', 'draft-', 'runin-', 'mock-last-'];
-  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'aiConfig', 'aiReports', 'customCases']);
+  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'aiConfig', 'aiReports', 'customCases', 'focusGoal']);
   const PLAN_IDS = ['review8', 'days56', 'restart28'];
-  const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'mock_start', 'mock_end', 'mock_abort']);
+  const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'focus', 'mock_start', 'mock_end', 'mock_abort']);
   const MISTAKE_TAGS = new Set(['边界', '溢出', '复杂度', '审题', '输入输出', '多组数据', '语法/模板', '实现失误']);
   const REVIEW_SOURCES = new Set(['fail', 'manual']);
   const LINK_MARK_PREFIX = 'linkDone:';
@@ -236,6 +236,7 @@
       }
       case 'codeSize': return /^\d+$/.test(value) && Number(value) >= 11 && Number(value) <= 22 ? null : '超出字号范围';
       case 'splitRatio': return Number(value) >= 0.2 && Number(value) <= 0.6 ? null : '超出分栏比例范围';
+      case 'focusGoal': return /^(?:1[5-9]|[2-9]\d|1\d\d|2[0-3]\d|240)$/.test(String(value)) ? null : '的每日专注目标无效（应为 15–240 分钟的整数）';
       case 'linkDone': {
         const marks = parseLinkDone(value);
         return marks && Object.values(marks).every(done => typeof done === 'boolean') ? null : '应为按链接保存的勾选状态';
