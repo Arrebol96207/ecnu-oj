@@ -125,11 +125,11 @@ test('模板过滤只保留本项目已存在的名称，renderPage 完整渲染
 });
 
 test('页面接线：脚本、tabs、导航、视图、入口、Alt+0 与样式全部到位', () => {
-  for (const src of ['js/acwing.js', 'js/skills.js', 'js/focus.js']) assert.ok(indexHtml.includes('<script src="' + src + '"></script>'), '缺脚本 ' + src);
+  for (const src of ['js/acwing-bank.js', 'js/acwing.js', 'js/skills.js', 'js/focus.js']) assert.ok(indexHtml.includes('<script src="' + src + '"></script>'), '缺脚本 ' + src);
   for (const marker of ['id="tab-skills"', 'data-short="能力">能力地图', 'id="view-skills"', 'id="skillsbox"', 'function wbRenderSkills', 'function trainSkillNode', "'0': 'skills'", 'wbRenderAcwingLinks()', 'id="wb-acwing-links"', 'Alt + 0', '能力地图（技能树 / 弱项 / AcWing 加练）']) assert.ok(indexHtml.includes(marker), '缺接线: ' + marker);
   assert.ok(navSrc.includes("'skills'"));
   assert.ok(workbenchSrc.includes('data-tab="skills">能力地图 →'));
-  assert.ok(serverSrc.includes("'focus.js', 'skills.js', 'acwing.js'"));
+  assert.ok(serverSrc.includes("'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js'"));
   assert.ok(css.includes('.wb-skill-node') && css.includes('.wb-skill-grid') && css.includes('@media (max-width:820px)'));
   assert.ok(!/getItem\(['"]skills/.test(indexHtml), '技能树应实时由做题数据计算，不新增独立持久化键');
 });

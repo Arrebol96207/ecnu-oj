@@ -27,7 +27,7 @@ const UPDATE_API_BASE = (process.env.OJ_UPDATE_API_BASE || 'https://api.github.c
 // 桌面版（Electron/EXE）把可写数据放到 userData/data；普通 node server.js 默认仍是项目根目录。
 const DATA_DIR = process.env.OJ_DATA_DIR ? path.resolve(process.env.OJ_DATA_DIR) : ROOT;
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
-const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'testcases.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'ai-coach.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js', 'focus.js', 'skills.js', 'acwing.js']
+const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'testcases.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'ai-coach.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js', 'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js']
   .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
 const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
 // 判题以当前 Windows 用户权限运行。服务固定在回环地址，不能开放到其他设备。

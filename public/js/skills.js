@@ -235,7 +235,7 @@
           '" onclick="wbOpenDrillCard(this.dataset.template)" title="去模板库查看「' + escHtml(name) + '」">' + escHtml(name) + '</button>').join('') +
         '</div></div>'
       : '';
-    const acwHtml = acw ? acw.renderNodeResources(node.id) : '';
+    const acwHtml = acw ? acw.renderNodeResources(node.id, ctx.acwDone) : '';
     const rows = node.items.length
       ? node.items.map(item => {
           let state = 'pending';
@@ -270,6 +270,7 @@
     const data = map && Array.isArray(map.nodes) && Array.isArray(map.domains) ? map : buildSkillMap({});
     const overall = data.overall || { mastery: 0, total: 0, solvedCount: 0, weakestNodes: [], recommendedNode: null };
     const acwing = options.acwing || globalThis.OJAcwing || null;
+    const acwDone = options.acwDone instanceof Set ? options.acwDone : new Set();
     const weakNodes = (overall.weakestNodes || []).filter(node => node && node.total > 0 && node.solvedCount < node.total);
     const focusNode = overall.recommendedNode && overall.recommendedNode.solvedCount < overall.recommendedNode.total ? overall.recommendedNode : null;
     const coursesHtml = acwing ? acwing.renderCourses() : '';
@@ -295,7 +296,7 @@
       return '<section class="wb-skill-domain" data-domain="' + escHtml(domain.id) + '">' +
         '<div class="wb-skill-domain-head"><div><h2>' + escHtml(domain.name) + '</h2><p class="wb-muted">' + escHtml(domain.description || '') + '</p></div>' +
         '<div class="wb-skill-domain-score"><b>' + domain.mastery + '</b><span>/ 100</span><small>领域掌握度</small></div></div>' +
-        '<div class="wb-skill-grid">' + nodes.map(node => renderNode(node, { acwing })).join('') + '</div></section>';
+        '<div class="wb-skill-grid">' + nodes.map(node => renderNode(node, { acwing, acwDone })).join('') + '</div></section>';
     }).join('');
     return '<div class="wb-skills-page" id="wb-skills-page">' + overview + coursesHtml + weakHtml + domainsHtml + '</div>';
   }
