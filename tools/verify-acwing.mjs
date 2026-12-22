@@ -148,6 +148,17 @@ test('刷题页渲染：课程页与考点页都有安全外链、本地勾选�
   const xss = AC.escHtml('<img src=x onerror=alert(1)>');
   assert.equal(xss, '&lt;img src=x onerror=alert(1)&gt;');
   assert.ok(AC.renderPlanPage({ course: 'basic', done: new Set() }).includes('aria-pressed="false"'));
+  const filtered = AC.renderPlanPage({ course: 'basic', done, query: '背包', status: 'all' });
+  assert.ok(filtered.includes('id="wb-acw-search"') && filtered.includes('wbAcwSearchSubmit'));
+  assert.ok(filtered.includes('当前显示') && filtered.includes('data-acw-row="2"'));
+  assert.ok(!filtered.includes('data-acw-row="785"'), '搜索背包不应显示快速排序');
+  const todoOnly = AC.renderPlanPage({ course: 'basic', done, status: 'todo' });
+  assert.ok(todoOnly.includes('只看未刷') && todoOnly.includes('data-acw-row="786"') && !todoOnly.includes('data-acw-row="785"'));
+  const doneOnly = AC.renderPlanPage({ course: 'basic', done, status: 'done' });
+  assert.ok(doneOnly.includes('data-acw-row="785"') && !doneOnly.includes('data-acw-row="786"'));
+  const noneFiltered = AC.renderPlanPage({ course: 'basic', done, query: 'zzzz不存在', status: 'all' });
+  assert.ok(noneFiltered.includes('没有符合当前搜索') && noneFiltered.includes('wbAcwClearFilters'));
+
 });
 
 test('节点/题目页加练与课程入口：保留原有精选链接，并显示完整题单计数', () => {
@@ -188,11 +199,15 @@ test('页面接线与边界：脚本、tabs、侧栏、视图、Alt+B、存储�
   for (const src of ['js/acwing-bank.js', 'js/acwing.js']) assert.ok(indexHtml.includes('<script src="' + src + '"></script>'), '缺脚本 ' + src);
   assert.ok(serverSrc.includes("'acwing-bank.js'") && serverSrc.includes("'acwing.js'"));
   assert.ok(navSrc.includes("'acwing'"));
-  for (const marker of ['id="tab-acwing"', 'id="view-acwing"', 'id="acwingbox"', 'function wbRenderAcwingPlan', 'function wbAcwToggleDone', 'function wbOpenAcwNode', 'function wbAcwChapterToggle', "problemNavigation.tab === 'acwing'", "k === 'acwingDone'", 'Alt + B', 'AcWing 刷题路线']) assert.ok(indexHtml.includes(marker), '缺接线 ' + marker);
+  for (const marker of ['id="tab-acwing"', 'id="view-acwing"', 'id="acwingbox"', 'function wbRenderAcwingPlan', 'function wbAcwToggleDone', 'function wbOpenAcwNode', 'function wbAcwChapterToggle', 'function wbAcwSearchSubmit', 'function wbAcwSetStatus', 'function wbAcwHomeData', 'function wbOpenTab(target)', "typeof target === 'string'", 'acw: wbAcwHomeData()', 'function wbAcwClearFilters', 'wbAcwQuery', 'wbAcwStatus', "problemNavigation.tab === 'acwing'", "k === 'acwingDone'", 'Alt + B', 'AcWing 刷题路线']) assert.ok(indexHtml.includes(marker), '缺接线 ' + marker);
   assert.ok(css.includes('.wb-acw-plan-page') && css.includes('.wb-acw-plan-tabs') && css.includes('.wb-acw-chapter') && css.includes('.wb-acw-check'));
   assert.ok(!/fetch\s*\(|XMLHttpRequest|sendBeacon|document\.cookie|WebSocket|EventSource/i.test(acwingSrc + bankSrc), 'AcWing 模块不应发起网络请求或读取 Cookie');
   assert.ok(!/Arrebol|355460|875113|myspace\/activity/i.test(acwingSrc + bankSrc), '不得写入个人账号/个人进度页');
   assert.ok(BANK.PROBLEMS.some(p => p.id === 785) && BANK.PROBLEMS.some(p => p.id === 1172));
+  const WB = require(path.join(oj, 'public', 'js', 'workbench.js'));
+  const homeHtml = WB.renderHome({ problems: [], status: {}, plans: [], templates: [], planProgress: {}, activePlan: 'review8', today: { tasks: [], hiddenReviewCount: 0, estimatedTotal: 0 }, mockHistory: [], focus: { state: 'idle', goal: 60, todayMin: 0 }, acw: { total: 324, done: 3, basic: { done: 2, total: 105 }, improve: { done: 1, total: 219 }, next: { id: 787, title: '归并排序', url: 'https://www.acwing.com/problem/content/789/' } } });
+  assert.ok(homeHtml.includes('id="wb-acw-home-card"') && homeHtml.includes('3 / 324') && homeHtml.includes('problem/content/789/'));
+  assert.ok(homeHtml.includes('data-tab="acwing"'));
   assert.ok(!bankSrc.includes('题解内容') && !bankSrc.includes('视频内容'));
 });
 

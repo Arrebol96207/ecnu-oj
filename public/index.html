@@ -5373,7 +5373,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与 AI 诊断：事件记录 + 页面 ── */
-const APP_VERSION = '5.1.0';
+const APP_VERSION = '5.2.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -6217,6 +6217,8 @@ let wbAcwNode = '';
 let wbAcwNodeLabel = '';
 let wbAcwOpen = new Set(['b1']);
 let wbAcwMessage = '';
+let wbAcwQuery = '';
+let wbAcwStatus = 'all';
 function wbReadAcwDone(){ try { return OJAcwing.readDone(wbSafeStorage('local')); } catch { return new Set(); } }
 function wbRenderAcwingPlan(){
   const box = document.getElementById('acwingbox');
@@ -6224,7 +6226,8 @@ function wbRenderAcwingPlan(){
   try {
     box.innerHTML = OJAcwing.renderPlanPage({
       course: wbAcwCourse, done: wbReadAcwDone(), open: wbAcwOpen,
-      node: wbAcwNode, nodeLabel: wbAcwNodeLabel, message: wbAcwMessage
+      node: wbAcwNode, nodeLabel: wbAcwNodeLabel, message: wbAcwMessage,
+      query: wbAcwQuery, status: wbAcwStatus
     });
   } catch (e) {
     box.innerHTML = '<div class="wb-state"><b>AcWing 刷题路线暂时无法生成</b>' + esc(e && e.message ? e.message : '未知错误') +
@@ -6243,9 +6246,40 @@ function wbOpenAcwNode(nodeId){
   const node = typeof OJSkills !== 'undefined' ? OJSkills.nodeById(String(nodeId || '')) : null;
   if (!node) return;
   wbAcwNode = node.id; wbAcwNodeLabel = node.name; wbAcwMessage = '';
+  wbAcwQuery = ''; wbAcwStatus = 'all';
   if (problemNavigation.tab === 'acwing') wbRenderAcwingPlan(); else switchTab('acwing');
 }
 function wbAcwClearNode(){ wbAcwNode = ''; wbAcwNodeLabel = ''; wbAcwMessage = ''; wbRenderAcwingPlan(); }
+function wbAcwSearchSubmit(event){
+  if (event && event.preventDefault) event.preventDefault();
+  const input = document.getElementById('wb-acw-search');
+  wbAcwQuery = input ? input.value : '';
+  wbRenderAcwingPlan();
+  const next = document.getElementById('wb-acw-search');
+  if (next){ next.focus(); try { next.setSelectionRange(next.value.length, next.value.length); } catch {} }
+}
+function wbAcwSetStatus(status){
+  if (!['all', 'todo', 'done'].includes(status)) return;
+  wbAcwStatus = status;
+  wbRenderAcwingPlan();
+}
+function wbAcwClearFilters(){
+  wbAcwQuery = ''; wbAcwStatus = 'all';
+  wbRenderAcwingPlan();
+}
+function wbAcwHomeData(){
+  try {
+    const done = wbReadAcwDone();
+    const basic = OJAcwing.courseSummary('basic', done);
+    const improve = OJAcwing.courseSummary('improve', done);
+    const next = OJAcwing.nextProblem('basic', done) || OJAcwing.nextProblem('improve', done);
+    return {
+      total: basic.total + improve.total, done: basic.done + improve.done,
+      basic, improve,
+      next: next ? { id: next.id, title: next.title, url: OJAcwing.problemUrl(next.id) } : null
+    };
+  } catch { return null; }
+}
 function wbAcwChapterToggle(el){
   if (!el || !el.dataset || !el.dataset.chapter) return;
   if (el.open) wbAcwOpen.add(el.dataset.chapter); else wbAcwOpen.delete(el.dataset.chapter);
@@ -6418,9 +6452,10 @@ function wbRenderHome(){
     draftLines,
     compilerReady: wbCompilerReady,
     today: wbTodayTasks(),
-    streak: OJJournal.streakDays(OJJournal.read(window.localStorage), Date.now()),
-    focus: wbFocusSnapshot()
-  });
+  streak: OJJournal.streakDays(OJJournal.read(window.localStorage), Date.now()),
+  focus: wbFocusSnapshot(),
+  acw: wbAcwHomeData()
+});
   wbFocusEnsureInterval();
   wbUpdateRailStatus();
   updateCountdowns();
@@ -6499,8 +6534,8 @@ function wbRenderTemplates(){
     '<p>' + intro + '</p></div></div>' + modebar + content;
 }
 
-function wbOpenTab(btn){
-  const tab = btn?.dataset?.tab;
+function wbOpenTab(target){
+  const tab = typeof target === 'string' ? target : target?.dataset?.tab;
   if (tab) switchTab(tab);
 }
 

@@ -323,19 +323,45 @@
       '<div class="wb-acw-plan-note">“标记已刷”只保存在本机浏览器，并随学习备份导出/导入；不代表 AcWing 官方提交记录。</div></div>';
   }
 
-  function chapterHtml(chapter, done, openSet) {
+  function problemMatches(problem, done, query, status) {
+    const isDone = done.has(problem.id);
+    if (status === 'todo' && isDone) return false;
+    if (status === 'done' && !isDone) return false;
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return true;
+    return String(problem.id).includes(q) || problem.title.toLowerCase().includes(q);
+  }
+
+  function filterBarHtml(opts) {
+    const query = opts.query || '';
+    const status = opts.status || 'all';
+    const statuses = [['all', '全部'], ['todo', '只看未刷'], ['done', '只看已刷']];
+    return '<div class="wb-acw-filterbar" id="wb-acw-filterbar">' +
+      '<form class="wb-acw-search" role="search" onsubmit="wbAcwSearchSubmit(event)">' +
+      '<label for="wb-acw-search" class="sr-only">搜索 AcWing 题号或标题</label>' +
+      '<input id="wb-acw-search" type="search" value="' + escHtml(query) + '" placeholder="搜索题号或标题，如「背包」「1015」" autocomplete="off">' +
+      '<button type="submit" class="tchip">搜索</button>' +
+      (query || status !== 'all' ? '<button type="button" class="tchip" onclick="wbAcwClearFilters()">清除</button>' : '') +
+      '</form>' +
+      '<div class="wb-acw-status-chips" role="group" aria-label="按完成状态筛选">' +
+      statuses.map(([key, label]) => '<button type="button" class="wb-acw-status-chip' + (status === key ? ' is-active' : '') + '" data-status="' + key + '" aria-pressed="' + (status === key) + '" onclick="wbAcwSetStatus(this.dataset.status)">' + label + '</button>').join('') +
+      '</div><span class="wb-acw-filter-count">当前显示 <b>' + opts.count + '</b> 道</span></div>';
+  }
+
+  function chapterHtml(chapter, done, openSet, filter) {
     const all = [];
     for (const section of chapter.sections) for (const id of section.ids) { const p = BANK.problemById(id); if (p) all.push(p); }
     const doneCount = all.filter(p => done.has(p.id)).length;
     const pct = all.length ? Math.round(doneCount / all.length * 100) : 0;
     const sections = chapter.sections.map(section => {
-      const problems = section.ids.map(id => BANK.problemById(id)).filter(Boolean);
+      const problems = section.ids.map(id => BANK.problemById(id)).filter(Boolean).filter(p => problemMatches(p, done, filter.query, filter.status));
       if (!problems.length) return '';
       const n = problems.filter(p => done.has(p.id)).length;
       return '<div class="wb-acw-section"><div class="wb-acw-section-head"><h4>' + escHtml(section.name) + '</h4><span>' + n + ' / ' + problems.length + '</span></div>' +
         '<div class="wb-acw-plan-rows">' + problems.map(p => planRow(p, done, false)).join('') + '</div></div>';
     }).join('');
-    const open = openSet.has(chapter.id) || (!openSet.size && chapter.id === BANK.CHAPTERS[BANK.COURSE_ORDER[0]][0].id) || (!openSet.size && chapter.id === BANK.CHAPTERS[BANK.COURSE_ORDER[1]][0].id);
+    if (!sections) return '';
+    const open = filter.active || openSet.has(chapter.id) || (!openSet.size && chapter.id === BANK.CHAPTERS[BANK.COURSE_ORDER[0]][0].id) || (!openSet.size && chapter.id === BANK.CHAPTERS[BANK.COURSE_ORDER[1]][0].id);
     return '<details class="wb-acw-chapter" data-chapter="' + escHtml(chapter.id) + '"' + (open ? ' open' : '') + ' ontoggle="wbAcwChapterToggle(this)"><summary>' +
       '<span class="wb-acw-chapter-name">' + escHtml(chapter.name) + '</span>' +
       '<span class="wb-acw-chapter-count">' + doneCount + ' / ' + all.length + '</span>' +
@@ -343,9 +369,9 @@
       '</summary><div class="wb-acw-chapter-body">' + sections + '</div></details>';
   }
 
-  function nodeRowsHtml(node, done) {
-    const list = BANK.nodeProblems(node, done);
-    if (!list.length) return '<div class="wb-acw-plan-empty">这个考点暂时没有已核对的 AcWing 基础课/提高课题目。</div>';
+  function nodeRowsHtml(node, done, filter) {
+    const list = BANK.nodeProblems(node, done).filter(p => problemMatches(p, done, filter.query, filter.status));
+    if (!list.length) return '<div class="wb-acw-plan-empty">' + (filter.active ? '没有符合当前搜索 / 状态的题目。' : '这个考点暂时没有已核对的 AcWing 基础课/提高课题目。') + '</div>';
     return '<div class="wb-acw-plan-rows wb-acw-node-rows">' + list.map(p => planRow(p, done, true)).join('') + '</div>';
   }
 
@@ -355,6 +381,9 @@
     const node = typeof options.node === 'string' ? options.node : '';
     const nodeLabel = options.nodeLabel || '';
     const open = options.open instanceof Set ? options.open : new Set();
+    const query = String(options.query || '').slice(0, 80);
+    const status = ['all', 'todo', 'done'].includes(options.status) ? options.status : 'all';
+    const filter = { query, status, active: status !== 'all' || !!query.trim() };
     const allDone = BANK.PROBLEMS.filter(p => done.has(p.id)).length;
     const quick = [
       extLink('课程详情', courseUrl(BANK.COURSE_META.basic.courseId), 'wb-acw-link'),
@@ -371,15 +400,18 @@
     const message = options.message ? '<div class="wb-acw-plan-message" role="status">' + escHtml(options.message) + '</div>' : '';
     if (node) {
       const s = nodeSummary(node, done);
+      const matches = BANK.nodeProblems(node, done).filter(p => problemMatches(p, done, query, status)).length;
       return '<div class="wb-acw-plan-page">' + head + '<section class="wb-card wb-acw-node-plan-head"><div class="wb-acw-node-plan-title"><h2>' + escHtml(nodeLabel || '考点加练') + '</h2>' +
         '<span class="wb-acw-plan-tabcount">' + s.done + ' / ' + s.total + ' 题已标记</span></div>' +
         '<p class="wb-muted">按“基础课 → 提高课”的课程顺序排列；回到完整题单可继续按章刷题。</p>' +
         '<button type="button" class="tchip" onclick="wbAcwClearNode()">← 返回完整题单</button></section>' +
-        summaryHtml(course, done, node, nodeLabel) + message + '<section class="wb-card wb-acw-node-plan">' + nodeRowsHtml(node, done) + '</section></div>';
+        '<section class="wb-card wb-acw-node-plan">' + filterBarHtml({ query, status, count: matches }) + nodeRowsHtml(node, done, filter) + '</section>' + message +
+        summaryHtml(course, done, node, nodeLabel) + '</div>';
     }
-    const chapters = BANK.CHAPTERS[course].map(chapter => chapterHtml(chapter, done, open)).join('');
-    return '<div class="wb-acw-plan-page">' + head + courseTabsHtml(course, done) + summaryHtml(course, done, '', '') + message +
-      '<div class="wb-acw-plan-chapters" id="wb-acw-plan-chapters">' + chapters + '</div></div>';
+    const chapters = BANK.CHAPTERS[course].map(chapter => chapterHtml(chapter, done, open, filter)).join('');
+    const totalMatches = BANK.courseProblems(course, done).filter(p => problemMatches(p, done, query, status)).length;
+    return '<div class="wb-acw-plan-page">' + head + courseTabsHtml(course, done) + filterBarHtml({ query, status, count: totalMatches }) + summaryHtml(course, done, '', '') + message +
+      '<div class="wb-acw-plan-chapters" id="wb-acw-plan-chapters">' + (chapters || '<div class="wb-card wb-acw-plan-empty">没有符合当前搜索 / 状态的题目。<button type="button" class="tchip" onclick="wbAcwClearFilters()">清除筛选</button></div>') + '</div></div>';
   }
 
   const api = {

@@ -230,6 +230,32 @@
     return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
   }
 
+  function renderAcwCard(acw) {
+    if (!acw || !acw.basic || !acw.improve) return '';
+    const total = Number(acw.total) || (Number(acw.basic.total) + Number(acw.improve.total));
+    const done = Number(acw.done) || (Number(acw.basic.done) + Number(acw.improve.done));
+    const pct = total ? Math.round(done / total * 100) : 0;
+    const rows = [
+      ['基础课', acw.basic.done, acw.basic.total],
+      ['提高课', acw.improve.done, acw.improve.total]
+    ].map(([name, d, t]) => {
+      const n = Number(d) || 0; const all = Number(t) || 0;
+      const p = all ? Math.round(n / all * 100) : 0;
+      return '<div class="wb-acw-home-row"><span>' + name + '</span><b>' + n + ' / ' + all + '</b><span class="wb-bar"><i style="width:' + p + '%"></i></span></div>';
+    }).join('');
+    const next = acw.next;
+    const nextHtml = next
+      ? '<a class="primary wb-acw-home-next" href="' + esc(next.url) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">继续：AcWing ' + next.id + ' · ' + esc(next.title) + ' ↗</a>'
+      : '<span class="wb-acw-all-done">' + total + ' 道全部标记完成 🎉</span>';
+    return '<section class="wb-card wb-acw-home-card" id="wb-acw-home-card"><div class="wb-card-head"><h2>AcWing 刷题</h2>' +
+      '<button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="acwing">刷题路线 →</button></div>' +
+      '<div class="wb-acw-home-head"><span>课内刷题 <b>' + done + ' / ' + total + '</b></span><span class="wb-acw-home-pct">' + pct + '%</span></div>' +
+      '<div class="wb-acw-home-bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="wb-acw-home-rows">' + rows + '</div>' +
+      '<div class="wb-acw-home-nextrow">' + nextHtml + '</div>' +
+      '<div class="wb-muted wb-acw-home-note">基础课 + 提高课按章节直接刷；标记只保存在本机，不读取 AcWing 账号或提交记录。</div></section>';
+  }
+
   function renderHome(data) {
     const problems = data.problems || [];
     const status = data.status || {};
@@ -318,6 +344,7 @@
       '<button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="plan">完整计划 →</button></div>' +
       '<div class="wb-route-list">' + routes + '</div>' +
       '<div class="wb-muted" style="margin-top:10px">进度只保存在本机浏览器；换设备前到「统计 → 学习数据备份」导出。</div></section>';
+    const acwCard = renderAcwCard(data.acw);
 
     // 模板快捷入口
     const tplChips = (data.templates || []).map((t, i) =>
@@ -429,7 +456,7 @@
       '<div class="wb-muted" style="margin-top:8px">到期复习 → 到期模板 → 薄弱考点 → 计划下一步；按当下数据动态生成。</div>' +
       '<div style="margin-top:8px"><button type="button" class="wb-btn-arrow" onclick="switchTab(\'wrong\')">查看全部复习队列 →</button></div></section>';
 
-    return hero + '<div class="wb-home-grid"><div class="wb-home-col">' + cont + routeCard + tplCard + '</div>' +
+    return hero + '<div class="wb-home-grid"><div class="wb-home-col">' + cont + routeCard + acwCard + tplCard + '</div>' +
       '<div class="wb-home-col">' + dailyCard + renderFocusCard(data.focus) + today + weakCard + wrongCard + mockCard + '</div></div>';
   }
 
