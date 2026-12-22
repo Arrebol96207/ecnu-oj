@@ -199,8 +199,7 @@
     const goalOptions = goals.map(n => '<option value="' + n + '"' + (n === goal ? ' selected' : '') + '>' + n + ' 分钟</option>').join('');
     let body = '';
     if (state === 'idle') {
-      body = '<div class="wb-focus-idle"><p class="wb-focus-hint">选一个时长，把注意力放在一道题或一节课上；结束时记入学习日志。</p>' +
-        '<div class="wb-focus-presets" role="group" aria-label="选择专注时长">' +
+      body = '<div class="wb-focus-idle"><div class="wb-focus-presets" role="group" aria-label="选择专注时长">' +
         [15, 25, 45, 60].map(n => '<button type="button" class="tchip wb-focus-preset" data-min="' + n + '" onclick="wbFocusStart(this.dataset.min)">' + n + ' 分钟</button>').join('') +
         '</div></div>';
     } else {
@@ -221,8 +220,7 @@
       '<span class="wb-muted">已记录 ' + sessions + ' 次专注</span></div>' +
       '<div class="wb-focus-today-bar" role="progressbar" aria-label="今日专注目标进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + todayPct + '"><i style="width:' + todayPct + '%"></i></div>' +
       body +
-      '<div class="wb-focus-msg" id="wb-focus-msg" role="status" aria-live="polite">' + esc(f.message || '') + '</div>' +
-      '<div class="wb-muted wb-focus-note">只记录时长，不记录你学了什么；目标随学习备份保存，计时器仅在本标签页会话保留。</div></section>';
+      '<div class="wb-focus-msg" id="wb-focus-msg" role="status" aria-live="polite">' + esc(f.message || '') + '</div></section>';
   }
 
   function workbenchFocusClock(ms) {
@@ -252,8 +250,7 @@
       '<div class="wb-acw-home-head"><span>课内刷题 <b>' + done + ' / ' + total + '</b></span><span class="wb-acw-home-pct">' + pct + '%</span></div>' +
       '<div class="wb-acw-home-bar"><i style="width:' + pct + '%"></i></div>' +
       '<div class="wb-acw-home-rows">' + rows + '</div>' +
-      '<div class="wb-acw-home-nextrow">' + nextHtml + '</div>' +
-      '<div class="wb-muted wb-acw-home-note">基础课 + 提高课按章节直接刷；标记只保存在本机，不读取 AcWing 账号或提交记录。</div></section>';
+      '<div class="wb-acw-home-nextrow">' + nextHtml + '</div></section>';
   }
 
   function renderHome(data) {
@@ -272,63 +269,40 @@
     const last = data.lastProblem && problems.find(p => p.id === data.lastProblem);
     const compiler = data.compilerReady;
 
-    // 顶部主视觉
-    let heroTitle, heroSub, primaryLabel, primaryAct;
+    // ── v6.1：首页焦点条（不再重复 hero + 继续卡片）──
+    let fbLabel, fbTitle, fbSub, fbPrimaryLabel, fbPrimaryAttrs, fbPrimaryClick;
     if (mock) {
-      heroTitle = '模考进行中，先把眼前的题做好';
-      heroSub = '当前场次：' + esc(mock.set) + '。题解与模板库已锁定，交卷或放弃后恢复。';
-      primaryLabel = '返回模考'; primaryAct = 'wbOpenTab(this.dataset.tab)';
-    } else if (last) {
-      heroTitle = '接着上次的进度，把这道题拿下';
-      heroSub = '本地判题、草稿与提交记录都在本机。每道题先独立写，卡住 15 分钟再看题解，看完合上重写。';
-      primaryLabel = '继续上次练习'; primaryAct = 'wbOpenProblem(this.dataset.id)';
-    } else {
-      heroTitle = '真题、计划、模板，一个工作台就够';
-      heroSub = '2020–2025 年 7 套、35 道华师机考真题，本地判题；三条学习路线与 13 个考点模板都在这里。';
-      primaryLabel = '开始第一题'; primaryAct = 'wbOpenProblem(this.dataset.id)';
-    }
-    const heroTarget = mock ? 'mock' : (last ? last.id : (problems[0] ? problems[0].id : ''));
-    let hero = '<section class="wb-hero" aria-label="学习概况">' +
-      '<div class="wb-hero-copy"><div class="hero-kicker">ECNU 机考备考工作台</div>' +
-      '<h1>' + heroTitle + '</h1><p class="hero-sub">' + heroSub + '</p>' +
-      '<div class="wb-hero-actions">' +
-      '<button type="button" class="primary" data-tab="mock" data-id="' + esc(heroTarget) + '" onclick="' + primaryAct + '">' + primaryLabel + '</button>' +
-      (mock ? '' : '<button type="button" class="ghost" onclick="randomUnsolved()">随机一道未过的题</button>') +
-      '<button type="button" class="ghost" onclick="wbOpenTab(this.dataset.tab)" data-tab="plan">查看学习计划</button>' +
-      '</div>' +
-      '<div class="wb-hero-stats"><span>本地判题 <b>C++17</b></span><span>真题 <b>' + total + '</b> 道</span><span>考点模板 <b>' + ((data.templates || []).length || 13) + '</b> 个</span>' +
-      '<span>' + (compiler === false ? '未检测到 <b>g++</b>，判题前请先安装编译器' : '编译器 <b>g++</b> 就绪') + '</span></div></div>' +
-      '<div class="wb-hero-ring">' + ringHtml(pct) +
-      '<div class="wb-ring-side"><div class="rs"><b>' + ac + ' / ' + total + '</b><span>已通过真题</span></div>' +
-      '<div class="rs"><b>' + subs + '</b><span>累计提交</span></div></div></div></section>';
-
-    // 继续学习
-    let cont;
-    if (mock) {
-      cont = '<section class="wb-card wb-continue" id="wb-continue"><div class="continue-copy">' +
-        '<div class="continue-kicker">模考进行中</div><div class="continue-title">' + esc(mock.set) + '</div>' +
-        '<div class="continue-note">剩余时间 <b id="wb-mock-cd">--:--</b> · 交卷后可在成绩单里逐题复盘。</div></div>' +
-        '<div class="continue-actions"><button type="button" class="primary" onclick="wbOpenTab(this.dataset.tab)" data-tab="mock">查看模考与成绩</button>' +
-        '<button type="button" class="tchip" onclick="wbOpenTab(this.dataset.tab)" data-tab="oj">查看当前试卷</button></div></section>';
+      fbLabel = '模考进行中';
+      fbTitle = esc(mock.set);
+      fbSub = '剩余时间 <b id="wb-mock-cd">--:--</b> · 题解与模板已锁定，交卷或放弃后恢复。';
+      fbPrimaryLabel = '返回模考'; fbPrimaryAttrs = ' data-tab="mock"'; fbPrimaryClick = 'wbOpenTab(this.dataset.tab)';
     } else if (last) {
       const st = status[last.id];
       const lines = [];
-      if (st && st.verdict) lines.push('上次判定 ' + st.verdict);
-      else lines.push('还没提交过');
+      if (st && st.verdict) lines.push('上次判定 ' + st.verdict); else lines.push('还没提交过');
       if (st && st.last_time) lines.push(fmtTime(st.last_time));
       if (data.draftLines > 0) lines.push('草稿 ' + data.draftLines + ' 行');
-      cont = '<section class="wb-card wb-continue" id="wb-continue"><div class="continue-copy">' +
-        '<div class="continue-kicker">继续上次练习</div><div class="continue-title">' + esc(last.id) + ' · ' + esc(last.title) + '</div>' +
-        '<div class="continue-note">' + esc(lines.join(' · ')) + ' · ' + esc(last.set) + '</div></div>' +
-        '<div class="continue-actions"><button type="button" class="primary" data-id="' + esc(last.id) + '" onclick="wbOpenProblem(this.dataset.id)">继续做题</button>' +
-        '<button type="button" class="tchip" onclick="wbOpenTab(this.dataset.tab)" data-tab="oj">打开题库</button></div></section>';
+      fbLabel = '继续上次练习';
+      fbTitle = esc(last.id) + ' · ' + esc(last.title);
+      fbSub = esc(lines.join(' · ')) + ' · ' + esc(last.set);
+      fbPrimaryLabel = '继续做题'; fbPrimaryAttrs = ' data-id="' + esc(last.id) + '"'; fbPrimaryClick = 'wbOpenProblem(this.dataset.id)';
     } else {
-      cont = '<section class="wb-card wb-continue" id="wb-continue"><div class="continue-copy">' +
-        '<div class="continue-kicker">开始练习</div><div class="continue-title">还没有开始做题</div>' +
-        '<div class="continue-note">建议从 2020 套一开始，或者随机挑一道没过的题热身。</div></div>' +
-        '<div class="continue-actions"><button type="button" class="primary" data-id="' + esc(problems[0] ? problems[0].id : '') + '" onclick="wbOpenProblem(this.dataset.id)">打开第一题</button>' +
-        '<button type="button" class="tchip" onclick="wbOpenTab(this.dataset.tab)" data-tab="oj">查看全部题库</button></div></section>';
+      fbLabel = '开始练习';
+      fbTitle = '还没有开始做题';
+      fbSub = '建议从 2020 套一开始，或者随机挑一道没过的题热身。';
+      fbPrimaryLabel = '开始第一题'; fbPrimaryAttrs = ' data-id="' + esc(problems[0] ? problems[0].id : '') + '"'; fbPrimaryClick = 'wbOpenProblem(this.dataset.id)';
     }
+    const homeHead = '<div class="wb-home-head" id="wb-home-head"><div><h1 class="wb-home-title">总览</h1>' +
+      '<p class="wb-home-sub">真题 <b>' + total + '</b> 道 · 已通过 <b>' + ac + ' / ' + total + '</b> · 累计提交 <b>' + subs + '</b>' +
+      (compiler === false ? ' · 未检测到 g++' : ' · g++ 就绪') + '</p></div>' +
+      '<div class="wb-home-meter"><span>完成率 <b>' + pct + '%</b></span><div class="wb-progress" role="progressbar" aria-label="真题通过进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div></div></div>';
+    const focusBar = '<section class="wb-focusbar" id="wb-home-focus" aria-label="继续学习"><div class="wb-focusbar-main">' +
+      '<div class="wb-focusbar-kicker">' + fbLabel + '</div><div class="wb-focusbar-title">' + fbTitle + '</div>' +
+      '<div class="wb-focusbar-sub">' + fbSub + '</div></div>' +
+      '<div class="wb-focusbar-actions"><button type="button" class="primary" onclick="' + fbPrimaryClick + '"' + fbPrimaryAttrs + '>' + fbPrimaryLabel + '</button>' +
+      (mock ? '' : '<button type="button" class="ghost" onclick="randomUnsolved()">随机未过</button>') +
+      '<button type="button" class="ghost" onclick="wbOpenTab(this.dataset.tab)" data-tab="plan">学习计划</button></div></section>';
+    const hero = homeHead + focusBar;
 
     // 三条学习路线
     const routes = plans.map(plan => {
@@ -453,13 +427,12 @@
     dailyCard = '<section class="wb-card wb-daily-card" id="wb-daily-tasks"><div class="wb-card-head"><h2>今日任务</h2>' +
       (streak > 0 ? '<span class="np-pill">连续学习 ' + streak + ' 天</span>' : '<span class="np-pill">每日行动</span>') + '</div>' +
       taskSummary +
-      '<div class="wb-muted" style="margin-top:8px">到期复习 → 到期模板 → 薄弱考点 → 计划下一步；按当下数据动态生成。</div>' +
-      '<div style="margin-top:8px"><button type="button" class="wb-btn-arrow" onclick="switchTab(\'wrong\')">查看全部复习队列 →</button></div></section>';
+      '<div style="margin-top:10px"><button type="button" class="wb-btn-arrow" onclick="switchTab(\'wrong\')">查看全部复习队列 →</button></div></section>';
 
     const focusCard = renderFocusCard(data.focus);
     return hero +
-      '<div class="wb-home-grid wb-home-primary" id="wb-home-primary"><div class="wb-home-col">' + cont + focusCard + acwCard + '</div>' +
-      '<div class="wb-home-col">' + dailyCard + '</div></div>' +
+      '<div class="wb-home-grid wb-home-main" id="wb-home-primary"><div class="wb-home-col">' + dailyCard + '</div>' +
+      '<div class="wb-home-col wb-home-side">' + focusCard + acwCard + '</div></div>' +
       '<details class="wb-home-more" id="wb-home-more"><summary><span class="wb-home-more-title">学习路线、模板与积累</span>' +
       '<span class="wb-home-more-sub">三条路线 · 13 个模板 · 今日路线 · 薄弱考点 · 错题 · 模考</span></summary>' +
       '<div class="wb-home-grid wb-home-more-grid"><div class="wb-home-col">' + routeCard + tplCard + today + '</div>' +

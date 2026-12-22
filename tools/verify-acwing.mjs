@@ -125,8 +125,9 @@ test('本地已刷进度：读写、切换、课程/节点统计和下一题', (
 test('刷题页渲染：课程页与考点页都有安全外链、本地勾选、进度和下一题', () => {
   const done = new Set([785, 787]);
   const html = AC.renderPlanPage({ course: 'basic', done, open: new Set(['b1']) });
-  assert.ok(html.includes('AcWing 刷题路线'));
-  assert.ok(html.includes('基础课 + 提高课，按章节直接去刷'));
+  assert.ok(html.includes('AcWing 刷题'));
+  assert.ok(html.includes('基础课 + 提高课'));
+  assert.ok(html.includes('wb-acw-links') && html.includes('课程链接'));
   assert.ok(html.includes('324'));
   assert.ok(html.includes('算法基础课') && html.includes('算法提高课'));
   assert.ok(html.includes('快速排序') && html.includes('归并排序'));

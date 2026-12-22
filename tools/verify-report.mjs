@@ -116,7 +116,7 @@ test('JSON 报告：kind/版本/模式、报告提示词、能力地图与 AcWin
 
 test('学习报告页面：新报告卡、模式切换、精简禁用代码、无 AI 输入/注入、旧 aiHtml 不再拼接', () => {
   const html = J.renderPage({ ...fixture(), reportMode: 'full', archiveHtml: '<section id="wb-archive">完整学习档案</section>', aiHtml: '<div id="ai-card">旧 AI</div>' });
-  for (const needle of ['id="wb-report-card"', '给 AI 的学习报告', '无内嵌 AI', 'wbJournalSetReportMode', 'data-mode="full"', 'data-mode="compact"', 'id="journal-include-code"', '复制给 AI', '下载 .md', '下载原始数据 .json', 'id="wb-archive"', 'wb-report-nav', 'id="wb-heatmap"', 'id="wb-evidence"', 'id="wb-journal-timeline"']) assert.ok(html.includes(needle), '缺页面元素：' + needle);
+  for (const needle of ['id="wb-report-card"', '给 AI 的学习报告', '无内嵌 AI', 'wbJournalSetReportMode', 'data-mode="full"', 'data-mode="compact"', 'id="journal-include-code"', '复制给 AI', '下载 .md', '下载原始数据 .json', 'id="wb-archive"', 'id="wb-report-details"', 'wb-report-more', 'id="wb-heatmap"', 'id="wb-evidence"', 'id="wb-journal-timeline"']) assert.ok(html.includes(needle), '缺页面元素：' + needle);
   assert.ok(html.indexOf('id="wb-report-card"') < html.indexOf('id="wb-archive"'));
   assert.ok(!html.includes('id="ai-card"') && !html.includes('AI 教练') && !html.includes('wbAi') && !html.includes('/api/ai'));
   assert.ok(!html.includes('id="journal-include-code" disabled'));
@@ -124,7 +124,8 @@ test('学习报告页面：新报告卡、模式切换、精简禁用代码、�
   assert.ok(compact.includes('data-mode="compact" class="wb-report-mode-btn is-active"') || compact.includes('class="wb-report-mode-btn is-active" data-mode="compact"'));
   assert.ok(compact.includes('id="journal-include-code" disabled'));
   assert.ok(compact.includes('精简速诊版') === false); // 页面标签写「精简速诊」
-  assert.ok(compact.includes('最近 40 条关键事件') && !compact.includes('按题证据表</span>'));
+  assert.ok(compact.includes('关键过程事件（不含代码）') && !compact.includes('按题证据表</span>'));
+  assert.ok(!compact.includes('wb-report-nav') && html.includes('<details class="wb-report-details" id="wb-report-details">'));
   const xss = J.renderPage({ ...fixture(), archiveHtml: '<img src=x onerror=1>' });
   assert.ok(xss.includes('<img src=x onerror=1>')); // archiveHtml 是受信任调用方片段；报告字段必须转义
   const badMistake = J.buildMarkdown({ ...fixture(), problems: [{ id: '2020a1', title: '<img src=x onerror=1>', tags: [], difficulty: 'easy' }], mistakes: { '2020a1': { tags: ['边界'], note: '<script>alert(1)</script>' } } });

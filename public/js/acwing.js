@@ -339,7 +339,7 @@
     return '<div class="wb-acw-filterbar" id="wb-acw-filterbar">' +
       '<form class="wb-acw-search" role="search" onsubmit="wbAcwSearchSubmit(event)">' +
       '<label for="wb-acw-search" class="sr-only">搜索 AcWing 题号或标题</label>' +
-      '<input id="wb-acw-search" type="search" value="' + escHtml(query) + '" placeholder="搜索题号或标题，如「背包」「1015」" autocomplete="off">' +
+      '<input id="wb-acw-search" type="search" value="' + escHtml(query) + '" placeholder="搜索题号或标题" autocomplete="off">' +
       '<button type="submit" class="tchip">搜索</button>' +
       (query || status !== 'all' ? '<button type="button" class="tchip" onclick="wbAcwClearFilters()">清除</button>' : '') +
       '</form>' +
@@ -385,18 +385,16 @@
     const status = ['all', 'todo', 'done'].includes(options.status) ? options.status : 'all';
     const filter = { query, status, active: status !== 'all' || !!query.trim() };
     const allDone = BANK.PROBLEMS.filter(p => done.has(p.id)).length;
-    const quick = [
-      extLink('课程详情', courseUrl(BANK.COURSE_META.basic.courseId), 'wb-acw-link'),
-      extLink('课程打卡', punchUrl(BANK.COURSE_META.basic.courseId), 'wb-acw-link'),
-      extLink('提高课程详情', courseUrl(BANK.COURSE_META.improve.courseId), 'wb-acw-link'),
-      extLink('提高课打卡', punchUrl(BANK.COURSE_META.improve.courseId), 'wb-acw-link'),
-      extLink('AcWing 题库', ACWING_ORIGIN + '/problem/', 'wb-acw-link')
-    ].join('');
-    const head = '<section class="wb-card wb-acw-plan-head"><div class="hero-kicker">AcWing 刷题路线</div>' +
-      '<div class="wb-acw-plan-head-row"><div><h1>基础课 + 提高课，按章节直接去刷</h1>' +
-      '<p class="wb-muted">默认你已报名 AcWing 算法基础课与提高课。这里把 <b>' + BANK.PROBLEMS.length + '</b> 道课内题按官方章节排成刷题路线：点题号直接在新标签页打开 AcWing 题面，沿用你已有的登录态。本应用不读取账号、Cookie、排名或提交记录。</p></div>' +
+    const quick = '<details class="wb-acw-links"><summary class="tchip">课程链接</summary><div class="wb-acw-links-menu">' +
+      extLink('基础课详情', courseUrl(BANK.COURSE_META.basic.courseId), 'wb-acw-link') +
+      extLink('基础课打卡', punchUrl(BANK.COURSE_META.basic.courseId), 'wb-acw-link') +
+      extLink('提高课详情', courseUrl(BANK.COURSE_META.improve.courseId), 'wb-acw-link') +
+      extLink('提高课打卡', punchUrl(BANK.COURSE_META.improve.courseId), 'wb-acw-link') +
+      extLink('AcWing 题库', ACWING_ORIGIN + '/problem/', 'wb-acw-link') + '</div></details>';
+    const head = '<section class="wb-acw-head wb-acw-plan-head" id="wb-acw-head"><div class="wb-acw-plan-head-row"><div><span class="eyebrow">AcWing 刷题</span><h1>基础课 + 提高课</h1>' +
+      '<p class="wb-muted">共 <b>' + BANK.PROBLEMS.length + '</b> 道课内题，按官方章节排列；点击题号直达题面。本地勾选只保存在本机。</p></div>' +
       '<div class="wb-acw-plan-total"><b>' + allDone + '</b><span>/ ' + BANK.PROBLEMS.length + '</span><small>本地已标记</small></div></div>' +
-      '<div class="wb-acw-quick">' + quick + '</div></section>';
+      '<div class="wb-acw-head-tools">' + quick + '</div></section>';
     const message = options.message ? '<div class="wb-acw-plan-message" role="status">' + escHtml(options.message) + '</div>' : '';
     if (node) {
       const s = nodeSummary(node, done);

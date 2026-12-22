@@ -794,30 +794,25 @@
     const reportMode = data.reportMode === 'compact' ? 'compact' : 'full';
     const compact = reportMode === 'compact';
     const includeCodeActive = includeCode && !compact;
-    let html = '<div class="wb-page-head"><div><span class="eyebrow">学习日志 · 可复制报告</span><h1>把做题过程，变成一份可以带走的报告</h1>' +
-      '<p>打开题目、自测、提交、看题解、插入模板、计划打卡和模考都会自动记在本机。这里只负责整理一份可复制的学习报告——复制或导出后，交给任意外部 AI（DeepSeek / ChatGPT / Kimi 等）即可，不需要在本应用内配置 API Key。</p></div></div>';
+    let html = '<div class="wb-page-head"><div><span class="eyebrow">学习报告</span><h1>把做题过程，变成一份可以带走的报告</h1>' +
+      '<p>本地生成，复制或下载后粘贴给外部 AI；应用内无 AI、无需 API Key。</p></div></div>';
 
-    html += '<div class="wb-report-nav" aria-label="页面导航"><a href="#wb-report-card">学习报告</a><a href="#wb-archive">完整档案</a><a href="#wb-week">最近 7 天</a><a href="#wb-heatmap">热力图</a><a href="#wb-evidence">按题证据</a><a href="#wb-journal-timeline">时间线</a></div>';
-
-    html += '<section class="wb-card wb-report-composer" id="wb-report-card"><div class="wb-card-head"><h2>给 AI 的学习报告</h2><span class="np-pill">仅在本机生成 · 无内嵌 AI</span></div>' +
-      '<div class="wb-report-grid"><div class="wb-report-main"><p class="wb-muted">报告已经写好给外部 AI 的任务与输出结构：薄弱考点排序、错误模式、看题解依赖、错因复盘、节奏判断与未来 7 天计划，并附上学习概况、能力地图摘要、AcWing 本地进度、错题与四问复盘、过程信号和日志。</p>' +
+    html += '<section class="wb-card wb-report-composer" id="wb-report-card"><div class="wb-card-head"><h2>给 AI 的学习报告</h2><span class="np-pill">本地生成 · 无内嵌 AI</span></div>' +
+      '<div class="wb-report-grid"><div class="wb-report-main"><p class="wb-muted">选模式后复制给外部 AI，或下载文件。报告包含学习概况、能力地图、AcWing 本地进度、错题与四问复盘和过程记录，数据只在本机生成。</p>' +
       '<div class="wb-report-options"><div class="wb-report-mode" role="group" aria-label="报告模式">' +
       '<button type="button" class="wb-report-mode-btn' + (!compact ? ' is-active' : '') + '" data-mode="full" aria-pressed="' + (!compact) + '" onclick="wbJournalSetReportMode(this.dataset.mode)">完整报告</button>' +
       '<button type="button" class="wb-report-mode-btn' + (compact ? ' is-active' : '') + '" data-mode="compact" aria-pressed="' + compact + '" onclick="wbJournalSetReportMode(this.dataset.mode)">精简速诊</button></div>' +
       '<label class="wb-checkline wb-report-code-toggle"><input type="checkbox" id="journal-include-code" ' + (includeCodeActive ? 'checked ' : '') + (compact ? 'disabled ' : '') + 'onchange="wbJournalSetIncludeCode(this.checked)"><span>包含最近未通过代码<small>（每题最多 ' + MAX_CODE_CHARS + ' 字符；精简版不含代码）</small></span></label></div>' +
-      '<div class="wb-report-chips" aria-label="报告包含内容">' +
-      '<span>学习概况</span><span>能力地图摘要</span><span>AcWing 本地进度</span><span>错题与四问复盘</span>' +
-      (compact ? '<span>最近 40 条关键事件</span><span>建议提问</span>' : '<span>按题证据表</span><span>过程信号</span><span>最近 ' + MAX_REPORT_EVENTS + ' 条事件</span><span>可选代码</span>') +
-      '</div>' +
-      '<div class="wb-muted wb-report-privacy">报告保存在内存中按需生成；请留意其中包含你的学习数据' + (includeCodeActive ? '与最近未通过代码' : '（未包含代码）') + '。日志最多保留 ' + MAX_EVENTS + ' 条，清空日志不会影响判题服务的提交记录。</div></div>' +
+      '<div class="wb-report-includes">包含：学习概况 · 能力地图 · AcWing 进度 · 错题复盘 · ' + (compact ? '关键过程事件（不含代码）' : '按题证据 · 过程记录 · 可选代码') + '</div>' +
+      '<div class="wb-muted wb-report-privacy">报告不自动上传；分享前请确认是否包含学习数据' + (includeCodeActive ? '与最近未通过代码' : '') + '。</div></div>' +
       '<div class="wb-report-actions"><button type="button" class="primary wb-report-copy" onclick="wbJournalCopy()">复制给 AI</button>' +
       '<div class="wb-report-secondary"><button type="button" class="tchip" onclick="wbJournalExport(\'md\')">下载 .md</button>' +
-      '<button type="button" class="tchip" onclick="wbJournalExport(\'json\')">下载原始数据 .json</button>' +
-      '<button type="button" class="tchip danger" onclick="wbJournalClear()"' + (agg.total ? '' : ' disabled') + '>清空日志</button></div>' +
+      '<details class="wb-report-more"><summary class="tchip">更多</summary><div class="wb-report-more-menu"><button type="button" class="tchip" onclick="wbJournalExport(\'json\')">下载原始数据 .json</button>' +
+      '<button type="button" class="tchip danger" onclick="wbJournalClear()"' + (agg.total ? '' : ' disabled') + '>清空日志</button></div></details></div>' +
       '<div class="wb-journal-status wb-muted" id="journal-status" role="status" aria-live="polite">还没有生成。复制或下载时会按当前模式和选项生成报告。</div></div></div></section>';
 
+    html += '<details class="wb-report-details" id="wb-report-details"><summary><span class="wb-report-details-title">详细记录与完整档案</span><span class="wb-report-details-sub">最近 7 天 ' + model.week.events + ' 条 · 累计 ' + agg.total + ' 条 · 周报 / 热力图 / 按题证据 / 时间线 / 备份</span></summary><div class="wb-report-details-body">';
     if (data.archiveHtml) html += data.archiveHtml;
-
     // 最近 7 天小结 + 连续学习天数
     const wk = model.week;
     const maxDay = Math.max(1, ...wk.days.map(d => d.events));
@@ -888,6 +883,7 @@
       if (filtered.length > shown.length) html += '<div class="wb-muted" style="margin-top:10px">该分类共 ' + filtered.length + ' 条，仅显示最近 ' + shown.length + ' 条。</div>';
     }
     html += '</section>';
+    html += '</div></details>';
     return html;
   }
 
