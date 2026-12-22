@@ -13,7 +13,6 @@ const R = require(path.join(oj, 'public', 'js', 'review.js'));
 const backup = require(path.join(oj, 'public', 'js', 'study-backup.js'));
 const J = require(path.join(oj, 'public', 'js', 'journal.js'));
 const WB = require(path.join(oj, 'public', 'js', 'workbench.js'));
-const AI = require(path.join(oj, 'public', 'js', 'ai-coach.js'));
 
 let passed = 0;
 function test(name, fn) {
@@ -250,7 +249,7 @@ test('备份白名单：mistakeTags / reviewQueue 可导出导入，非法内容
   assert.equal(s.getItem('note-2020a1'), 'old note');
 });
 
-test('AI 分析包接入错因与周报：Markdown/JSON 均包含，取消代码仍不含代码', () => {
+test('学习报告接入错因与周报：Markdown/JSON 均包含，取消代码仍不含代码', () => {
   const s = memoryStorage();
   const mistakes = { '2020a1': { tags: ['边界', '溢出'], note: '下标越界|注意 r=n' } };
   J.add(s, 'submit', { id: '2020a1', verdict: 'WA', passed: 2, total: 12 }, T0);
@@ -384,40 +383,45 @@ test('模板默写旧数据迁移、非法输入与存储失败兜底', () => {
   assert.equal(R.readTemplateDrills(s)['万能开头'].attempts, 1);
 });
 
-test('备份白名单：templateDrills / aiConfig / aiReports 可导出导入，非法值被拒绝', () => {
-  for (const key of ['templateDrills', 'aiConfig', 'aiReports']) assert.equal(backup.isBackupKey(key), true);
+test('备份白名单：templateDrills 可导出导入；旧版 AI 配置/报告不再导出并兼容忽略', () => {
+  assert.equal(backup.isBackupKey('templateDrills'), true);
+  assert.equal(backup.isBackupKey('aiConfig'), false);
+  assert.equal(backup.isBackupKey('aiReports'), false);
   const s = memoryStorage();
   const api = backup.createStudyBackup(() => s);
   const reports = [{ id: 'r-abc-1', createdAt: T0, model: 'deepseek-chat', providerHost: 'api.deepseek.com', content: '### 诊断\n先补边界。' }];
   const good = JSON.stringify({ app: 'ecnu-oj', version: 1, data: {
     templateDrills: JSON.stringify({ '万能开头': { streak: 2, attempts: 3, lastAt: T0, lastResult: 'know' } }),
-    aiConfig: JSON.stringify({ baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' }),
+    aiConfig: JSON.stringify({ baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', apiKey: 'sk-old-key' }),
     aiReports: JSON.stringify(reports)
   } });
-  assert.equal(api.importText(good, () => true), 3);
+  assert.equal(api.importText(good, () => true), 1);
   const saved = api.collect().data;
   assert.equal(JSON.parse(saved.templateDrills)['万能开头'].streak, 2);
-  assert.equal(JSON.parse(saved.aiConfig).baseUrl, 'https://api.deepseek.com');
-  assert.equal(JSON.parse(saved.aiReports)[0].content, '### 诊断\n先补边界。');
+  assert.equal('aiConfig' in saved, false);
+  assert.equal('aiReports' in saved, false);
+  assert.equal(s.getItem('aiConfig'), null);
+  assert.equal(s.getItem('aiReports'), null);
+  // 只有旧 AI 数据的备份没有可导入项；坏旧字段不阻塞其他数据导入
+  const oldOnly = JSON.stringify({ app: 'ecnu-oj', version: 1, data: { aiReports: JSON.stringify(reports) } });
+  assert.throws(() => api.importText(oldOnly, () => true), /没有可导入的数据/);
+  const mixed = JSON.stringify({ app: 'ecnu-oj', version: 1, data: {
+    templateDrills: JSON.stringify({ '前缀和': { streak: 1, attempts: 1, lastAt: T0, lastResult: 'good' } }),
+    aiReports: 'not-json-any-more'
+  } });
+  assert.equal(api.importText(mixed, () => true), 1);
+  assert.equal(JSON.parse(api.collect().data.templateDrills)['前缀和'].streak, 1);
   const bad = (key, tag, re) => assert.throws(() => api.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data: { [key]: tag } }), () => true), re);
   bad('templateDrills', JSON.stringify({ '万能开头': { streak: 6, attempts: 3, lastAt: T0, lastResult: 'know' } }), /默写/);
   bad('templateDrills', JSON.stringify({ '万能开头': { streak: 1, attempts: 3, lastAt: T0, lastResult: 'hack' } }), /默写/);
   bad('templateDrills', JSON.stringify({ '万能开头': { streak: 1, attempts: 3, lastAt: T0, lastResult: 'know' }, 'bad\u0001': { streak: 1, attempts: 1, lastAt: T0, lastResult: 'know' } }), /模板名/);
-  bad('aiConfig', JSON.stringify({ baseUrl: 'https://api.deepseek.com', model: 'm', apiKey: 'sk-should-not-be-saved' }), /API Key|密钥/);
-  bad('aiConfig', JSON.stringify({ baseUrl: 'x'.repeat(301), model: 'm' }), /接口地址/);
-  bad('aiReports', JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ ...reports[0], id: 'r-extra-' + i, content: 'ok' }))), /10 条|上限/);
-  bad('aiReports', JSON.stringify([{ ...reports[0], id: 'BAD ID' }]), /编号/);
-  bad('aiReports', JSON.stringify([{ ...reports[0], content: 'x'.repeat(30001) }]), /诊断内容/);
-  bad('aiReports', JSON.stringify([reports[0], reports[0]]), /编号/);
-  bad('aiReports', '{}', /档案/);
   bad('templateDrills', JSON.stringify({ '万能开头': { streak: 1, attempts: 3, lastAt: T0, lastResult: 'good', due: T0, interval: 0, ease: 2.5, reps: 1, lapses: 0 } }), /默写/);
   bad('templateDrills', JSON.stringify({ '万能开头': { streak: 1, attempts: 3, lastAt: T0, lastResult: 'good', due: T0, interval: 1, ease: 3.5, reps: 1, lapses: 0 } }), /默写/);
-  // AI 模块只导出 config 两个字段，不含 key
-  assert.equal(JSON.parse(saved.aiConfig).apiKey, undefined);
 });
 
 test('备份校验：四问复盘可导出导入，旧备份无 reflection 兼容，非法 reflection 被拒绝', () => {
-  for (const key of ['templateDrills', 'aiConfig', 'aiReports', 'mistakeTags']) assert.equal(backup.isBackupKey(key), true);
+  for (const key of ['templateDrills', 'mistakeTags']) assert.equal(backup.isBackupKey(key), true);
+  for (const key of ['aiConfig', 'aiReports']) assert.equal(backup.isBackupKey(key), false);
   const s = memoryStorage();
   const api = backup.createStudyBackup(() => s);
   const old = JSON.stringify({ app: 'ecnu-oj', version: 1, data: { mistakeTags: JSON.stringify({ '2020a1': { tags: ['边界'], note: '旧备注', updatedAt: T0 } }) } });
@@ -437,7 +441,7 @@ test('页面接线：脚本、错因选择器、复习队列、提交/存储事�
     'function wbSaveMistakeNote', 'function wbReviewAfterSubmit', 'function wbToggleReviewForProblem', 'function wbRemoveReview', 'function renderReviewQueue', 'function wbTodayTasks', 'function wbOpenDrillCard',
     'wbReviewAfterSubmit(id, d, mock);', 'wbMistakePickerHtml(problemNavigation.problemId)', 'renderReviewQueue();', 'wbMistakeEditorHtml(p.id)',
     'wbMistakeControlsHtml', 'wbToggleMistakeTag(this.dataset.mtag, this.dataset.mistakeId)', 'wbSaveMistakeNote(this.value, this.dataset.mistakeId)',
-    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'today: wbTodayTasks()', "const APP_VERSION = '5.2.0'", 'OJCoach.buildTodayTasks', 'wbOpenDrillCard', 'wbArchiveExport', 'wbArchiveImport']) {
+    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'today: wbTodayTasks()', "const APP_VERSION = '6.0.0'", 'OJCoach.buildTodayTasks', 'wbOpenDrillCard', 'wbArchiveExport', 'wbArchiveImport']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
   assert.ok(workbenchJs.includes('id="wb-daily-tasks"'));

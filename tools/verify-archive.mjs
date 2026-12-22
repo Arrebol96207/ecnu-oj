@@ -65,13 +65,13 @@ test('parseArchive：接受合法档案并拒绝损坏/非本应用/版本不符
   assert.deepEqual(zero.archive.server.files, []);
 });
 
-test('renderCard 与页面接线：完整档案入口、转义、含提交记录说明、不包含 API Key', () => {
+test('renderCard 与页面接线：完整档案入口、转义、含提交记录说明、不包含任何密钥或旧 AI 记录', () => {
   const html = A.renderCard({ status: '<img src=x> 状态' });
   assert.ok(html.includes('id="wb-archive"'));
   assert.ok(html.includes('导出完整档案 (.json)'));
   assert.ok(html.includes('导入完整档案'));
   assert.ok(html.includes('含提交记录'));
-  assert.ok(html.includes('不包含 AI API Key'));
+  assert.ok(html.includes('不包含任何 API Key、密钥或已停用的旧版 AI 记录'));
   assert.ok(html.includes('&lt;img src=x&gt; 状态'));
   assert.ok(!html.includes('<img src=x>'));
   assert.equal(A.escHtml('&<>"\''), '&amp;&lt;&gt;&quot;&#39;');

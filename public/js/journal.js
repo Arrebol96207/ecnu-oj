@@ -1,7 +1,7 @@
 /*
- * 学习日志与 AI 诊断分析包（零依赖，可在 Node 中直接测试）
+ * 学习日志与可复制学习报告（零依赖，可在 Node 中直接测试）
  * - 记录做题过程事件到 localStorage['studyLog']（最多 3000 条，写满/禁用时静默失败，不影响做题）
- * - 汇总过程证据，生成供 AI 阅读的 Markdown 分析包和原始 JSON
+ * - 汇总过程证据，生成可复制给外部 AI 的 Markdown 学习报告（完整 / 精简）和原始 JSON
  * - 渲染「学习日志」页面
  */
 (() => {
@@ -251,8 +251,8 @@
     return out;
   }
 
-  const AI_PROMPT = [
-    '你是一名熟悉华东师范大学计算机 / 软件工程复试上机考试的 C++ 算法教练。请根据下面的真实学习数据，做证据驱动的薄弱点诊断；不要泛泛鼓励，不要编造数据里没有的信息。',
+  const REPORT_PROMPT = [
+    '你是一名熟悉华东师范大学计算机 / 软件工程复试上机考试的 C++ 算法教练。下面是一份由我本机导出的学习诊断报告（不是内嵌 AI 的结论）。请只根据报告里的真实数据做证据驱动的薄弱点诊断；不要泛泛鼓励，不要编造数据里没有的信息；数据不足时请直接写「数据不足」。',
     '',
     '请按以下结构输出：',
     '1. 薄弱考点排序：给出前 3–5 个，按「失分频率 × 考点权重 × 是否依赖题解」排序，每条引用题号或日志证据。',
@@ -263,6 +263,13 @@
     '6. 未来 7 天计划：每天 2–4 个具体动作（具体到题号、模板、重写或自测要求），可执行、可验证。',
     '7. 数据不足的地方请直接写「数据不足」，不要猜测；若日志记录时间晚于部分历史提交，请以「累计提交」字段为准。'
   ].join('\n');
+
+  const REPORT_QUESTIONS = [
+    '请按优先级列出我最该补的 3 个薄弱考点，并引用报告中的题目 / 日志证据说明原因。',
+    '请给我未来 7 天具体可执行的刷题与复盘计划，每天 2–4 个动作（具体到题号、模板或自测要求）。',
+    '请总结我反复出现的错因和编码习惯问题，并给出考前自查清单。',
+    '如果接下来只允许我再刷 5 道题或 3 个模板，你建议选哪些？为什么？'
+  ];
 
   function localDate(t) {
     const d = new Date(t);
@@ -482,23 +489,101 @@
     return [tags, ...parts, note].filter(Boolean).join('；') || '—';
   }
 
-  function buildMarkdown(data) {
+﻿  function numberOrZero(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+
+  function normalizeSkillReport(map) {
+    if (!map || typeof map !== 'object' || !Array.isArray(map.nodes)) return null;
+    const nodes = map.nodes.filter(n => n && typeof n === 'object').map(n => ({
+      id: String(n.id || ''), name: String(n.name || ''), domain: String(n.domain || ''),
+      total: numberOrZero(n.total), solvedCount: numberOrZero(n.solvedCount),
+      mastery: numberOrZero(n.mastery), coverage: numberOrZero(n.coverage),
+      independence: numberOrZero(n.independence), retention: numberOrZero(n.retention),
+      levelLabel: String(n.levelLabel || '')
+    })).filter(n => n.name);
+    if (!nodes.length) return null;
+    const overall = map.overall && typeof map.overall === 'object' ? map.overall : {};
+    nodes.sort((a, b) => a.mastery - b.mastery || (b.total - b.solvedCount) - (a.total - a.solvedCount));
+    return {
+      overall: {
+        mastery: numberOrZero(overall.mastery),
+        solvedCount: numberOrZero(overall.solvedCount),
+        total: numberOrZero(overall.total) || nodes.reduce((sum, n) => sum + n.total, 0)
+      },
+      nodes
+    };
+  }
+
+  function normalizeAcwReport(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const part = p => p && typeof p === 'object' ? { done: numberOrZero(p.done), total: numberOrZero(p.total) } : null;
+    const basic = part(raw.basic), improve = part(raw.improve);
+    if (!basic || !improve || (!basic.total && !improve.total)) return null;
+    return { basic, improve, done: basic.done + improve.done, total: basic.total + improve.total };
+  }
+
+  function focusReport(events, now) {
+    const nowMs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+    const d = new Date(nowMs);
+    const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const weekStart = dayStart - 6 * 86400000;
+    let today = 0, todayCount = 0, week = 0, total = 0, sessions = 0;
+    for (const ev of events) {
+      if (!ev || ev.k !== 'focus') continue;
+      const m = Number(ev.minutes), t = Number(ev.t);
+      if (!Number.isFinite(m) || !Number.isFinite(t) || t > nowMs + 60000) continue;
+      const mins = Math.max(0, Math.min(240, Math.round(m)));
+      total += mins; sessions++;
+      if (t >= dayStart) { today += mins; todayCount++; }
+      if (t >= weekStart) week += mins;
+    }
+    return { today, todayCount, week, total, sessions };
+  }
+
+  function mistakeReportLines(mistakes, titles, limit) {
+    const lines = [];
+    for (const [id, m] of Object.entries(mistakes || {})) {
+      if (lines.length >= limit) break;
+      const parts = [];
+      if (Array.isArray(m.tags) && m.tags.length) parts.push('错因：' + m.tags.join('、'));
+      if (m.note) parts.push('一句话复盘：' + m.note);
+      const r = m.reflection || {};
+      if (r.approach) parts.push('做法：' + r.approach);
+      if (r.complexity) parts.push('复杂度：' + r.complexity);
+      if (r.blocker) parts.push('卡点：' + r.blocker);
+      if (r.signal) parts.push('下次信号：' + r.signal);
+      if (!parts.length) continue;
+      lines.push('- ' + mdCell(id) + ' ' + mdCell(titles.get(id) || '') + '：' + parts.join('；'));
+    }
+    return lines;
+  }
+
+  function buildMarkdown(data, options = {}) {
+    const mode = (options.mode || data.reportMode) === 'compact' ? 'compact' : 'full';
+    const compact = mode === 'compact';
     const model = buildModel(data);
     const agg = model.agg, ov = model.overview;
     const histories = data.histories && typeof data.histories === 'object' ? data.histories : {};
+    const skills = normalizeSkillReport(data.skillMap);
+    const acw = normalizeAcwReport(data.acwProgress);
+    const focus = focusReport(model.events, model.exportedAt);
+    const focusGoal = Number.isFinite(Number(data.focusGoal)) && Number(data.focusGoal) > 0 ? Math.round(Number(data.focusGoal)) : null;
+    const includeCode = !compact && model.includeCode === true;
+    const maxEvents = compact ? 40 : MAX_REPORT_EVENTS;
     const lines = [];
-    const exported = new Date(model.exportedAt);
-    lines.push('# 华师机考 · AI 学习诊断分析包', '');
-    lines.push('> 导出时间：' + fmtTime(model.exportedAt), '> 应用版本：华师机考工作台' + (model.appVersion ? ' v' + model.appVersion : ''), '> 数据来源：本机浏览器学习日志 `studyLog` + 本机判题服务的提交记录；所有数据由你的电脑本地生成。');
+    const titles = new Map(model.problems.map(p => [p.id, p.title]));
+    lines.push('# 华师机考 · 学习诊断报告', '');
+    lines.push('> 报告模式：' + (compact ? '精简速诊版（不含逐题证据表与代码）' : '完整版'), '> 导出时间：' + fmtTime(model.exportedAt), '> 应用版本：华师机考工作台' + (model.appVersion ? ' v' + model.appVersion : ''), '> 数据来源：本机浏览器学习日志 `studyLog` + 本机判题服务的提交记录 + 本机能力地图 / AcWing 本地打卡；全部由你的电脑本地生成，不调用任何 AI 接口。');
     lines.push('> 日志记录时间是 ' + (agg.firstT ? fmtTime(agg.firstT) : '（暂无记录）') + ' 至 ' + (agg.lastT ? fmtTime(agg.lastT) : '（暂无记录）') + '。日志是过程记录，开始记录之前的提交仍计入「累计提交」，但不会出现在「日志内」统计里。');
-    lines.push('> 复现/更新方式：工作台「学习日志」页 → 导出 AI 分析包（.md）。本文件包含最近 ' + Math.min(agg.total, MAX_REPORT_EVENTS) + ' 条过程日志；原始 JSON 含全部 ' + agg.total + ' 条（上限 ' + MAX_EVENTS + '）。');
-    lines.push('> 隐私提醒：文件包含你的学习记录' + (model.includeCode ? '与最近未通过提交的代码片段' : '（未包含代码）') + '，请自行决定是否分享或上传。', '');
-    lines.push('## 使用说明（给 AI）', '', AI_PROMPT, '');
+    lines.push('> 复现/更新方式：工作台「学习日志」页 → 复制或导出学习报告。本文件' + (compact ? '为精简模式，只含最多 ' + maxEvents + ' 条关键过程事件；原始 JSON 含全部 ' + agg.total + ' 条记录' : '包含最近 ' + Math.min(agg.total, MAX_REPORT_EVENTS) + ' 条过程日志；原始 JSON 含全部 ' + agg.total + ' 条（上限 ' + MAX_EVENTS + '），并含逐题证据表') + '。');
+    lines.push('> 隐私提醒：报告包含你的学习记录' + (includeCode ? '与最近未通过提交的代码片段' : '（未包含未通过代码）') + '，请自行决定是否分享或上传给外部 AI。', '');
+    lines.push('## 使用说明（给 AI）', '', REPORT_PROMPT, '');
+
     lines.push('## 一、学习概况', '');
     lines.push('- 真题进度：已通过 **' + ov.solved + ' / ' + ov.totalProblems + '**（' + ov.solvedPct + '%）；提交过但尚未通过：**' + ov.pending + '** 题。');
     lines.push('- 过程日志：共 **' + agg.total + '** 条，覆盖 **' + ov.logDays + '** 个自然日、' + agg.perProblem.size + ' 道题。');
     lines.push('- 日志内提交：**' + ov.submitCount + '** 次，判定分布 ' + fmtVerdicts(agg.verdicts) + '。');
     lines.push('- 最近 7 天（' + model.week.from + ' ~ ' + model.week.to + '）：有记录 **' + model.week.activeDays + '** 天，事件 ' + model.week.events + ' 条，提交 ' + model.week.submits + ' 次（AC ' + model.week.ac + ' 次，涉及 ' + model.week.acProblems + ' 道题），自测 ' + model.week.runs + ' 次，看题解 ' + model.week.refs + ' 次，计划打卡 ' + model.week.planChecks + ' 次；较前 7 天事件数' + deltaText(model.week.events, model.week.prev.events) + '。连续学习 **' + model.week.streak + '** 天。');
+    lines.push('- 专注学习：今日 **' + focus.today + '** 分钟（' + focus.todayCount + ' 次），近 7 天 **' + focus.week + '** 分钟，累计 **' + focus.total + '** 分钟（' + focus.sessions + ' 次）；每日专注目标：' + (focusGoal ? focusGoal + ' 分钟' : '未设置') + '。');
     lines.push('- 错因自我标记：**' + model.mistakeSummary.tagged + '** 题有标签，' + model.mistakeSummary.noteCount + ' 题有复盘备注' + (model.mistakeSummary.counts.length ? '；最高频：' + model.mistakeSummary.counts.slice(0, 5).map(c => c.tag + '×' + c.count).join('、') : '') + '。');
     lines.push('- 日志内自测：**' + ov.runCount + '** 次（正常 ' + agg.runStats.ok + ' / 编译错误 ' + agg.runStats.ce + ' / 超时 ' + agg.runStats.tle + ' / 异常退出 ' + agg.runStats.re + ' / 运行失败 ' + agg.runStats.error + '）。');
     lines.push('- 查看题解：**' + ov.refCount + '** 次；插入模板：**' + ov.templateCount + '** 次' + (Object.keys(agg.templateCounts).length ? '（' + Object.entries(agg.templateCounts).sort((a, b) => b[1] - a[1]).map(([n, c]) => n + '×' + c).join('、') + '）' : '') + '。');
@@ -509,15 +594,45 @@
       if (last) lines.push('  - 最近一场：' + (last.set || '—') + '，限时内通过 ' + num(last.acCount) + '/' + num(last.total) + '，时间 ' + fmtTime(last.end || last.start) + '。');
     }
     lines.push('');
-    lines.push('## 二、考点掌握度（来自判题服务，按掌握率升序）', '');
+
+    lines.push('## 二、能力地图摘要（本地计算，按掌握度升序）', '');
+    if (skills) {
+      lines.push('- 整体掌握度：**' + skills.overall.mastery + ' / 100**；已通过覆盖 ' + skills.overall.solvedCount + ' 题次（' + skills.nodes.length + ' 个能力节点）。');
+      lines.push('- 掌握度 = 通过覆盖 60% + 独立通过 20% + 复习保持 20%；由本机题库和提交记录计算，仅用于定位薄弱方向。', '');
+      lines.push('| 能力节点 | 已通过 / 总数 | 掌握度 | 覆盖 | 独立 | 保持 |', '| --- | --- | --- | --- | --- | --- |');
+      for (const n of skills.nodes.slice(0, compact ? 4 : 8)) {
+        lines.push('| ' + mdCell(n.name) + ' | ' + n.solvedCount + ' / ' + n.total + ' | ' + n.mastery + ' | ' + Math.round(n.coverage * 100) + '% | ' + Math.round(n.independence * 100) + '% | ' + Math.round(n.retention * 100) + '% |');
+      }
+      if (skills.nodes.length > (compact ? 4 : 8)) lines.push('', '_仅列出掌握度最低的 ' + (compact ? 4 : 8) + ' 个节点；完整节点数据见原始 JSON 或应用能力地图。_');
+    } else lines.push('_本次数据未包含能力地图摘要。_');
+    lines.push('');
+
+    lines.push('## 三、AcWing 本地刷题进度', '');
+    if (acw) {
+      lines.push('- 算法基础课：已标记 **' + acw.basic.done + ' / ' + acw.basic.total + '** 道（剩余 ' + Math.max(0, acw.basic.total - acw.basic.done) + ' 道）。');
+      lines.push('- 算法提高课：已标记 **' + acw.improve.done + ' / ' + acw.improve.total + '** 道（剩余 ' + Math.max(0, acw.improve.total - acw.improve.done) + ' 道）。');
+      lines.push('- 合计已标记 **' + acw.done + ' / ' + acw.total + '** 道。说明：这是本机手动「标记已刷」的题单进度，不代表 AcWing 官方 AC 或提交记录。');
+    } else lines.push('_本次数据未包含 AcWing 本地刷题进度。_');
+    lines.push('');
+
+    lines.push('## 四、考点掌握度（来自判题服务，按掌握率升序）', '');
     if (model.tags.length) {
       lines.push('| 考点 | 已通过 / 总数 | 掌握率 |', '| --- | --- | --- |');
       for (const t of model.tags) lines.push('| ' + mdCell(t.tag) + ' | ' + t.ac + ' / ' + t.total + ' | ' + Math.round(t.ac / t.total * 100) + '% |');
     } else lines.push('_暂无题目数据。_');
     lines.push('');
-    lines.push('## 三、按题证据表', '');
+
+    lines.push('## 五、错题与四问复盘摘要', '');
+    const ms = model.mistakes || {};
+    const mistakeLines = mistakeReportLines(ms, titles, compact ? 8 : 20);
+    if (mistakeLines.length) lines.push(...mistakeLines);
+    else lines.push('_暂无错题自我标记或四问复盘。_');
+    lines.push('');
+
+    lines.push('## 六、按题证据表', '');
     const evidenceRows = model.rows;
-    if (!evidenceRows.length) lines.push('_日志与提交记录里还没有做题证据。_');
+    if (compact) lines.push('_精简模式不包含逐题证据表；如需完整逐题数据请导出完整版报告或原始 JSON。_');
+    else if (!evidenceRows.length) lines.push('_日志与提交记录里还没有做题证据。_');
     else {
       lines.push('| 题号 | 题目 | 难度 | 标签 | 状态 | 累计提交 | 日志内提交（判定） | 自测 | 看题解 | 插入模板 | 错因 / 复盘 | 首次打开→首次 AC | 备注 |');
       lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
@@ -536,41 +651,53 @@
       }
     }
     lines.push('');
-    lines.push('## 四、过程信号（脚本汇总，不是 AI 结论）', '');
+
+    lines.push('## 七、过程信号（脚本汇总，不是 AI 结论）', '');
     for (const s of model.signals) lines.push('- ' + s);
     lines.push('');
-    lines.push('## 五、最近未通过提交与代码' + (model.includeCode ? '' : '（未包含代码）'), '');
-    const codeBlocks = [];
-    if (model.includeCode) {
-      for (const r of evidenceRows) {
-        const rec = latestFailed(histories[r.id]);
-        if (!rec || typeof rec.code !== 'string' || !rec.code.trim()) continue;
-        let code = rec.code;
-        let truncated = false;
-        if (code.length > MAX_CODE_CHARS) { code = code.slice(0, MAX_CODE_CHARS); truncated = true; }
-        const ticks = code.includes('```') ? '````' : '```';
-        codeBlocks.push('### ' + r.id + ' ' + r.title + ' · 最近未通过：' + (rec.verdict || '—') + ' · ' + fmtTime(rec.time));
-        codeBlocks.push('```cpp', code, '```');
-        if (truncated) codeBlocks.push('_（代码超过 ' + MAX_CODE_CHARS + ' 字符，已截断；完整代码在本机提交记录中。）_');
-        codeBlocks.push('');
+
+    lines.push('## 八、最近未通过提交与代码' + (includeCode ? '' : '（未包含代码）'), '');
+    if (compact) lines.push('_精简模式不包含最近未通过提交的代码；如需从代码层面分析，请在完整版报告中勾选「包含最近未通过代码」。_');
+    else {
+      const codeBlocks = [];
+      if (includeCode) {
+        for (const r of evidenceRows) {
+          const rec = latestFailed(histories[r.id]);
+          if (!rec || typeof rec.code !== 'string' || !rec.code.trim()) continue;
+          let code = rec.code;
+          let truncated = false;
+          if (code.length > MAX_CODE_CHARS) { code = code.slice(0, MAX_CODE_CHARS); truncated = true; }
+          codeBlocks.push('### ' + r.id + ' ' + r.title + ' · 最近未通过：' + (rec.verdict || '—') + ' · ' + fmtTime(rec.time));
+          codeBlocks.push('```cpp', code, '```');
+          if (truncated) codeBlocks.push('_（代码超过 ' + MAX_CODE_CHARS + ' 字符，已截断；完整代码在本机提交记录中。）_');
+          codeBlocks.push('');
+        }
       }
+      if (!includeCode) lines.push('_导出时未勾选「包含最近未通过代码」。如需从代码层面诊断写法问题，请回到「学习日志」勾选后重新导出。_');
+      else if (!codeBlocks.length) lines.push('_没有可展示的未通过提交代码（可能尚未提交，或历史提交没有保存代码）。_');
+      else lines.push(...codeBlocks);
     }
-    if (!model.includeCode) lines.push('_导出时未勾选「包含最近错误代码」。如需从代码层面诊断写法问题，请回到「学习日志」勾选后重新导出。_');
-    else if (!codeBlocks.length) lines.push('_没有可展示的未通过提交代码（可能尚未提交，或历史提交没有保存代码）。_');
-    else lines.push(...codeBlocks);
     lines.push('');
-    lines.push('## 六、学习过程时间线（最近 ' + Math.min(agg.total, MAX_REPORT_EVENTS) + ' 条，按时间先后）', '');
-    const titles = new Map(model.problems.map(p => [p.id, p.title]));
+
+    const keyKinds = new Set(['submit', 'ref', 'plan', 'focus', 'mock_start', 'mock_end', 'mock_abort']);
     const planNames = new Map(model.planSummary.map(p => [p.id, p.name]));
-    const shown = model.events.slice(-MAX_REPORT_EVENTS);
+    let shown;
+    if (compact) { const keyEvents = model.events.filter(ev => keyKinds.has(ev.k)); shown = (keyEvents.length ? keyEvents : model.events).slice(-maxEvents); }
+    else shown = model.events.slice(-maxEvents);
+    lines.push('## 九、学习过程时间线（' + (compact ? '最近 ' + shown.length + ' 条关键事件' : '最近 ' + shown.length + ' 条，按时间先后') + '）', '');
     if (!shown.length) lines.push('_暂无日志事件。_');
     else {
       lines.push('| 时间 | 事件 | 详情 |', '| --- | --- | --- |');
       for (const ev of shown) lines.push('| ' + fmtTime(ev.t) + ' | ' + KINDS[ev.k].label + ' | ' + mdCell(eventDetail(ev, titles, planNames)) + ' |');
     }
     lines.push('');
-    lines.push('## 七、使用提示', '');
-    lines.push('- 把本文件整体发给 AI（上传 .md 或复制全文），即可让它按第一节的问题结构输出诊断；不需要另外填写背景。');
+
+    lines.push('## 十、建议向 AI 提问', '');
+    for (const q of REPORT_QUESTIONS) lines.push('- ' + q);
+    lines.push('');
+    lines.push('## 十一、使用提示', '');
+    lines.push('- 本报告由本机生成，可直接粘贴或上传给任意外部 AI；应用内不再包含内嵌 AI，也不需要在这里填写任何 API Key。');
+    lines.push('- 完整版包含学习概况、能力地图、AcWing 本地进度、错题复盘、逐题证据、过程信号与最近 ' + MAX_REPORT_EVENTS + ' 条事件；精简版适合上下文较小的模型，快速给出下一步建议。');
     lines.push('- 如果只需要更原始的数据交给程序处理，请导出「原始数据 (.json)」。');
     lines.push('- 日志只保存在本机浏览器；清空日志不会删除判题服务里的提交记录（提交历史仍可在各题「提交记录」查看）。');
     lines.push('');
@@ -628,13 +755,19 @@
   }
 
   function buildJson(data) {
+    const mode = (data.reportMode === 'compact') ? 'compact' : 'full';
     const model = buildModel(data);
-    const histories = stripHistoryCode(data.histories || {}, model.includeCode);
+    const includeCode = mode === 'full' && model.includeCode === true;
+    const histories = stripHistoryCode(data.histories || {}, includeCode);
     return {
-      app: 'ecnu-oj', kind: 'ai-diagnosis-export', version: 2, exportedAt: new Date(model.exportedAt).toISOString(), appVersion: model.appVersion,
-      privacyNote: '本文件由本机浏览器学习日志与判题记录生成，包含个人学习数据' + (model.includeCode ? '及最近未通过提交的代码' : '，未包含代码') + '，请谨慎分享。',
-      aiPrompt: AI_PROMPT,
+      app: 'ecnu-oj', kind: 'study-report', version: 3, reportMode: mode, exportedAt: new Date(model.exportedAt).toISOString(), appVersion: model.appVersion,
+      privacyNote: '本文件由本机浏览器学习日志、判题记录与本地打卡生成，包含个人学习数据' + (includeCode ? '及最近未通过提交的代码' : '，未包含代码') + '，请谨慎分享。',
+      reportPrompt: REPORT_PROMPT,
+      reportQuestions: REPORT_QUESTIONS,
       overview: model.overview,
+      skillSummary: normalizeSkillReport(data.skillMap),
+      acwProgress: normalizeAcwReport(data.acwProgress),
+      focusSummary: focusReport(model.events, model.exportedAt),
       tags: model.tags,
       problems: model.rows,
       events: model.events,
@@ -658,27 +791,38 @@
     const filter = data.filter || 'all';
     const includeCode = data.includeCode !== false;
     const planNames = new Map(model.planSummary.map(p => [p.id, p.name]));
-    let html = '<div class="wb-page-head"><div><span class="eyebrow">学习日志 · AI 诊断</span><h1>把做题过程变成可分析的证据</h1>' +
-      '<p>打开题目、自测、提交、看题解、插入模板、计划打卡和模考都会自动记在本机。导出「AI 分析包」后，直接丢给任意 AI，让它按证据指出你的漏洞并给出未来 7 天计划。</p></div></div>';
+    const reportMode = data.reportMode === 'compact' ? 'compact' : 'full';
+    const compact = reportMode === 'compact';
+    const includeCodeActive = includeCode && !compact;
+    let html = '<div class="wb-page-head"><div><span class="eyebrow">学习日志 · 可复制报告</span><h1>把做题过程，变成一份可以带走的报告</h1>' +
+      '<p>打开题目、自测、提交、看题解、插入模板、计划打卡和模考都会自动记在本机。这里只负责整理一份可复制的学习报告——复制或导出后，交给任意外部 AI（DeepSeek / ChatGPT / Kimi 等）即可，不需要在本应用内配置 API Key。</p></div></div>';
 
-    html += '<section class="wb-card wb-journal-export"><div class="wb-card-head"><h2>AI 诊断分析包</h2><span class="np-pill">仅在本机生成</span></div>' +
-      '<div class="wb-journal-export-grid"><div><p class="wb-muted">Markdown 分析包里已经写好给 AI 的任务和输出结构：薄弱考点排序、错误模式、看题解依赖、错因复盘、节奏判断、7 天计划；并附上学习概况、考点掌握表、错因标签与一句话复盘、最近 ' + MAX_REPORT_EVENTS + ' 条过程日志。复制后粘贴到对话框，或导出 .md 上传即可。</p>' +
-      '<label class="wb-checkline"><input type="checkbox" id="journal-include-code" ' + (includeCode ? 'checked ' : '') + 'onchange="wbJournalSetIncludeCode(this.checked)"><span>包含每道题<strong>最近一次未通过</strong>的代码（每题最多 ' + MAX_CODE_CHARS + ' 字符，方便 AI 从代码层面定位问题）</span></label>' +
-      '<div class="wb-muted">日志保存在当前浏览器，最多保留 ' + MAX_EVENTS + ' 条；勾选/清空日志不会影响判题服务里的提交记录。分享分析包前请留意其中包含你的学习数据' + (includeCode ? '与代码' : '') + '。</div></div>' +
-      '<div class="wb-journal-actions"><button type="button" class="primary" onclick="wbJournalCopy()">复制给 AI 的分析包</button>' +
-      '<button type="button" class="tchip" onclick="wbJournalExport(\'md\')">导出分析包 (.md)</button>' +
-      '<button type="button" class="tchip" onclick="wbJournalExport(\'json\')">导出原始数据 (.json)</button>' +
-      '<button type="button" class="tchip danger" onclick="wbJournalClear()"' + (agg.total ? '' : ' disabled') + '>清空日志</button>' +
-      '<div class="wb-journal-status wb-muted" id="journal-status" role="status" aria-live="polite">还没有导出。导出的文件名会带日期和时间。</div></div></div></section>';
+    html += '<div class="wb-report-nav" aria-label="页面导航"><a href="#wb-report-card">学习报告</a><a href="#wb-archive">完整档案</a><a href="#wb-week">最近 7 天</a><a href="#wb-heatmap">热力图</a><a href="#wb-evidence">按题证据</a><a href="#wb-journal-timeline">时间线</a></div>';
 
-    if (data.aiHtml) html += data.aiHtml;
+    html += '<section class="wb-card wb-report-composer" id="wb-report-card"><div class="wb-card-head"><h2>给 AI 的学习报告</h2><span class="np-pill">仅在本机生成 · 无内嵌 AI</span></div>' +
+      '<div class="wb-report-grid"><div class="wb-report-main"><p class="wb-muted">报告已经写好给外部 AI 的任务与输出结构：薄弱考点排序、错误模式、看题解依赖、错因复盘、节奏判断与未来 7 天计划，并附上学习概况、能力地图摘要、AcWing 本地进度、错题与四问复盘、过程信号和日志。</p>' +
+      '<div class="wb-report-options"><div class="wb-report-mode" role="group" aria-label="报告模式">' +
+      '<button type="button" class="wb-report-mode-btn' + (!compact ? ' is-active' : '') + '" data-mode="full" aria-pressed="' + (!compact) + '" onclick="wbJournalSetReportMode(this.dataset.mode)">完整报告</button>' +
+      '<button type="button" class="wb-report-mode-btn' + (compact ? ' is-active' : '') + '" data-mode="compact" aria-pressed="' + compact + '" onclick="wbJournalSetReportMode(this.dataset.mode)">精简速诊</button></div>' +
+      '<label class="wb-checkline wb-report-code-toggle"><input type="checkbox" id="journal-include-code" ' + (includeCodeActive ? 'checked ' : '') + (compact ? 'disabled ' : '') + 'onchange="wbJournalSetIncludeCode(this.checked)"><span>包含最近未通过代码<small>（每题最多 ' + MAX_CODE_CHARS + ' 字符；精简版不含代码）</small></span></label></div>' +
+      '<div class="wb-report-chips" aria-label="报告包含内容">' +
+      '<span>学习概况</span><span>能力地图摘要</span><span>AcWing 本地进度</span><span>错题与四问复盘</span>' +
+      (compact ? '<span>最近 40 条关键事件</span><span>建议提问</span>' : '<span>按题证据表</span><span>过程信号</span><span>最近 ' + MAX_REPORT_EVENTS + ' 条事件</span><span>可选代码</span>') +
+      '</div>' +
+      '<div class="wb-muted wb-report-privacy">报告保存在内存中按需生成；请留意其中包含你的学习数据' + (includeCodeActive ? '与最近未通过代码' : '（未包含代码）') + '。日志最多保留 ' + MAX_EVENTS + ' 条，清空日志不会影响判题服务的提交记录。</div></div>' +
+      '<div class="wb-report-actions"><button type="button" class="primary wb-report-copy" onclick="wbJournalCopy()">复制给 AI</button>' +
+      '<div class="wb-report-secondary"><button type="button" class="tchip" onclick="wbJournalExport(\'md\')">下载 .md</button>' +
+      '<button type="button" class="tchip" onclick="wbJournalExport(\'json\')">下载原始数据 .json</button>' +
+      '<button type="button" class="tchip danger" onclick="wbJournalClear()"' + (agg.total ? '' : ' disabled') + '>清空日志</button></div>' +
+      '<div class="wb-journal-status wb-muted" id="journal-status" role="status" aria-live="polite">还没有生成。复制或下载时会按当前模式和选项生成报告。</div></div></div></section>';
+
     if (data.archiveHtml) html += data.archiveHtml;
 
     // 最近 7 天小结 + 连续学习天数
     const wk = model.week;
     const maxDay = Math.max(1, ...wk.days.map(d => d.events));
     const weekBars = wk.days.map(d => '<div class="wb-week-day" title="' + esc(d.date) + ' · ' + d.events + ' 条事件"><div class="wb-week-bar"><i style="height:' + Math.round(d.events / maxDay * 100) + '%"></i></div><span>' + esc(d.date.slice(5)) + '</span></div>').join('');
-    const weekCard = '<section class="wb-card wb-week-card"><div class="wb-card-head"><h2>最近 7 天小结</h2><span class="np-pill">连续学习 ' + wk.streak + ' 天</span></div>' +
+    const weekCard = '<section class="wb-card wb-week-card" id="wb-week"><div class="wb-card-head"><h2>最近 7 天小结</h2><span class="np-pill">连续学习 ' + wk.streak + ' 天</span></div>' +
       '<div class="wb-week-lead">' + esc(wk.from) + ' ~ ' + esc(wk.to) + ' · 有记录 <b>' + wk.activeDays + '</b> 天 · 事件数较前 7 天' + deltaText(wk.events, wk.prev.events) + '</div>' +
       '<div class="wb-week-layout"><div class="wb-week-bars" aria-label="最近 7 天每日事件数">' + weekBars + '</div>' +
       '<div class="wb-week-facts"><div><b>' + wk.submits + '</b><span>提交（AC ' + wk.ac + ' 次，' + wk.acProblems + ' 题）</span></div>' +
@@ -725,7 +869,7 @@
           '<td>' + r.runs + '</td><td>' + r.refs + (r.refBeforeAc ? '<div class="wb-muted">' + (r.solved ? '通过前看过' : '看过仍未过') + '</div>' : '') + '</td>' +
           '<td>' + esc(fmtTemplateNames(r.templates)) + '</td><td>' + (r.mistakeTags.length ? esc(r.mistakeTags.join('、')) : '—') + (r.mistakeNote ? '<div class="wb-muted">' + esc(r.mistakeNote) + '</div>' : '') + '</td><td>' + esc(r.lastTime ? fmtTime(r.lastTime, false) : (r.lastLogTime ? fmtTime(r.lastLogTime, false) : '—')) + '</td></tr>').join('') + '</tbody></table></div>';
     } else rowsHtml = '<div class="wb-empty-line">还没有做题记录。去「题库」打开一道题，日志就会开始记录。</div>';
-    const evidence = '<section class="wb-card"><div class="wb-card-head"><h2>按题证据</h2><span class="wb-muted">' + model.rows.length + ' 道题有记录</span></div>' + rowsHtml + '</section>';
+    const evidence = '<section class="wb-card" id="wb-evidence"><div class="wb-card-head"><h2>按题证据</h2><span class="wb-muted">' + model.rows.length + ' 道题有记录</span></div>' + rowsHtml + '</section>';
 
     html += weekCard + heatmapCard + evidence;
     html += '<div class="wb-journal-grid"><div class="wb-home-col">' + stats + '</div><div class="wb-home-col">' + sigHtml + '</div></div>';
@@ -736,7 +880,7 @@
     const shown = filtered.slice(-MAX_PAGE_EVENTS).reverse();
     const titles = new Map(model.problems.map(p => [p.id, p.title]));
     const chips = FILTERS.map(([g, label]) => '<button type="button" class="tchip' + (g === filter ? ' on' : '') + '" aria-pressed="' + (g === filter) + '" data-group="' + g + '" onclick="wbJournalSetFilter(this.dataset.group)">' + esc(label) + '</button>').join('');
-    html += '<section class="wb-card wb-journal-timeline"><div class="wb-card-head"><h2>过程时间线</h2><span class="wb-muted">最新在前 · 页面显示最近 ' + MAX_PAGE_EVENTS + ' 条 · 导出包含最近 ' + MAX_REPORT_EVENTS + ' 条</span></div>' +
+    html += '<section class="wb-card wb-journal-timeline" id="wb-journal-timeline"><div class="wb-card-head"><h2>过程时间线</h2><span class="wb-muted">最新在前 · 页面显示最近 ' + MAX_PAGE_EVENTS + ' 条 · 报告包含最近 ' + MAX_REPORT_EVENTS + ' 条</span></div>' +
       '<div class="wb-jfilter" role="group" aria-label="按事件类型筛选">' + chips + '</div>';
     if (!shown.length) html += '<div class="wb-empty-line">' + (events.length ? '这个分类下还没有记录。' : '日志是空的。去题库做一道题、跑一次自测，或插入一个模板，再回来看看。') + '</div>';
     else {
@@ -748,7 +892,8 @@
   }
 
   const api = {
-    LOG_KEY, MAX_EVENTS, MAX_REPORT_EVENTS, KINDS, FILTERS, AI_PROMPT,
+    LOG_KEY, MAX_EVENTS, MAX_REPORT_EVENTS, KINDS, FILTERS, REPORT_PROMPT, REPORT_QUESTIONS,
+    normalizeSkillReport, normalizeAcwReport, focusReport,
     read, add, clear, aggregate, problemRows, tagRows, signals, buildModel,
     weekSummary, streakDays, mistakeSummary, normalizeMistakes, deltaText, activityHeatmap,
     buildMarkdown, buildJson, renderPage, fmtTime, eventDetail, latestFailed, stripHistoryCode

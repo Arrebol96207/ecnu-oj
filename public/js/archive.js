@@ -67,7 +67,7 @@
     const status = escHtml(data.status || '还没有导出或导入完整档案。');
     const disabled = data.busy ? ' disabled' : '';
     return '<section class="wb-card wb-archive-card" id="wb-archive"><div class="wb-card-head"><h2>完整学习档案</h2><span class="np-pill">含提交记录</span></div>' +
-      '<p class="wb-muted">把浏览器里的学习数据（笔记、草稿、计划打卡、错因、复习队列、日志、模板默写记录等）与本机 <code>submissions/</code> 里的提交记录（包含代码）打成一个 JSON 文件，用于换电脑 / 重装迁移。不包含 AI API Key。</p>' +
+      '<p class="wb-muted">把浏览器里的学习数据（笔记、草稿、计划打卡、错因、复习队列、日志、模板默写记录等）与本机 <code>submissions/</code> 里的提交记录（包含代码）打成一个 JSON 文件，用于换电脑 / 重装迁移。不包含任何 API Key、密钥或已停用的旧版 AI 记录。</p>' +
       '<div class="wb-archive-actions"><button type="button" class="primary" onclick="wbArchiveExport()"' + disabled + '>导出完整档案 (.json)</button>' +
       '<button type="button" class="tchip" onclick="wbArchiveImport()"' + disabled + '>导入完整档案</button></div>' +
       '<div class="wb-archive-status wb-muted" id="archive-status" role="status" aria-live="polite">' + status + '</div>' +

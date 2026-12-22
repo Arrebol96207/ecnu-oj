@@ -456,8 +456,14 @@
       '<div class="wb-muted" style="margin-top:8px">到期复习 → 到期模板 → 薄弱考点 → 计划下一步；按当下数据动态生成。</div>' +
       '<div style="margin-top:8px"><button type="button" class="wb-btn-arrow" onclick="switchTab(\'wrong\')">查看全部复习队列 →</button></div></section>';
 
-    return hero + '<div class="wb-home-grid"><div class="wb-home-col">' + cont + routeCard + acwCard + tplCard + '</div>' +
-      '<div class="wb-home-col">' + dailyCard + renderFocusCard(data.focus) + today + weakCard + wrongCard + mockCard + '</div></div>';
+    const focusCard = renderFocusCard(data.focus);
+    return hero +
+      '<div class="wb-home-grid wb-home-primary" id="wb-home-primary"><div class="wb-home-col">' + cont + focusCard + acwCard + '</div>' +
+      '<div class="wb-home-col">' + dailyCard + '</div></div>' +
+      '<details class="wb-home-more" id="wb-home-more"><summary><span class="wb-home-more-title">学习路线、模板与积累</span>' +
+      '<span class="wb-home-more-sub">三条路线 · 13 个模板 · 今日路线 · 薄弱考点 · 错题 · 模考</span></summary>' +
+      '<div class="wb-home-grid wb-home-more-grid"><div class="wb-home-col">' + routeCard + tplCard + today + '</div>' +
+      '<div class="wb-home-col">' + weakCard + wrongCard + mockCard + '</div></div></details>';
   }
 
   // ── 学习计划页 ──

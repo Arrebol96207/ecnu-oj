@@ -27,7 +27,7 @@ const UPDATE_API_BASE = (process.env.OJ_UPDATE_API_BASE || 'https://api.github.c
 // 桌面版（Electron/EXE）把可写数据放到 userData/data；普通 node server.js 默认仍是项目根目录。
 const DATA_DIR = process.env.OJ_DATA_DIR ? path.resolve(process.env.OJ_DATA_DIR) : ROOT;
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
-const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'testcases.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'ai-coach.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js', 'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js']
+const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'testcases.js', 'editor-lines.js', 'output-compare.js', 'workbench.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js', 'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js']
   .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
 const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
 // 判题以当前 Windows 用户权限运行。服务固定在回环地址，不能开放到其他设备。
@@ -1196,119 +1196,6 @@ function summarizeMock({ set, start, end, sessionId }, probs) {
   return { set, start, end, rows, acCount: rows.filter(row => row.ac).length, total: rows.length };
 }
 
-// ── 应用内 AI 教练：只做本机到用户自配 OpenAI 兼容接口的代理；不存储、不记录 API Key ──
-const AI_CHAT_TIMEOUT_MS = 180000;
-const AI_MAX_BODY_BYTES = 1024 * 1024;
-const AI_MAX_RESPONSE_CHARS = 30000;
-
-function aiTargetUrl(baseUrl) {
-  if (typeof baseUrl !== 'string') return { error: '请填写 AI 接口地址（Base URL）。' };
-  const raw = baseUrl.trim();
-  if (!raw) return { error: '请填写 AI 接口地址（Base URL）。' };
-  if (raw.length > 300) return { error: 'AI 接口地址过长（最多 300 个字符）。' };
-  let url;
-  try { url = new URL(raw); } catch { return { error: 'AI 接口地址不是有效的 URL。' }; }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return { error: 'AI 接口地址只支持 http(s) URL。' };
-  const local = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname);
-  if (url.protocol === 'http:' && !local) return { error: '远程 AI 接口必须使用 https；http 只允许本机地址（如本地 Ollama）。' };
-  if (url.username || url.password) return { error: 'AI 接口地址中不能包含用户名或密码。' };
-  if (url.search || url.hash) return { error: 'AI 接口地址不能带查询参数或 # 片段。' };
-  let pathname = url.pathname.replace(/\/+$/, '');
-  if (!/\/chat\/completions$/.test(pathname)) pathname += '/chat/completions';
-  url.pathname = pathname;
-  return { url: url.toString(), local, host: url.host };
-}
-
-function aiTextContent(content) {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.map(part => typeof part === 'string' ? part : (part && typeof part.text === 'string' ? part.text : '')).join('');
-  return '';
-}
-
-function redactAiKey(text, key) {
-  let out = String(text == null ? '' : text);
-  if (key) out = out.split(key).join('***');
-  return out;
-}
-
-function handleAiChat(req, res) {
-  readJsonBody(req, res, AI_MAX_BODY_BYTES, async obj => {
-    try {
-      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { sendJson(res, 400, { ok: false, error: '请求格式无效。' }); return; }
-      const baseUrl = typeof obj.baseUrl === 'string' ? obj.baseUrl.trim() : '';
-      const model = typeof obj.model === 'string' ? obj.model.trim() : '';
-      const apiKey = typeof obj.apiKey === 'string' ? obj.apiKey.trim() : '';
-      const target = aiTargetUrl(baseUrl);
-      if (target.error) { sendJson(res, 400, { ok: false, error: target.error }); return; }
-      if (!model || model.length > 120 || /[\u0000-\u001f\u007f]/.test(model)) { sendJson(res, 400, { ok: false, error: '请填写有效的模型名（最多 120 个字符）。' }); return; }
-      if (apiKey.length > 400 || /[\u0000-\u001f\u007f]/.test(apiKey)) { sendJson(res, 400, { ok: false, error: 'API Key 格式无效（最多 400 个字符，不能含换行或控制字符）。' }); return; }
-      if (!target.local && !apiKey) { sendJson(res, 400, { ok: false, error: '远程 AI 接口需要填写 API Key；本地 Ollama 接口可以留空。' }); return; }
-      const messages = obj.messages;
-      if (!Array.isArray(messages) || messages.length < 1 || messages.length > 8) { sendJson(res, 400, { ok: false, error: '消息列表应为 1–8 条。' }); return; }
-      let total = 0;
-      const cleanMessages = [];
-      for (const m of messages) {
-        if (!m || typeof m !== 'object' || Array.isArray(m) || !['system', 'user', 'assistant'].includes(m.role) || typeof m.content !== 'string' || !m.content.trim()) {
-          sendJson(res, 400, { ok: false, error: '消息格式无效：每条需要合法的 role 与非空 content。' });
-          return;
-        }
-        total += m.content.length;
-        cleanMessages.push({ role: m.role, content: m.content });
-      }
-      if (total > 300000) { sendJson(res, 400, { ok: false, error: '分析包过大，请先取消勾选「包含最近未通过代码」或精简内容后重试。' }); return; }
-      const headers = { 'Content-Type': 'application/json' };
-      if (apiKey) headers.Authorization = 'Bearer ' + apiKey;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), AI_CHAT_TIMEOUT_MS);
-      let upstream, rawText;
-      try {
-        upstream = await fetch(target.url, {
-          method: 'POST', headers, redirect: 'error', signal: controller.signal,
-          body: JSON.stringify({ model, messages: cleanMessages, stream: false })
-        });
-        rawText = await upstream.text();
-      } catch (error) {
-        clearTimeout(timer);
-        const timedOut = !!(error && (error.name === 'AbortError' || error.name === 'TimeoutError' || controller.signal.aborted));
-        sendJson(res, timedOut ? 504 : 502, {
-          ok: false,
-          error: timedOut ? 'AI 服务响应超时（180 秒），请稍后重试或换响应更快的模型。'
-            : '无法连接 AI 服务：' + redactAiKey(error && error.message ? error.message : String(error), apiKey).slice(0, 200)
-        });
-        return;
-      }
-      clearTimeout(timer);
-      if (!upstream.ok) {
-        let detail = '';
-        try {
-          const errJson = JSON.parse(rawText);
-          detail = (errJson && errJson.error && (errJson.error.message || (typeof errJson.error === 'string' ? errJson.error : ''))) || errJson.message || '';
-        } catch { detail = rawText; }
-        detail = redactAiKey(String(detail || '').trim(), apiKey).slice(0, 300);
-        sendJson(res, 502, { ok: false, error: 'AI 服务返回错误（HTTP ' + upstream.status + '）' + (detail ? '：' + detail : '') });
-        return;
-      }
-      let data;
-      try { data = JSON.parse(rawText); } catch {
-        sendJson(res, 502, { ok: false, error: 'AI 服务返回的不是有效 JSON，请确认接口地址兼容 OpenAI /chat/completions。' });
-        return;
-      }
-      const choice = data && Array.isArray(data.choices) ? data.choices[0] : null;
-      const content = aiTextContent(choice && choice.message ? choice.message.content : '').trim();
-      if (!content) { sendJson(res, 502, { ok: false, error: 'AI 服务没有返回诊断内容（choices[0].message.content 为空）。' }); return; }
-      const truncated = content.length > AI_MAX_RESPONSE_CHARS;
-      sendJson(res, 200, {
-        ok: true, content: truncated ? content.slice(0, AI_MAX_RESPONSE_CHARS) : content, truncated,
-        model: typeof data.model === 'string' && data.model ? data.model.slice(0, 120) : model,
-        usage: data.usage && typeof data.usage === 'object' ? data.usage : null
-      });
-    } catch (error) {
-      logErr('AI 代理处理失败', error);
-      sendJson(res, 500, { ok: false, error: 'AI 代理处理失败，请稍后重试。' });
-    }
-  }, 'AI 分析包过大：请减少包含的代码或先取消勾选「包含最近未通过代码」。');
-}
-
 // ── 更新检查：比较 package.json 版本与 GitHub 最新 Release；只做只读 GET，不落盘、不发送本地数据 ──
 const UPDATE_TIMEOUT_MS = 8000;
 const UPDATE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -1701,11 +1588,6 @@ function route(req, res) {
     }, '档案文件过大（上限 64 MB），请确认选择的是工作台导出的完整学习档案。');
     return;
   }
-  if (req.method === 'POST' && p === '/api/ai/chat') {
-    handleAiChat(req, res);
-    return;
-  }
-
   if (req.method === 'POST' && /^\/api\/(?:submit|retest)\/[\w-]+$/.test(p)) {
     const id = p.split('/').pop();
     readJsonBody(req, res, 2e6, obj => {

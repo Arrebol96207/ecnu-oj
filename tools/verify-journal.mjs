@@ -1,4 +1,4 @@
-// tools/verify-journal.mjs —— 学习日志 / AI 诊断分析包校验
+// tools/verify-journal.mjs —— 学习日志 / 可复制学习报告校验
 // 用法：node tools/verify-journal.mjs   （退出码 0 = 全部通过）
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -39,7 +39,7 @@ const indexHtml = fs.readFileSync(path.join(oj, 'public', 'index.html'), 'utf8')
 const T0 = new Date(2026, 11, 20, 9, 0, 0).getTime();
 const MIN = 60000;
 
-console.log('\n学习日志与 AI 分析包校验');
+console.log('\n学习日志与可复制学习报告校验');
 
 test('记录事件：追加、字段截断、未知类型忽略、损坏数据清洗', () => {
   const s = memoryStorage();
@@ -116,7 +116,7 @@ test('lookup: 近 400 条日志/报告里的统计与按题表保持一致', () 
   assert.ok(!md.includes('undefined'), '报告不应出现 undefined');
 });
 
-test('AI 分析包（Markdown）：包含给 AI 的任务、概况、考点表、按题证据、信号、时间线和代码开关', () => {
+test('学习报告（Markdown）：包含给 AI 的任务、概况、能力地图、AcWing 进度、错题复盘、证据、信号、时间线和代码开关', () => {
   const s = memoryStorage();
   J.add(s, 'open', { id: '2020a1', mode: 'practice' }, T0);
   J.add(s, 'submit', { id: '2020a1', verdict: 'WA', passed: 4, total: 12, mode: 'practice' }, T0 + 3 * MIN);
@@ -134,15 +134,17 @@ test('AI 分析包（Markdown）：包含给 AI 的任务、概况、考点表�
   };
   const md = J.buildMarkdown(data);
   for (const needle of [
-    '# 华师机考 · AI 学习诊断分析包', '## 使用说明（给 AI）', '薄弱考点排序', '未来 7 天计划',
-    '## 一、学习概况', '已通过 **0 / 35**', '## 二、考点掌握度', '## 三、按题证据表', '2020a1', '骑车路线',
-    '## 四、过程信号', '## 五、最近未通过提交与代码', '最近未通过：CE', 'int main(){ broken',
-    '## 六、学习过程时间线', '提交判题', '查看题解', '56 天详细日程 2/56', '最近一场：2024'
+    '# 华师机考 · 学习诊断报告', '## 使用说明（给 AI）', '薄弱考点排序', '未来 7 天计划',
+    '## 一、学习概况', '已通过 **0 / 35**', '## 二、能力地图摘要', '## 三、AcWing 本地刷题进度',
+    '## 四、考点掌握度', '## 五、错题与四问复盘摘要', '## 六、按题证据表', '2020a1', '骑车路线',
+    '## 七、过程信号', '## 八、最近未通过提交与代码', '最近未通过：CE', 'int main(){ broken',
+    '## 九、学习过程时间线', '提交判题', '查看题解', '56 天详细日程 2/56', '最近一场：2024',
+    '## 十、建议向 AI 提问', '## 十一、使用提示'
   ]) assert.ok(md.includes(needle), '缺少内容：' + needle);
   assert.ok(!md.includes('undefined'));
   const noCode = J.buildMarkdown({ ...data, includeCode: false });
   assert.ok(!noCode.includes('int main(){ broken'));
-  assert.match(noCode, /未勾选「包含最近错误代码」/);
+  assert.match(noCode, /未勾选「包含最近未通过代码」/);
 });
 
 test('代码截断到 1800 字；JSON 导出在未勾选时去掉 code 字段', () => {
@@ -160,7 +162,13 @@ test('代码截断到 1800 字；JSON 导出在未勾选时去掉 code 字段', 
   assert.match(jNo.privacyNote, /未包含代码/);
   const jYes = J.buildJson({ ...data, includeCode: true });
   assert.equal(jYes.histories['2020a1'][0].code.length, 2500);
-  assert.equal(jYes.aiPrompt, J.AI_PROMPT);
+  assert.equal(jYes.reportPrompt, J.REPORT_PROMPT);
+  assert.equal(jYes.kind, 'study-report');
+  assert.deepEqual(jYes.reportQuestions, J.REPORT_QUESTIONS);
+  assert.equal('aiPrompt' in jYes, false);
+  const jCompact = J.buildJson({ ...data, reportMode: 'compact', includeCode: true });
+  assert.equal(jCompact.reportMode, 'compact');
+  assert.equal('code' in jCompact.histories['2020a1'][0], false);
   const parsed = JSON.stringify(jYes);
   assert.ok(!parsed.includes('undefined'));
 });
@@ -190,7 +198,7 @@ test('页面渲染：空状态、筛选（只看提交）、代码开关、统�
   assert.match(html, /aria-pressed="true"[^>]*data-group="submit"|data-group="submit"[^>]*aria-pressed="true"/);
   assert.match(html, /id="journal-include-code"/);
   assert.ok(!html.includes('id="journal-include-code" checked'));
-  assert.match(html, /AI 诊断分析包/);
+  assert.match(html, /给 AI 的学习报告/);
 });
 
 test('日志页新卡片：最近 7 天小结、错因 / 复盘列与周报数据', () => {
@@ -283,13 +291,14 @@ test('近 12 周热力图：周一起始、自然日分桶、未来格为 null�
 test('热力图卡片与完整学习档案卡片接入日志页（顺序、转义、空状态）', () => {
   const now = new Date(2026, 11, 22, 12).getTime();
   const events = [{ t: now, k: 'open', id: '2020a1' }];
-  const html = J.renderPage({ events, problems: [{ id: '2020a1', title: 'A', tags: [], difficulty: 'easy', set: '2020-套一' }], status: {}, exportedAt: now, aiHtml: '<div id="ai-card"></div>', archiveHtml: '<section id="wb-archive">完整学习档案</section>' });
+  const html = J.renderPage({ events, problems: [{ id: '2020a1', title: 'A', tags: [], difficulty: 'easy', set: '2020-套一' }], status: {}, exportedAt: now, archiveHtml: '<section id="wb-archive">完整学习档案</section>' });
   assert.ok(html.includes('id="wb-heatmap"'));
   assert.ok(html.includes('近 12 周学习热力图'));
   assert.ok(html.includes('活跃 1 天'));
   assert.ok(html.includes('wb-hm-cell lv-1'));
   assert.ok(html.includes('id="wb-archive"'));
-  assert.ok(html.indexOf('id="ai-card"') < html.indexOf('id="wb-archive"'));
+  assert.ok(html.indexOf('id="wb-report-card"') < html.indexOf('id="wb-archive"'));
+  assert.ok(html.includes('给 AI 的学习报告') && !html.includes('id="ai-card"'));
   assert.ok(html.indexOf('id="wb-archive"') < html.indexOf('id="wb-heatmap"'));
   const empty = J.renderPage({ events: [], problems: [], status: {}, exportedAt: now });
   assert.ok(empty.includes('id="wb-heatmap"'));
@@ -297,7 +306,7 @@ test('热力图卡片与完整学习档案卡片接入日志页（顺序、转�
   const model = J.buildModel({ events, problems: [], status: {}, exportedAt: now });
   assert.ok(model.heatmap && model.heatmap.weeks.length === 12);
 });
-test('四问复盘进入 AI 分析包：Markdown / JSON 包含四项，空复盘不产生多余文本，旧记录兼容', () => {
+test('四问复盘进入学习报告：Markdown / JSON 包含四项，空复盘不产生多余文本，旧记录兼容', () => {
   const T0 = new Date(2026, 11, 22, 9).getTime();
   const problems = [{ id: '2020a1', title: 'A', tags: ['模拟'], difficulty: 'easy', set: '2020-套一' }];
   const status = { '2020a1': { ever_ac: false, verdict: 'WA', attempts: 2, total_attempts: 2, last_time: T0 } };
@@ -305,10 +314,14 @@ test('四问复盘进入 AI 分析包：Markdown / JSON 包含四项，空复盘
   const reflection = { approach: '排序 + 双指针', complexity: 'O(n log n) / O(1)', blocker: '没想到可以排序', signal: '看到两两配对先想排序' };
   const data = { events, problems, status, exportedAt: T0, appVersion: '4.0.0', mistakes: { '2020a1': { tags: ['边界'], note: '边界 n=1 没处理', reflection, updatedAt: T0 } } };
   const md = J.buildMarkdown(data);
-  assert.ok(md.includes('思路：排序 + 双指针'));
+  assert.ok(md.includes('做法：排序 + 双指针'));
   assert.ok(md.includes('复杂度：O(n log n) / O(1)'));
   assert.ok(md.includes('卡点：没想到可以排序'));
   assert.ok(md.includes('下次信号：看到两两配对先想排序'));
+  const compactMd = J.buildMarkdown({ ...data, reportMode: 'compact', includeCode: true });
+  assert.ok(compactMd.includes('精简速诊版') && compactMd.includes('做法：排序 + 双指针'));
+  assert.ok(compactMd.includes('精简模式不包含逐题证据表') && compactMd.includes('精简模式不包含最近未通过提交的代码'));
+  assert.ok(!md.includes('aiPrompt') && !compactMd.includes('undefined'));
   const json = J.buildJson(data);
   const row = json.problems.find(p => p.id === '2020a1');
   assert.deepEqual(row.mistakeReflection, reflection);
@@ -322,6 +335,6 @@ test('四问复盘进入 AI 分析包：Markdown / JSON 包含四项，空复盘
   assert.deepEqual(old.mistakes['2020a1'].reflection, { approach: '', complexity: '', blocker: '', signal: '' });
   const mdOld = J.buildMarkdown({ events, problems, status, exportedAt: T0, mistakes: { '2020a1': { tags: ['边界'], note: '旧备注' } } });
   assert.ok(mdOld.includes('备注：旧备注'));
-  assert.ok(!mdOld.includes('思路：')); assert.ok(!mdOld.includes('复杂度：')); assert.ok(!mdOld.includes('卡点：'));
+  assert.ok(!mdOld.includes('做法：')); assert.ok(!mdOld.includes('复杂度：')); assert.ok(!mdOld.includes('卡点：'));
 });
 console.log('\n' + (process.exitCode ? '学习日志校验未通过' : '学习日志校验全部通过 ✓ (' + passed + ' 项)'));

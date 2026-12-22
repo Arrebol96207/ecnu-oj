@@ -25,7 +25,7 @@ cd oj
 node tools/verify-workbench.mjs
 node tools/verify-journal.mjs
 node tools/verify-review.mjs
-node tools/verify-ai.mjs
+node tools/verify-report.mjs
 node tools/verify-update.mjs
 node tools/verify-coach.mjs
 node tools/verify-archive.mjs

@@ -77,7 +77,7 @@ Invoke-CheckNode (Join-Path $PSScriptRoot "verify-workbench.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
 Write-Output ""
-Write-Output "════════ 1.56/7 学习日志与 AI 分析包 ════════"
+Write-Output "════════ 1.56/7 学习日志与可复制学习报告 ════════"
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-journal.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
@@ -87,8 +87,8 @@ Invoke-CheckNode (Join-Path $PSScriptRoot "verify-review.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
 Write-Output ""
-Write-Output "════════ 1.58/7 AI 教练代理与诊断档案 ════════"
-Invoke-CheckNode (Join-Path $PSScriptRoot "verify-ai.mjs")
+Write-Output "════════ 1.58/7 可复制学习报告 2.0 与去内嵌 AI ════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-report.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
 Write-Output ""
