@@ -137,6 +137,9 @@ test('追问区渲染：threadOpen 才出现，快捷问题与用户文本转义
   assert.ok(on.includes('会追加保存到「诊断档案」'));
   for (const q of AI.FOLLOWUP_QUICK_QUESTIONS) assert.ok(on.includes(q.replace(/"/g, '&quot;')));
   assert.ok(!/id="wb-ai-followup-input"[^>]*disabled/.test(on));
+  const draft = AI.renderCard({ config: {}, hasKey: false, reports: [], busy: false, reply: '首轮回答', threadOpen: true, followupDraft: '<b>我的追问草稿</b>' });
+  assert.ok(draft.includes('&lt;b&gt;我的追问草稿&lt;/b&gt;')); assert.ok(!draft.includes('<b>我的追问草稿</b>'));
+  assert.ok(draft.includes('oninput="wbAiSetDraft(this.value)"'));
   const busy = AI.renderCard({ config: {}, hasKey: true, reports: [], busy: true, reply: 'x', threadOpen: true });
   assert.ok(/id="wb-ai-followup-input"[^>]*disabled/.test(busy));
   assert.ok(/onclick="wbAiFollowup\(\)"[^>]*disabled/.test(busy));
@@ -144,12 +147,12 @@ test('追问区渲染：threadOpen 才出现，快捷问题与用户文本转义
   assert.ok(!xss.includes('<img src=x'));
 });
 test('index.html 已接线：脚本、AI 卡片注入、全局函数、模板默写与帮助文案', () => {
-  for (const marker of ['js/ai-coach.js', 'aiHtml: wbAiCardHtml()', 'function wbAiCardHtml', 'function wbAiReadInputs', 'function wbAiRun', 'function wbAiAsk', 'function wbAiFollowup', 'let wbAiThread = null', 'threadOpen: !!wbAiThread', 'buildFollowupPrompt', 'wbAiThread = { context: markdown, turns: [{ question:',
+  for (const marker of ['js/ai-coach.js', 'aiHtml: wbAiCardHtml()', 'function wbAiCardHtml', 'function wbAiReadInputs', 'function wbAiRun', 'function wbAiAsk', 'function wbAiFollowup', 'let wbAiFollowupDraft = ', 'function wbAiSetDraft', 'let wbAiThread = null', 'threadOpen: !!wbAiThread', 'buildFollowupPrompt', 'wbAiThread = { context: markdown, turns: [{ question:',
     'function wbAiTest', 'function wbAiCopyReply', 'function wbAiClearKey', 'function wbAiDeleteReport', 'function wbAiClearReports', 'function wbAiPreset',
     'function wbTplSetDrill', 'function wbDrillReveal', 'function wbDrillRate', 'renderDrillLibrary', 'wbTplDrillMode = false', 'sessionStorage.setItem(\'oj-ai-key\'', 'let wbTplDrillMode = false']) {
     assert.ok(indexHtml.includes(marker), '缺少接线：' + marker);
   }
-  assert.ok(indexHtml.includes("const APP_VERSION = '4.1.0'"));
+  assert.ok(indexHtml.includes("const APP_VERSION = '4.2.0'"));
   const journalJs = fs.readFileSync(path.join(oj, 'public', 'js', 'journal.js'), 'utf8');
   assert.ok(journalJs.includes('if (data.aiHtml) html += data.aiHtml;'));
   const css = fs.readFileSync(path.join(oj, 'public', 'css', 'workbench.css'), 'utf8');

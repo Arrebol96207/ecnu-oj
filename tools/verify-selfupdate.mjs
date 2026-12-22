@@ -71,7 +71,7 @@ const child = fork(path.join(oj, 'server.js'), [], {
   cwd: oj,
   env: { ...process.env, OJ_HOST: '127.0.0.1', OJ_PORT: '0', OJ_DATA_DIR: dataDir, TEMP: scratch, TMP: scratch, TMPDIR: scratch,
     OJ_DISABLE_GXX_DISCOVERY: '1', OJ_UPDATE_API_BASE: ghBase, OJ_UPDATE_TEST_ALLOW_LOCAL_ASSET: '1',
-    OJ_EXE_LAUNCHER: fakeLauncher, OJ_EXE_UPDATE_NO_RESTART: '1' },
+    OJ_EXE_LAUNCHER: fakeLauncher, OJ_EXE_UPDATE_NO_RESTART: '1', OJ_EXE_LAUNCHER_PID: String(process.pid), OJ_EXE_UPDATE_LAUNCHER_WAIT_MS: '300' },
   stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true
 });
 let base = '';
@@ -129,9 +129,15 @@ try {
     assert.ok(!fs.existsSync(path.join(dataDir, 'updates', 'download-9.9.9.exe.part')));
   });
 
-  await test('成功更新（digest 校验）：下载 stream → 校验 → 备份旧 EXE → 原子替换当前 EXE；状态附带备份名', async () => {
+  await test('成功更新（digest 校验）：等待启动器 PID 退出 → 下载 stream → 校验 → 清理临时/旧备份 → 备份旧 EXE → 原子替换当前 EXE', async () => {
+    const updates = path.join(dataDir, 'updates'); fs.mkdirSync(updates, { recursive: true });
+    for (let i = 0; i < 5; i++) { const f = path.join(updates, 'backup-4.0.0-' + i + '.exe'); fs.writeFileSync(f, Buffer.from('fake-old-backup-' + i)); const tm = new Date(Date.now() - (10 - i) * 60000); fs.utimesSync(f, tm, tm); }
+    fs.writeFileSync(path.join(updates, 'download-old.exe'), 'x');
+    const stalePart = path.join(updates, 'stale.exe.part'); fs.writeFileSync(stalePart, 'x'); const oldT = new Date(Date.now() - 2 * 86400000); fs.utimesSync(stalePart, oldT, oldT);
+    fs.writeFileSync(path.join(updates, 'fresh.exe.part'), 'x');
     const bytes = Buffer.concat([Buffer.from('MZ'), Buffer.from('NEW-VERSION-OK-9.9.9'), crypto.randomBytes(200000)]);
     const sha = setRelease('9.9.9', bytes);
+    const t0 = Date.now();
     const r = await postApply();
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const st = await waitState(s => s.state === 'restart-requested' || s.state === 'error');
@@ -139,11 +145,14 @@ try {
     assert.equal(st.targetVersion, '9.9.9');
     assert.equal(st.receivedBytes, bytes.length);
     assert.equal(st.totalBytes, bytes.length);
-    assert.match(st.backupName, /^backup-4\.1\.0-\d+\.exe$/);
+    assert.ok(st.backupName.startsWith('backup-' + CURRENT + '-')); assert.match(st.backupName, /\d+\.exe$/);
     assert.deepEqual(fs.readFileSync(fakeLauncher), bytes);
-    const baks = backupFiles(); assert.equal(baks.length, 1);
-    assert.deepEqual(fs.readFileSync(path.join(dataDir, 'updates', baks[0])), OLD_BYTES);
+    assert.ok(Date.now() - t0 >= 250, '应等待仍存活的启动器 PID');
+    const baks = backupFiles(); assert.equal(baks.length, 3); assert.ok(baks.includes(st.backupName));
+    assert.deepEqual(fs.readFileSync(path.join(dataDir, 'updates', st.backupName)), OLD_BYTES);
     assert.ok(!fs.existsSync(path.join(dataDir, 'updates', 'download-9.9.9.exe')));
+    assert.ok(!fs.existsSync(path.join(dataDir, 'updates', 'download-old.exe')));
+    assert.ok(!fs.existsSync(stalePart)); assert.ok(fs.existsSync(path.join(dataDir, 'updates', 'fresh.exe.part')));
     const leftovers = fs.readdirSync(path.dirname(fakeLauncher)).filter(n => n.includes('update-'));
     assert.deepEqual(leftovers, []);
     assert.equal(st.canSelfUpdate, true);
@@ -162,7 +171,8 @@ try {
     assert.equal(st.state, 'restart-requested');
     assert.equal(st.targetVersion, '9.9.10');
     assert.deepEqual(fs.readFileSync(fakeLauncher), bytes);
-    assert.equal(backupFiles().length, 2);
+    assert.equal(backupFiles().length, 3);
+    assert.ok(backupFiles().includes(st.backupName));
   });
 
   await test('没有 digest 也没有 .sha256 校验文件：拒绝版内更新，不改动当前 EXE', async () => {

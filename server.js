@@ -1435,11 +1435,44 @@ async function resolveSelfUpdateSha(info) {
   }
   throw new Error('该版本没有提供可校验的 EXE 哈希，为安全起见已取消版内更新；请手动下载新版。');
 }
+async function waitForLauncherExit(timeoutMs = 8000) {
+  const pid = Number(process.env.OJ_EXE_LAUNCHER_PID);
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return true;
+  const deadline = Date.now() + Math.max(0, Math.min(30000, Number(timeoutMs) || 0));
+  while (Date.now() < deadline) {
+    let alive = true;
+    try { process.kill(pid, 0); } catch (e) { alive = !!(e && e.code === 'EPERM'); }
+    if (!alive) return true;
+    await delay(200);
+  }
+  try { process.kill(pid, 0); return false; } catch (e) { return !(e && e.code === 'EPERM'); }
+}
+function pruneUpdateBackups(dir, keep = 3) {
+  try {
+    const files = fs.readdirSync(dir).filter(name => /^backup-.*\.exe$/i.test(name)).map(name => {
+      let mtimeMs = 0; try { mtimeMs = fs.statSync(path.join(dir, name)).mtimeMs; } catch {}
+      return { name, mtimeMs };
+    }).sort((a, b) => b.mtimeMs - a.mtimeMs);
+    for (const item of files.slice(Math.max(0, keep))) { try { fs.rmSync(path.join(dir, item.name), { force: true }); } catch {} }
+  } catch {}
+}
+function cleanupUpdatesDir(dir) {
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name);
+      if (/^download-.*\.exe$/i.test(name)) { try { fs.rmSync(full, { force: true }); } catch {} }
+      else if (/\.exe\.part$/i.test(name)) {
+        try { if (Date.now() - fs.statSync(full).mtimeMs > 24 * 60 * 60 * 1000) fs.rmSync(full, { force: true }); } catch {}
+      }
+    }
+  } catch {}
+  pruneUpdateBackups(dir, 3);
+}
 async function startSelfUpdate() {
   if (selfUpdateBusy) return;
   selfUpdateBusy = true;
   selfUpdateState = { state: 'checking', targetVersion: '', receivedBytes: 0, totalBytes: 0, error: '', detail: '', updatedAt: Date.now() };
-  let downloadPath = null, partPath = null, stagingPath = null, backupPath = null;
+  let downloadPath = null, partPath = null, stagingPath = null, backupPath = null, applied = false;
   try {
     const launcherEnv = process.env.OJ_EXE_LAUNCHER;
     if (!launcherEnv) throw new Error('当前是源码 / 浏览器运行方式，不支持版内直接更新；请手动下载新版。');
@@ -1455,6 +1488,7 @@ async function startSelfUpdate() {
     selfUpdateSet({ state: 'downloading', targetVersion, totalBytes, receivedBytes: 0, detail: '正在下载新版 EXE…' });
     const updatesDir = path.join(DATA_DIR, 'updates');
     fs.mkdirSync(updatesDir, { recursive: true });
+    cleanupUpdatesDir(updatesDir);
     const safeVer = String(targetVersion).replace(/[^\w.-]/g, '_');
     partPath = path.join(updatesDir, 'download-' + safeVer + '.exe.part');
     downloadPath = path.join(updatesDir, 'download-' + safeVer + '.exe');
@@ -1493,15 +1527,19 @@ async function startSelfUpdate() {
     fs.copyFileSync(downloadPath, stagingPath);
     const verifyHash = crypto.createHash('sha256').update(fs.readFileSync(stagingPath)).digest('hex');
     if (verifyHash !== expectedSha) throw new Error('写入替换文件时校验失败，已取消更新（当前程序未改动）。');
+    // 先等外层 C# 启动器完成对子进程的 5 秒等待并退出，避免不必要的 EXE 占用重试；仍保留 rename 重试兜底。
+    selfUpdateSet({ detail: '等待外层启动器退出后替换程序文件…' });
+    await waitForLauncherExit(Math.max(0, Number(process.env.OJ_EXE_UPDATE_LAUNCHER_WAIT_MS) || 8000));
     let replaced = false, lastErr = null;
     // 外层启动器可能在引擎启动后还等待最多 5 秒才退出；Windows 会短时间拒绝替换正在运行的 EXE，所以这里充分重试。
     for (let attempt = 0; attempt < 24 && !replaced; attempt++) {
-      try { fs.renameSync(stagingPath, launcherPath); replaced = true; }
+      try { fs.renameSync(stagingPath, launcherPath); replaced = true; applied = true; }
       catch (e) { lastErr = e; await delay(Math.min(900, 300 + attempt * 60)); }
     }
     if (!replaced) throw new Error('无法替换当前 EXE：' + (lastErr && lastErr.message ? lastErr.message : '文件被占用') + '。当前程序未改动；可关闭占用程序后重试，或手动下载新版。');
     stagingPath = null;
-    try { fs.rmSync(downloadPath, { force: true }); } catch {}
+    for (let i = 0; i < 5 && fs.existsSync(downloadPath); i++) { try { fs.rmSync(downloadPath, { force: true }); } catch {} if (fs.existsSync(downloadPath)) await delay(120); }
+    pruneUpdateBackups(updatesDir, 3);
     selfUpdateSet({ state: 'restarting', targetVersion, receivedBytes: received, totalBytes: totalBytes || received, detail: '已替换为新版 EXE，正在重启服务…', backupName: path.basename(backupPath) });
     if (process.env.OJ_EXE_UPDATE_NO_RESTART === '1') { selfUpdateSet({ state: 'restart-requested' }); selfUpdateBusy = false; return; }
     let child;
@@ -1518,6 +1556,7 @@ async function startSelfUpdate() {
   } catch (error) {
     if (partPath) { try { fs.rmSync(partPath, { force: true }); } catch {} }
     if (stagingPath) { try { fs.rmSync(stagingPath, { force: true }); } catch {} }
+    if (downloadPath && !applied) { try { fs.rmSync(downloadPath, { force: true }); } catch {} }
     selfUpdateFail(error);
   }
 }
@@ -1958,6 +1997,8 @@ server.on('error', e => {
   process.exit(1);
 });
 
+try { cleanupUpdatesDir(path.join(DATA_DIR, 'updates')); } catch {}
+for (const ms of [2500, 9000]) { try { const t = setTimeout(() => { try { cleanupUpdatesDir(path.join(DATA_DIR, 'updates')); } catch {} }, ms); if (t.unref) t.unref(); } catch {} }
 server.listen(PORT, HOST, () => {
   const boundPort = server.address().port;
   localHosts.add(HOST + ':' + boundPort);

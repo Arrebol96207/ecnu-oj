@@ -153,7 +153,7 @@ test('备份白名单：customCases 可导出 / 导入，非法内容报错，�
 });
 
 test('页面接线：testcases 脚本、用例本容器、交互函数与样式', () => {
-  for (const marker of ['js/testcases.js', 'id="wb-casebook"', 'function wbRenderCasebook()', 'function wbCaseSave()', 'function wbCaseDelete(', 'function wbCaseLoad(', 'function wbCaseRunAll()', 'function wbCaseRunOne(', 'function wbCaseRunSet(', '/api/run/', 'wbCaseJudge(', 'OJTestCases.addCase', 'OJTestCases.removeCase', 'OJOutput.outputMismatch']) {
+  for (const marker of ['js/testcases.js', 'id="wb-casebook"', 'function wbRenderCasebook()', 'function wbCaseSave()', 'function wbCaseDelete(', 'function wbCaseLoad(', 'function wbCaseRunAll()', 'function wbCaseRunOne(', 'function wbCaseRunSet(', '/api/run/', 'wbCaseJudge(', 'wbCaseCodeHash', 'wbCaseSyncStale', 'wb-case-stale', '旧代码结果', 'OJTestCases.addCase', 'OJTestCases.removeCase', 'OJOutput.outputMismatch']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
   for (const marker of ['.wb-casebook', '.wb-case-row', '.wb-case-result.ok', '.wb-case-result.bad']) assert.ok(css.includes(marker), 'workbench.css 缺少：' + marker);

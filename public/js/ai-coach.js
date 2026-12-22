@@ -200,7 +200,7 @@
       const quick = FOLLOWUP_QUICK_QUESTIONS.map(q => '<button type="button" class="tchip wb-ai-quick" data-question="' + esc(q) + '" onclick="wbAiAsk(this.dataset.question)"' + disabled + '>' + esc(q) + '</button>').join('');
       html += '<div class="wb-ai-followup" id="wb-ai-followup"><div class="wb-ai-reply-head"><b>继续追问</b><span class="wb-muted">回答会追加保存到「诊断档案」</span></div>' +
         '<div class="wb-ai-followup-quick">' + quick + '</div>' +
-        '<textarea id="wb-ai-followup-input" class="wb-ai-followup-input" rows="3" maxlength="1000" placeholder="继续追问，例如：为什么我这类题总错？请结合上面的数据给我一个 7 天可执行计划。" aria-label="继续追问 AI 教练"' + disabled + '></textarea>' +
+        '<textarea id="wb-ai-followup-input" class="wb-ai-followup-input" rows="3" maxlength="1000" oninput="wbAiSetDraft(this.value)" placeholder="继续追问，例如：为什么我这类题总错？请结合上面的数据给我一个 7 天可执行计划。" aria-label="继续追问 AI 教练"' + disabled + '>' + esc(d.followupDraft || '') + '</textarea>' +
         '<div class="wb-ai-actions"><button type="button" class="primary" onclick="wbAiFollowup()"' + disabled + '>发送追问</button><span class="wb-muted">对话上下文只在当前页面会话内保留</span></div>' +
         '<div class="wb-muted wb-ai-hint">追问沿用本次分析包；API Key 仍只在本页会话，不写入记录或备份。刷新后旧对话上下文不再保留，但每次回答都会保存到下方的诊断档案。</div></div>';
     }

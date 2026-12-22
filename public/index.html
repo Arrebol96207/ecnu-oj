@@ -3513,6 +3513,7 @@ async function runCustom(){
 let wbCaseBusy = false, wbCaseBusyId = '';
 let wbCaseResults = Object.create(null);
 let wbCaseMessage = '';
+function wbCaseCodeHash(code){ let h = 2166136261; const s = String(code == null ? '' : code); for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
 function wbCaseStorage(){ try { return window.localStorage; } catch { return null; } }
 function wbCaseProblemId(){ return problemNavigation.problemId || ''; }
 function wbCaseFind(id, caseId){ return OJTestCases.casesForProblem(wbCaseStorage(), id).find(c => c.id === caseId) || null; }
@@ -3524,13 +3525,17 @@ function wbRenderCasebook(){
   if (!id){ box.innerHTML = ''; return; }
   const cases = OJTestCases.casesForProblem(wbCaseStorage(), id);
   const busy = wbCaseBusy && wbCaseBusyId === id;
+  const currentCodeHash = wbCaseCodeHash(document.getElementById('code')?.value || '');
+  const anyStale = cases.some(item => { const r = wbCaseResults[id + ':' + item.id]; return r && !r.running && r.codeHash && r.codeHash !== currentCodeHash; });
   const rows = cases.map(item => {
     const key = id + ':' + item.id;
     const r = wbCaseResults[key];
     let status = '';
     if (r){
-      const cls = r.running ? 'skip' : (r.verdict === 'pass' ? 'ok' : r.verdict === 'skip' ? 'skip' : 'bad');
-      const label = r.running ? '运行中…' : (r.verdict === 'pass' ? '通过 ✓' : r.verdict === 'skip' ? '未判定' : (r.verdict === 'fail' ? '失败' : '已运行'));
+      const stale = !r.running && r.codeHash && r.codeHash !== currentCodeHash;
+      const cls = r.running ? 'skip' : stale ? 'skip' : (r.verdict === 'pass' ? 'ok' : r.verdict === 'skip' ? 'skip' : 'bad');
+      const baseLabel = r.running ? '运行中…' : (r.verdict === 'pass' ? '通过 ✓' : r.verdict === 'skip' ? '未判定' : (r.verdict === 'fail' ? '失败' : '已运行'));
+      const label = stale ? '旧代码结果 · ' + baseLabel : baseLabel;
       status = '<div class="wb-case-result ' + cls + '">' + label + (r.detail ? ' · ' + esc(r.detail) : '') + '</div>' +
         (r.preview ? '<pre class="wb-case-out">' + esc(r.preview) + '</pre>' : '');
     }
@@ -3546,7 +3551,21 @@ function wbRenderCasebook(){
     '<textarea id="wb-case-expected" rows="2" spellcheck="false" placeholder="期望输出（可选；填了会与运行输出比较）" aria-label="期望输出"></textarea>' +
     '<button type="button" class="tchip" onclick="wbCaseSave()"' + (busy ? ' disabled' : '') + '>保存当前输入为新用例</button></div>' +
     '<div class="wb-case-msg" id="wb-case-msg" role="status">' + esc(wbCaseMessage) + '</div>' +
+    '<div class="wb-case-stale' + (anyStale ? '' : ' hidden') + '" id="wb-case-stale" role="status">代码已修改，下面的结果对应旧代码，请重新运行。</div>' +
     (cases.length ? '<div class="wb-case-list">' + rows + '</div>' : '<div class="wb-case-empty wb-muted">还没有自定义用例：把上面的自测输入改成一个边界样例，填个名字和期望输出，再点保存。</div>');
+}
+function wbCaseSyncStale(){
+  const id = wbCaseProblemId(); const box = document.getElementById('wb-casebook'); if (!id || !box) return;
+  const current = wbCaseCodeHash(document.getElementById('code')?.value || ''); let anyStale = false;
+  box.querySelectorAll('.wb-case-row').forEach(row => {
+    const r = wbCaseResults[id + ':' + row.dataset.caseId]; const el = row.querySelector('.wb-case-result');
+    if (!r || !el || r.running || !r.codeHash) return;
+    const stale = r.codeHash !== current; if (stale) anyStale = true;
+    el.classList.toggle('skip', stale || r.verdict === 'skip'); el.classList.toggle('ok', !stale && r.verdict === 'pass'); el.classList.toggle('bad', !stale && r.verdict !== 'pass' && r.verdict !== 'skip');
+    const baseLabel = r.verdict === 'pass' ? '通过 ✓' : r.verdict === 'skip' ? '未判定' : (r.verdict === 'fail' ? '失败' : '已运行');
+    el.textContent = (stale ? '旧代码结果 · ' : '') + baseLabel + (r.detail ? ' · ' + r.detail : '');
+  });
+  const banner = document.getElementById('wb-case-stale'); if (banner) banner.classList.toggle('hidden', !anyStale);
 }
 function wbCaseSave(){
   const id = wbCaseProblemId(); if (!id) return;
@@ -3600,16 +3619,17 @@ async function wbCaseRunSet(ids){
   const cases = OJTestCases.casesForProblem(wbCaseStorage(), id);
   const target = cases.filter(c => ids.includes(c.id));
   if (!target.length) return;
+  const codeHash = wbCaseCodeHash(code);
   wbCaseBusy = true; wbCaseBusyId = id; wbCaseMessage = '';
   try {
     for (const item of target){
       const key = id + ':' + item.id;
-      wbCaseResults[key] = { running: true };
+      wbCaseResults[key] = { running: true, codeHash };
       if (wbCaseProblemId() === id) wbRenderCasebook();
       try {
         const result = await apiJson('/api/run/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, input: item.input }) });
-        wbCaseResults[key] = wbCaseJudge(result || {}, item.expected);
-      } catch (e){ wbCaseResults[key] = { verdict: 'fail', detail: '请求失败：' + (e.message || e), preview: '' }; }
+        wbCaseResults[key] = { ...wbCaseJudge(result || {}, item.expected), codeHash };
+      } catch (e){ wbCaseResults[key] = { verdict: 'fail', detail: '请求失败：' + (e.message || e), preview: '', codeHash }; }
       if (wbCaseProblemId() === id) wbRenderCasebook();
     }
     if (wbCaseProblemId() === id){
@@ -3967,7 +3987,7 @@ function setupEditor(){
   const ta = document.getElementById('code');
   if (ta.dataset.ready) return;
   ta.dataset.ready = '1';
-  ta.addEventListener('input', () => { journalCodeEdit(); syncEditor(); });
+  ta.addEventListener('input', () => { journalCodeEdit(); syncEditor(); if (typeof wbCaseSyncStale === 'function') wbCaseSyncStale(); });
   ta.addEventListener('click', syncEditor);
   ta.addEventListener('keyup', syncEditor);
   ta.addEventListener('selectionchange', syncEditor);
@@ -5329,7 +5349,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与 AI 诊断：事件记录 + 页面 ── */
-const APP_VERSION = '4.1.0';
+const APP_VERSION = '4.2.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -5340,6 +5360,8 @@ let wbAiStatus = '';
 let wbAiError = '';
 let wbAiKey = '';
 let wbAiThread = null;
+let wbAiFollowupDraft = '';
+function wbAiSetDraft(value){ wbAiFollowupDraft = typeof value === 'string' ? value.slice(0, 1000) : ''; }
 try { wbAiKey = sessionStorage.getItem('oj-ai-key') || ''; } catch {}
 
 function journalRecord(kind, fields){
@@ -5376,10 +5398,11 @@ function journalCodeEdit(){
 
 /* ── 错因标签与间隔复习 ── */
 function wbMistakeRecord(id){
-  return OJReview.readMistakes(window.localStorage)[id] || {tags: [], note: '', reflection: {approach: '', complexity: '', blocker: '', signal: ''}};
+  try { return OJReview.readMistakes(window.localStorage)[id] || {tags: [], note: '', reflection: {approach: '', complexity: '', blocker: '', signal: ''}}; }
+  catch { return {tags: [], note: '', reflection: {approach: '', complexity: '', blocker: '', signal: ''}}; }
 }
 function wbReviewQueueItem(id){
-  return OJReview.readReviewQueue(window.localStorage)[id] || null;
+  try { return OJReview.readReviewQueue(window.localStorage)[id] || null; } catch { return null; }
 }
 function wbReviewStatusText(item){
   if (!item) return '未加入复习队列';
@@ -5440,7 +5463,8 @@ function wbSaveMistakeReflection(id){
   if (!activeScope) return;
   const fields = {};
   activeScope.querySelectorAll('[data-reflection-field]').forEach(el => { fields[el.dataset.reflectionField] = el.value; });
-  const r = OJReview.setMistakeReflection(window.localStorage, id, fields, Date.now());
+  let storage = null; try { storage = window.localStorage; } catch {}
+  const r = OJReview.setMistakeReflection(storage, id, fields, Date.now());
   if (!r.ok){
     scopes.forEach(sc => { const st = sc.querySelector('.reflection-status'); if (st) st.textContent = '保存失败：浏览器存储不可用或已满，本次四问未保存。'; });
     return;
@@ -5757,7 +5781,7 @@ function wbAiCardHtml(){
     config: OJAI.readConfig(window.localStorage),
     hasKey: !!wbAiKey,
     reports: OJAI.readReports(window.localStorage),
-    busy: wbAiBusy, status: wbAiStatus, reply: wbAiReply, error: wbAiError, threadOpen: !!wbAiThread
+    busy: wbAiBusy, status: wbAiStatus, reply: wbAiReply, error: wbAiError, threadOpen: !!wbAiThread, followupDraft: wbAiFollowupDraft
   });
 }
 function wbAiReadInputs(){
@@ -5826,7 +5850,7 @@ async function wbAiRun(){
   if (wbAiBusy) return;
   const inp = wbAiReadInputs();
   if (!inp.ok){ wbAiStatus = ''; wbAiError = inp.error; wbRenderJournal(); return; }
-  wbAiBusy = true; wbAiStatus = '正在整理分析包…'; wbAiError = ''; wbAiReply = ''; wbAiThread = null; wbRenderJournal();
+  wbAiBusy = true; wbAiStatus = '正在整理分析包…'; wbAiError = ''; wbAiReply = ''; wbAiThread = null; wbAiFollowupDraft = ''; wbRenderJournal();
   try {
     const ctx = await wbJournalBuildContext();
     const markdown = OJJournal.buildMarkdown(ctx);
@@ -5874,6 +5898,7 @@ async function wbAiAsk(question){
     wbAiThread.turns.push({ question: q, answer: data.content });
     if (wbAiThread.turns.length > OJAI.FOLLOWUP_MAX_HISTORY_TURNS) wbAiThread.turns = wbAiThread.turns.slice(-OJAI.FOLLOWUP_MAX_HISTORY_TURNS);
     wbAiReply = data.content;
+    wbAiFollowupDraft = '';
     const saved = OJAI.saveReport(window.localStorage, {
       model: data.model || inp.model, providerHost: OJAI.providerHostOf(inp.baseUrl), content: data.content
     }, Date.now());
@@ -5888,7 +5913,9 @@ async function wbAiAsk(question){
 }
 function wbAiFollowup(){
   const el = document.getElementById('wb-ai-followup-input');
-  wbAiAsk(el ? el.value : '');
+  const value = el ? el.value : '';
+  wbAiFollowupDraft = value;
+  wbAiAsk(value);
 }async function wbAiCopyReply(){
   if (!wbAiReply) return;
   let copied = false;
@@ -6049,7 +6076,7 @@ async function startSelfUpdate(){
 async function wbSelfUpdatePoll(){
   const target = (wbUpdateState.info && wbUpdateState.info.latestVersion) || (wbUpdateInfoVersionFromStatus()) || '';
   const started = Date.now();
-  const maxMs = 100000;
+  const maxMs = 240000;
   let sawRestarting = false;
   while (wbSelfUpdateActive && Date.now() - started < maxMs) {
     await new Promise(resolve => setTimeout(resolve, 600));
@@ -6089,7 +6116,7 @@ async function wbSelfUpdatePoll(){
   }
   if (wbSelfUpdateActive) {
     wbSelfUpdateActive = false;
-    wbSelfUpdateStatus = {state: 'error', error: '等待版内更新完成超时。若程序已替换，请手动刷新页面或重新打开工作台；否则可重试自动更新或手动下载新版。'};
+    wbSelfUpdateStatus = {state: 'error', error: '等待版内更新完成超时。更新可能仍在后台进行，请稍候刷新页面或重新打开工作台确认版本；仍未更新可重试自动更新或手动下载新版。'};
     wbUpdateShowToast('selfupdate');
     wbUpdateRenderEntry();
   }
@@ -6138,6 +6165,7 @@ async function wbUpdateCheck(manual){
   else wbUpdateHideToast();
 }
 function onUpdateEntryClick(){
+  if (wbSelfUpdateActive){ wbUpdateShowToast('selfupdate'); return; }
   if (wbUpdateState.status === 'checking') return;
   if (wbUpdateState.status === 'available' && wbUpdateState.info && wbUpdateState.info.hasUpdate){
     wbUpdateShowToast('available');

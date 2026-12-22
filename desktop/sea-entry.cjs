@@ -122,6 +122,7 @@ function openBrowser(url) {
 async function main() {
   fs.mkdirSync(dataDir, { recursive: true });
   const manifest = readManifest();
+  const isSelfUpdateRestart = process.env.OJ_EXE_UPDATE_RESTART === '1';
   const preferred = Number(process.env.OJ_EXE_PORT) || readSavedPort() || PREFERRED_PORT;
   const existing = await probeInstance(preferred);
   if (existing) {
@@ -136,7 +137,7 @@ async function main() {
         if (!cur) break;
         if (cur.version === manifest.version) {
           log('self-update restart: new version already running');
-          openBrowser('http://127.0.0.1:' + preferred + '/#home');
+          if (!isSelfUpdateRestart) openBrowser('http://127.0.0.1:' + preferred + '/#home');
           tookOver = true;
           break;
         }
@@ -145,7 +146,7 @@ async function main() {
       if (await probeInstance(preferred)) fail('旧版本服务仍在运行，无法完成版内更新；请关闭旧工作台后重新打开。');
     } else {
       log('existing ecnu-oj app on port ' + preferred + ' v' + (existing.version || '?') + ', opening browser only');
-      openBrowser('http://127.0.0.1:' + preferred + '/#home');
+      if (!isSelfUpdateRestart) openBrowser('http://127.0.0.1:' + preferred + '/#home');
       process.exit(0);
     }
   }
@@ -185,7 +186,9 @@ async function main() {
   }
   if (!ready) fail('本地判题服务未能在 20 秒内就绪，请查看日志：' + logFile);
   log('server ready');
-  openBrowser('http://127.0.0.1:' + port + '/#home');
+  // 版内更新重启时旧页面已经在轮询新版本并会自动刷新；再开浏览器窗口会重复多开一个窗口。
+  if (!isSelfUpdateRestart) openBrowser('http://127.0.0.1:' + port + '/#home');
+  else log('self-update restart: server ready; existing page will reload automatically');
 }
 
 main().catch(error => fail(error && error.stack ? error.stack : String(error)));

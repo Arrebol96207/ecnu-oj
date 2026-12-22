@@ -143,6 +143,7 @@ class EcncLauncher
         try { info.EnvironmentVariables["NODE_NO_WARNINGS"] = "1"; } catch { }
         try { info.EnvironmentVariables["OJ_EXE_DATA_DIR"] = root; } catch { }
         try { info.EnvironmentVariables["OJ_EXE_LAUNCHER"] = Assembly.GetExecutingAssembly().Location; } catch { }
+        try { info.EnvironmentVariables["OJ_EXE_LAUNCHER_PID"] = Process.GetCurrentProcess().Id.ToString(); } catch { }
 
         Process child = Process.Start(info);
         if (child == null) throw new Exception("无法启动内置本地服务进程。");

@@ -669,3 +669,7 @@ html[data-theme="dark"] .wb-tpl-card[open]{border-color:#3b5f8e}
 .update-toast-box.self-updating .update-toast-icon{animation:update-spin 1.6s linear infinite}
 @keyframes update-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.update-toast-box.self-updating .update-toast-icon{animation:none}}
+
+/* ── v4.2：自定义用例 stale 提示 ── */
+.wb-case-stale{font-size:12px;line-height:1.5;color:var(--wb-warn);background:color-mix(in srgb,var(--wb-warn) 10%,var(--wb-card));border:1px solid color-mix(in srgb,var(--wb-warn) 35%,var(--wb-line));border-radius:7px;padding:6px 9px;margin:6px 0}
+.wb-case-stale.hidden{display:none}
