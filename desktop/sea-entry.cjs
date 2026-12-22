@@ -70,14 +70,15 @@ function extractRuntime(manifest) {
   return runtimeDir;
 }
 
-async function probeApp(port) {
+async function probeInstance(port) {
   try {
     const res = await fetch('http://127.0.0.1:' + port + '/api/instance', { signal: AbortSignal.timeout(900) });
-    if (!res.ok) return false;
+    if (!res.ok) return null;
     const data = await res.json();
-    return !!(data && data.app === 'ecnu-oj');
-  } catch { return false; }
+    return data && data.app === 'ecnu-oj' ? data : null;
+  } catch { return null; }
 }
+async function probeApp(port) { return !!(await probeInstance(port)); }
 function portAvailable(port) {
   return new Promise(resolve => {
     const server = net.createServer();
@@ -122,10 +123,31 @@ async function main() {
   fs.mkdirSync(dataDir, { recursive: true });
   const manifest = readManifest();
   const preferred = Number(process.env.OJ_EXE_PORT) || readSavedPort() || PREFERRED_PORT;
-  if (await probeApp(preferred)) {
-    log('existing ecnu-oj app on port ' + preferred + ', opening browser only');
-    openBrowser('http://127.0.0.1:' + preferred + '/#home');
-    process.exit(0);
+  const existing = await probeInstance(preferred);
+  if (existing) {
+    // 版内更新重启：旧版本服务稍后会退出，新版引擎必须等同一个端口释放后接管，而不是复用旧服务。
+    if (process.env.OJ_EXE_UPDATE_RESTART === '1' && existing.version && existing.version !== manifest.version) {
+      log('self-update restart: waiting for old v' + existing.version + ' on port ' + preferred + ' to exit');
+      const waitDeadline = Date.now() + 25000;
+      let tookOver = false;
+      while (Date.now() < waitDeadline) {
+        await new Promise(resolve => setTimeout(resolve, 250));
+        const cur = await probeInstance(preferred);
+        if (!cur) break;
+        if (cur.version === manifest.version) {
+          log('self-update restart: new version already running');
+          openBrowser('http://127.0.0.1:' + preferred + '/#home');
+          tookOver = true;
+          break;
+        }
+      }
+      if (tookOver) process.exit(0);
+      if (await probeInstance(preferred)) fail('旧版本服务仍在运行，无法完成版内更新；请关闭旧工作台后重新打开。');
+    } else {
+      log('existing ecnu-oj app on port ' + preferred + ' v' + (existing.version || '?') + ', opening browser only');
+      openBrowser('http://127.0.0.1:' + preferred + '/#home');
+      process.exit(0);
+    }
   }
   let port = preferred;
   if (!(await portAvailable(port))) {

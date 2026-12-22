@@ -82,26 +82,56 @@
         '<div class="update-toast-title">检查更新失败</div><div class="update-toast-note">' + esc(d.message || '暂时无法连接 GitHub，稍后可以再试。') + '</div>' +
         '<div class="update-toast-actions"><button type="button" class="tchip" onclick="manualUpdateCheck()">重试</button><button type="button" class="tchip" onclick="hideUpdateToast()">关闭</button></div></div></div>';
     }
+    if (mode === 'selfupdate') {
+      const st = d.updateState || {};
+      const state = st.state || 'checking';
+      const latest = esc(st.targetVersion || info.latestVersion || '');
+      const releaseUrl = allowedUrl(info.releaseUrl) ? info.releaseUrl : '';
+      const downloadUrl = allowedUrl(info.downloadUrl) ? info.downloadUrl : '';
+      if (state === 'error') {
+        return '<div class="update-toast-box self-updating"><div class="update-toast-icon warn" aria-hidden="true">!</div><div class="update-toast-main">' +
+          '<div class="update-toast-title">版内更新未完成</div><div class="update-toast-note">' + esc(st.error || d.message || '更新失败，请重试或手动下载新版。') + '</div>' +
+          '<div class="update-toast-actions">' +
+          (info.selfUpdate ? '<button type="button" class="primary update-toast-primary" onclick="startSelfUpdate()">重试自动更新</button>' : '') +
+          (downloadUrl ? '<a class="tchip update-toast-link" href="' + esc(downloadUrl) + '" target="_blank" rel="noopener noreferrer">手动下载新版</a>' : '') +
+          (releaseUrl ? '<a class="tchip update-toast-link" href="' + esc(releaseUrl) + '" target="_blank" rel="noopener noreferrer">更新说明</a>' : '') +
+          '<button type="button" class="tchip" onclick="hideUpdateToast()">关闭</button></div></div></div>';
+      }
+      const labels = { idle: '准备更新…', checking: '正在准备更新…', downloading: '正在下载新版 EXE…', verifying: '下载完成，正在校验 SHA256…', applying: '校验通过，正在备份并替换当前 EXE…', restarting: '正在重启并切换到新版本…', 'restart-requested': '已替换新版，等待重启…' };
+      const notes = { checking: '正在向 GitHub 确认最新版本与校验信息…', downloading: '下载完成后会自动校验并替换当前 EXE，请保持页面打开。', verifying: '正在核对 SHA256 与文件格式。', applying: '即将自动重启；学习数据保存在本机，不会丢失。', restarting: '服务重启后页面会自动重新加载；若没有自动跳转，请稍等几秒后手动刷新。', 'restart-requested': '新版已准备好，请重新打开工作台。' };
+      const received = Number(st.receivedBytes) || 0, total = Number(st.totalBytes) || 0;
+      const percent = total > 0 ? Math.max(0, Math.min(100, Math.round(received / total * 100))) : null;
+      const showBar = state === 'downloading' || state === 'verifying' || state === 'applying';
+      const progressText = state === 'downloading' && total > 0 ? ' · ' + (received / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB（' + percent + '%）' : (state === 'downloading' && percent !== null ? ' · ' + percent + '%' : '');
+      const bar = showBar ? '<div class="update-progress" role="progressbar" aria-label="更新进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + (percent == null ? (state === 'verifying' || state === 'applying' ? 100 : 0) : percent) + '"><i style="width:' + (percent == null ? (state === 'verifying' || state === 'applying' ? 100 : 0) : percent) + '%"></i></div>' : '';
+      return '<div class="update-toast-box self-updating"><div class="update-toast-icon" aria-hidden="true">↻</div><div class="update-toast-main">' +
+        '<div class="update-toast-title">正在版内更新' + (latest ? ' <b>v' + latest + '</b>' : '') + '</div>' +
+        '<div class="update-toast-note">' + esc((labels[state] || '正在处理更新…') + progressText) + '</div>' + bar +
+        '<div class="update-toast-note">' + esc(notes[state] || '请稍候…') + '</div></div></div>';
+    }
     // available
     const latest = esc(info.latestVersion || '');
     const releaseUrl = allowedUrl(info.releaseUrl) ? info.releaseUrl : '';
     const downloadUrl = allowedUrl(info.downloadUrl) ? info.downloadUrl : '';
     const primaryHref = downloadUrl || releaseUrl;
+    const selfUpdate = !!info.selfUpdate;
     const meta = ['当前 v' + current];
     if (info.releaseName) meta.push(esc(info.releaseName));
     const date = fmtDate(info.publishedAt);
     if (date) meta.push(esc(date));
+    if (selfUpdate) meta.push('支持版内直接更新（自动校验并重启）');
     return '<div class="update-toast-box"><div class="update-toast-icon" aria-hidden="true">↑</div><div class="update-toast-main">' +
       '<div class="update-toast-title">发现新版本 <b>v' + latest + '</b></div>' +
       '<div class="update-toast-note">' + meta.join(' · ') + '</div>' +
       '<div class="update-toast-actions">' +
-      (primaryHref ? '<a class="primary update-toast-primary" href="' + esc(primaryHref) + '" target="_blank" rel="noopener noreferrer">' + (downloadUrl ? '下载新版' : '查看发布页') + '</a>' : '') +
-      (releaseUrl ? '<a class="tchip update-toast-link" href="' + esc(releaseUrl) + '" target="_blank" rel="noopener noreferrer">' + (downloadUrl ? '更新说明' : '打开发布页') + '</a>' : '') +
+      (selfUpdate ? '<button type="button" class="primary update-toast-primary" onclick="startSelfUpdate()">立即更新</button>' : '') +
+      (selfUpdate && downloadUrl ? '<a class="tchip update-toast-link" href="' + esc(downloadUrl) + '" target="_blank" rel="noopener noreferrer">手动下载</a>' : '') +
+      (!selfUpdate && primaryHref ? '<a class="primary update-toast-primary" href="' + esc(primaryHref) + '" target="_blank" rel="noopener noreferrer">' + (downloadUrl ? '下载新版' : '查看发布页') + '</a>' : '') +
+      (releaseUrl ? '<a class="tchip update-toast-link" href="' + esc(releaseUrl) + '" target="_blank" rel="noopener noreferrer">' + (downloadUrl && !selfUpdate ? '更新说明' : (selfUpdate ? '更新说明' : '打开发布页')) + '</a>' : '') +
       '<button type="button" class="tchip" onclick="ignoreUpdateVersion()">忽略此版本</button>' +
       '<button type="button" class="update-toast-close" aria-label="关闭更新提示" onclick="hideUpdateToast()">×</button>' +
       '</div></div></div>';
   }
-
   const api = { PREFS_KEY, DEFAULT_PREFS, sanitizePrefs, readPrefs, writePrefs, parseVersion, compareVersions, isNewer, allowedUrl, fmtDate, renderToast };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.OJUpdate = api;

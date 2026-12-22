@@ -5,6 +5,7 @@ const http = require('http');
 const net = require('node:net');
 const { once } = require('node:events');
 const { setTimeout: delay } = require('node:timers/promises');
+const { Readable } = require('node:stream');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -1336,6 +1337,8 @@ function safeUpdateAssetUrl(url) {
   try {
     const u = new URL(url);
     if (u.protocol === 'https:' && u.hostname === 'github.com' && u.pathname.startsWith('/' + UPDATE_REPO + '/releases/download/')) return u.toString();
+    // 仅自动化测试可显式放开本机 mock 资产地址；默认严格只接受 GitHub Release 下载 URL。
+    if (process.env.OJ_UPDATE_TEST_ALLOW_LOCAL_ASSET === '1' && u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost')) return u.toString();
   } catch {}
   return null;
 }
@@ -1365,24 +1368,43 @@ async function fetchLatestUpdate() {
   const latestVersion = tag.replace(/^v/i, '');
   const cmp = compareUpdateVersions(latestVersion, VERSION);
   if (cmp === null) return { ...base, ok: false, error: '无法比较版本号（当前 ' + VERSION + '，最新 ' + tag + '）。' };
-  let exeUrl = null, zipUrl = null;
+  let exeUrl = null, zipUrl = null, exeAsset = null, checksumUrl = null;
   const assets = Array.isArray(data.assets) ? data.assets : [];
   for (const asset of assets) {
     if (!asset || typeof asset.name !== 'string' || !asset.browser_download_url) continue;
     const safe = safeUpdateAssetUrl(asset.browser_download_url);
     if (!safe) continue;
-    if (!exeUrl && /\.exe$/i.test(asset.name)) exeUrl = safe;
+    if (!exeAsset && /\.exe$/i.test(asset.name)) { exeAsset = asset; exeUrl = safe; }
     if (!zipUrl && /\.zip$/i.test(asset.name)) zipUrl = safe;
-    if (exeUrl && zipUrl) break;
   }
+  if (exeAsset) {
+    for (const asset of assets) {
+      if (asset && asset.name === exeAsset.name + '.sha256' && asset.browser_download_url) {
+        const safe = safeUpdateAssetUrl(asset.browser_download_url);
+        if (safe) { checksumUrl = safe; break; }
+      }
+    }
+  }
+  let exeSha256 = null;
+  if (exeAsset && typeof exeAsset.digest === 'string') {
+    const m = exeAsset.digest.match(/^sha256:([0-9a-fA-F]{64})$/);
+    if (m) exeSha256 = m[1].toLowerCase();
+  }
+  const exeSize = exeAsset && Number.isSafeInteger(exeAsset.size) && exeAsset.size > 0 ? exeAsset.size : null;
   const downloadUrl = exeUrl || zipUrl || null;
+  const desktopLauncher = typeof process.env.OJ_EXE_LAUNCHER === 'string' && !!process.env.OJ_EXE_LAUNCHER;
   return {
     ...base, latestVersion, latestTag: tag, hasUpdate: cmp > 0,
     releaseName: typeof data.name === 'string' ? data.name.slice(0, 200) : '',
     publishedAt: typeof data.published_at === 'string' ? data.published_at : null,
     releaseUrl: updateReleaseUrl(tag), downloadUrl, exeUrl, zipUrl,
+    exeName: exeAsset ? exeAsset.name : null, exeSize: exeSize, exeSha256, checksumUrl,
+    selfUpdate: !!(desktopLauncher && exeUrl && hasSelfUpdateDigest(exeSha256, checksumUrl)),
     notes: typeof data.body === 'string' ? data.body.slice(0, 1200) : ''
   };
+}
+function hasSelfUpdateDigest(exeSha256, checksumUrl) {
+  return typeof exeSha256 === 'string' && /^[0-9a-f]{64}$/.test(exeSha256) || typeof checksumUrl === 'string';
 }
 async function getUpdateInfo(force = false) {
   const now = Date.now();
@@ -1393,6 +1415,112 @@ async function getUpdateInfo(force = false) {
   return { ...data, cached: false };
 }
 
+// ── 版内自更新（仅 Windows 便携 EXE）：下载新版 EXE → 校验 SHA256 → 备份旧 EXE → 替换 → 重启到新版本 ──
+const SELF_UPDATE_MAX_BYTES = 100 * 1024 * 1024;
+let selfUpdateState = { state: 'idle', targetVersion: '', receivedBytes: 0, totalBytes: 0, error: '', detail: '', updatedAt: Date.now() };
+let selfUpdateBusy = false;
+function selfUpdateSet(patch) { selfUpdateState = { ...selfUpdateState, ...patch, updatedAt: Date.now() }; }
+function selfUpdatePublic() { return { ok: true, ...selfUpdateState, currentVersion: VERSION, canSelfUpdate: !!process.env.OJ_EXE_LAUNCHER }; }
+function selfUpdateFail(error) { selfUpdateBusy = false; selfUpdateSet({ state: 'error', error: error && error.message ? error.message : String(error) }); }
+async function resolveSelfUpdateSha(info) {
+  if (typeof info.exeSha256 === 'string' && /^[0-9a-fA-F]{64}$/.test(info.exeSha256)) return info.exeSha256.toLowerCase();
+  if (typeof info.checksumUrl === 'string' && info.checksumUrl) {
+    let res, text;
+    try { res = await fetch(info.checksumUrl, { redirect: 'error', signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'ecnu-oj-updater' } }); text = await res.text(); }
+    catch { throw new Error('下载更新校验文件失败，请检查网络后重试。'); }
+    if (!res.ok) throw new Error('无法获取更新校验文件（HTTP ' + res.status + '）。');
+    const m = String(text).match(/\b([0-9a-fA-F]{64})\b/);
+    if (!m) throw new Error('更新校验文件格式无效，已取消版内更新。');
+    return m[1].toLowerCase();
+  }
+  throw new Error('该版本没有提供可校验的 EXE 哈希，为安全起见已取消版内更新；请手动下载新版。');
+}
+async function startSelfUpdate() {
+  if (selfUpdateBusy) return;
+  selfUpdateBusy = true;
+  selfUpdateState = { state: 'checking', targetVersion: '', receivedBytes: 0, totalBytes: 0, error: '', detail: '', updatedAt: Date.now() };
+  let downloadPath = null, partPath = null, stagingPath = null, backupPath = null;
+  try {
+    const launcherEnv = process.env.OJ_EXE_LAUNCHER;
+    if (!launcherEnv) throw new Error('当前是源码 / 浏览器运行方式，不支持版内直接更新；请手动下载新版。');
+    const launcherPath = path.resolve(launcherEnv);
+    if (!fs.existsSync(launcherPath)) throw new Error('找不到当前便携 EXE 文件，无法替换；请手动下载新版。');
+    const info = await getUpdateInfo(true);
+    if (!info.ok) throw new Error(info.error || '检查更新失败。');
+    if (!info.hasUpdate || !info.latestVersion || !(compareUpdateVersions(info.latestVersion, VERSION) > 0)) throw new Error('当前已是最新版本，无需更新。');
+    if (!info.exeUrl) throw new Error('该版本没有提供便携 EXE 资产，请手动下载新版或源码包。');
+    const targetVersion = info.latestVersion;
+    const expectedSha = await resolveSelfUpdateSha(info);
+    const totalBytes = Number.isSafeInteger(info.exeSize) && info.exeSize > 0 ? info.exeSize : 0;
+    selfUpdateSet({ state: 'downloading', targetVersion, totalBytes, receivedBytes: 0, detail: '正在下载新版 EXE…' });
+    const updatesDir = path.join(DATA_DIR, 'updates');
+    fs.mkdirSync(updatesDir, { recursive: true });
+    const safeVer = String(targetVersion).replace(/[^\w.-]/g, '_');
+    partPath = path.join(updatesDir, 'download-' + safeVer + '.exe.part');
+    downloadPath = path.join(updatesDir, 'download-' + safeVer + '.exe');
+    try { fs.rmSync(partPath, { force: true }); } catch {}
+    const res = await fetch(info.exeUrl, { redirect: 'follow', signal: AbortSignal.timeout(180000), headers: { 'User-Agent': 'ecnu-oj-self-update' } });
+    if (!res.ok || !res.body) throw new Error('下载新版 EXE 失败（HTTP ' + res.status + '）。');
+    const headerLen = Number(res.headers.get('content-length'));
+    const enc = (res.headers.get('content-encoding') || '').toLowerCase();
+    if (totalBytes && headerLen && (!enc || enc === 'identity') && headerLen !== totalBytes) throw new Error('下载服务器返回的文件大小与发布信息不一致，已取消更新。');
+    const hash = crypto.createHash('sha256');
+    let received = 0;
+    const fd = fs.openSync(partPath, 'w');
+    try {
+      for await (const chunk of Readable.fromWeb(res.body)) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        received += buf.length;
+        if (received > SELF_UPDATE_MAX_BYTES) throw new Error('新版 EXE 超过 100 MB 安全上限，已中止更新。');
+        fs.writeSync(fd, buf); hash.update(buf);
+        if (received - selfUpdateState.receivedBytes >= 262144 || received === totalBytes) selfUpdateSet({ receivedBytes: received });
+      }
+    } finally { try { fs.closeSync(fd); } catch {} }
+    selfUpdateSet({ receivedBytes: received, totalBytes: totalBytes || received, state: 'verifying', detail: '正在校验更新文件…' });
+    if (totalBytes && received !== totalBytes) throw new Error('下载文件大小不匹配（期望 ' + totalBytes + ' 字节，实际 ' + received + ' 字节），已取消更新。');
+    const actualSha = hash.digest('hex');
+    if (actualSha !== expectedSha) throw new Error('新版 EXE 的 SHA256 校验失败，已取消更新（未改动当前程序）。');
+    const hdr = Buffer.alloc(2);
+    const hfd = fs.openSync(partPath, 'r');
+    try { fs.readSync(hfd, hdr, 0, 2, 0); } finally { fs.closeSync(hfd); }
+    if (hdr[0] !== 0x4d || hdr[1] !== 0x5a) throw new Error('下载的新版文件不是有效的 Windows 可执行文件，已取消更新。');
+    try { fs.rmSync(downloadPath, { force: true }); } catch {}
+    fs.renameSync(partPath, downloadPath); partPath = null;
+    selfUpdateSet({ state: 'applying', detail: '正在备份并替换程序文件…' });
+    backupPath = path.join(updatesDir, 'backup-' + VERSION.replace(/[^\w.-]/g, '_') + '-' + Date.now() + '.exe');
+    fs.copyFileSync(launcherPath, backupPath);
+    stagingPath = path.join(path.dirname(launcherPath), '.ecnu-oj-update-' + process.pid + '-' + Date.now() + '.exe');
+    fs.copyFileSync(downloadPath, stagingPath);
+    const verifyHash = crypto.createHash('sha256').update(fs.readFileSync(stagingPath)).digest('hex');
+    if (verifyHash !== expectedSha) throw new Error('写入替换文件时校验失败，已取消更新（当前程序未改动）。');
+    let replaced = false, lastErr = null;
+    // 外层启动器可能在引擎启动后还等待最多 5 秒才退出；Windows 会短时间拒绝替换正在运行的 EXE，所以这里充分重试。
+    for (let attempt = 0; attempt < 24 && !replaced; attempt++) {
+      try { fs.renameSync(stagingPath, launcherPath); replaced = true; }
+      catch (e) { lastErr = e; await delay(Math.min(900, 300 + attempt * 60)); }
+    }
+    if (!replaced) throw new Error('无法替换当前 EXE：' + (lastErr && lastErr.message ? lastErr.message : '文件被占用') + '。当前程序未改动；可关闭占用程序后重试，或手动下载新版。');
+    stagingPath = null;
+    try { fs.rmSync(downloadPath, { force: true }); } catch {}
+    selfUpdateSet({ state: 'restarting', targetVersion, receivedBytes: received, totalBytes: totalBytes || received, detail: '已替换为新版 EXE，正在重启服务…', backupName: path.basename(backupPath) });
+    if (process.env.OJ_EXE_UPDATE_NO_RESTART === '1') { selfUpdateSet({ state: 'restart-requested' }); selfUpdateBusy = false; return; }
+    let child;
+    try {
+      child = spawn(launcherPath, [], { detached: true, stdio: 'ignore', windowsHide: false, env: { ...process.env, OJ_EXE_UPDATE_RESTART: '1' } });
+      child.unref();
+    } catch (e) { throw new Error('新版 EXE 已替换，但自动重启失败：' + e.message + '。请手动双击桌面快捷方式。'); }
+    const shutdownDelay = Math.max(200, Number(process.env.OJ_EXE_UPDATE_RESTART_DELAY_MS) || 900);
+    setTimeout(() => {
+      try { server.closeAllConnections?.(); } catch {}
+      try { server.close(() => process.exit(0)); } catch { process.exit(0); }
+      setTimeout(() => process.exit(0), 1800).unref?.();
+    }, shutdownDelay);
+  } catch (error) {
+    if (partPath) { try { fs.rmSync(partPath, { force: true }); } catch {} }
+    if (stagingPath) { try { fs.rmSync(stagingPath, { force: true }); } catch {} }
+    selfUpdateFail(error);
+  }
+}
 // ── 完整学习档案：submissions 的导出 / 导入（本地 JSON，不含 localStorage；浏览器端负责合并）──
 const ARCHIVE_SUBMISSIONS_KIND = 'ecnu-oj-submissions';
 const ARCHIVE_MAX_FILES = 5000;
@@ -1511,6 +1639,15 @@ function route(req, res) {
     }
   }
 
+  if (req.method === 'POST' && p === '/api/update/apply') {
+    readJsonBody(req, res, 4096, () => {
+      if (!process.env.OJ_EXE_LAUNCHER) { sendJson(res, 400, { ok: false, error: '当前是源码 / 浏览器运行方式，不支持版内直接更新；请手动下载新版。' }); return; }
+      if (selfUpdateBusy) { sendJson(res, 409, { ok: false, error: '已有更新任务正在进行，请稍候。', ...selfUpdatePublic() }); return; }
+      startSelfUpdate();
+      sendJson(res, 200, selfUpdatePublic());
+    }, '请求体过大。');
+    return;
+  }
   if (req.method === 'POST' && p === '/api/archive/submissions') {
     readJsonBody(req, res, ARCHIVE_IMPORT_MAX_BODY, obj => {
       const v = validateSubmissionsArchive(obj);
@@ -1659,12 +1796,15 @@ function route(req, res) {
       return;
     }
     if (p === '/api/instance') {
-      sendJson(res, 200, { app:'ecnu-oj', project_id:projectId, pid:process.pid, version:VERSION, compiler_ready:GXX_FOUND, compiler:GXX_FOUND ? (GXX === 'g++' ? 'g++' : path.basename(GXX)) : null });
+      sendJson(res, 200, { app:'ecnu-oj', project_id:projectId, pid:process.pid, version:VERSION, compiler_ready:GXX_FOUND, compiler:GXX_FOUND ? (GXX === 'g++' ? 'g++' : path.basename(GXX)) : null, desktop:!!process.env.OJ_EXE_LAUNCHER });
       return;
     }
     if (p === '/api/archive/submissions') {
       const archive = buildSubmissionsArchive();
       sendJson(res, archive.ok ? 200 : (archive.status || 500), archive);
+      return;
+    }    if (p === '/api/update/status') {
+      sendJson(res, 200, selfUpdatePublic());
       return;
     }    if (p === '/api/update') {
       getUpdateInfo(url.searchParams.get('force') === '1')

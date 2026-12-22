@@ -5329,7 +5329,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与 AI 诊断：事件记录 + 页面 ── */
-const APP_VERSION = '4.0.0';
+const APP_VERSION = '4.1.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -5983,8 +5983,12 @@ function wbOpenDrillCard(name){
 /* ── GitHub 更新检查：自动静默检查 + 发现新版本时提示；可在帮助面板关闭自动检查 ── */
 let wbUpdateState = {status: 'idle', info: null, message: ''};
 let wbUpdateToastTimer = null;
+let wbSelfUpdateActive = false;
+let wbSelfUpdateStatus = null;
+let wbSelfUpdateInfo = null;
 function wbUpdatePrefs(){ return OJUpdate.readPrefs(window.localStorage); }
 function wbUpdateStatusText(){
+  if (wbSelfUpdateActive) return '正在版内更新到 v' + ((wbUpdateState.info && wbUpdateState.info.latestVersion) || '新版本') + '…';
   const s = wbUpdateState, info = s.info || {};
   if (s.status === 'checking') return '正在检查 GitHub 上的最新版本…';
   if (s.status === 'available' && info.hasUpdate) return '发现新版本 v' + info.latestVersion + '（当前 v' + APP_VERSION + '）';
@@ -5997,7 +6001,8 @@ function wbUpdateRenderEntry(){
   const info = wbUpdateState.info || {};
   const showAvailable = wbUpdateState.status === 'available' && info.hasUpdate && wbUpdatePrefs().dismissedVersion !== info.latestVersion;
   if (entry && label){
-    if (wbUpdateState.status === 'checking'){ label.textContent = '正在检查更新…'; entry.classList.remove('has-update'); }
+    if (wbSelfUpdateActive){ label.textContent = '正在更新到 v' + ((wbUpdateState.info && wbUpdateState.info.latestVersion) || '新版本') + '…'; entry.classList.add('has-update'); entry.title = wbUpdateStatusText(); }
+    else if (wbUpdateState.status === 'checking'){ label.textContent = '正在检查更新…'; entry.classList.remove('has-update'); }
     else if (showAvailable){ label.textContent = '发现新版本 v' + info.latestVersion; entry.classList.add('has-update'); }
     else { label.textContent = '检查更新'; entry.classList.remove('has-update'); }
     entry.title = wbUpdateStatusText();
@@ -6014,12 +6019,84 @@ function wbUpdateHideToast(){
 function wbUpdateShowToast(mode){
   const el = document.getElementById('update-toast');
   if (!el) return;
-  el.innerHTML = OJUpdate.renderToast({mode, info: wbUpdateState.info, currentVersion: APP_VERSION, message: wbUpdateState.message});
+  el.innerHTML = OJUpdate.renderToast({mode, info: (mode === 'selfupdate' ? (wbUpdateState.info || wbSelfUpdateInfo || {}) : wbUpdateState.info), currentVersion: APP_VERSION, message: wbUpdateState.message, updateState: mode === 'selfupdate' ? (wbSelfUpdateStatus || {state: 'checking'}) : null});
   el.classList.remove('hidden');
   if (wbUpdateToastTimer){ clearTimeout(wbUpdateToastTimer); wbUpdateToastTimer = null; }
   if (mode === 'uptodate' || mode === 'error') wbUpdateToastTimer = setTimeout(wbUpdateHideToast, 9000);
+  if (mode === 'selfupdate') wbUpdateToastTimer = null;
 }
-function hideUpdateToast(){ wbUpdateHideToast(); }
+async function startSelfUpdate(){
+  if (wbSelfUpdateActive) return;
+  wbSelfUpdateActive = true;
+  wbSelfUpdateInfo = wbUpdateState.info || null;
+  wbSelfUpdateStatus = {state: 'checking', targetVersion: (wbSelfUpdateInfo && wbSelfUpdateInfo.latestVersion) || ''};
+  wbUpdateShowToast('selfupdate');
+  wbUpdateRenderEntry();
+  try {
+    const res = await fetch('/api/update/apply', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+    let body = null; try { body = await res.json(); } catch {}
+    if (!res.ok || !body || body.ok !== true) throw new Error((body && body.error) || ('本地更新接口返回 HTTP ' + res.status));
+    wbSelfUpdateStatus = body;
+  } catch (error) {
+    wbSelfUpdateActive = false;
+    wbSelfUpdateStatus = {state: 'error', error: error.message || String(error)};
+    wbUpdateShowToast('selfupdate');
+    wbUpdateRenderEntry();
+    return;
+  }
+  wbSelfUpdatePoll();
+}
+async function wbSelfUpdatePoll(){
+  const target = (wbUpdateState.info && wbUpdateState.info.latestVersion) || (wbUpdateInfoVersionFromStatus()) || '';
+  const started = Date.now();
+  const maxMs = 100000;
+  let sawRestarting = false;
+  while (wbSelfUpdateActive && Date.now() - started < maxMs) {
+    await new Promise(resolve => setTimeout(resolve, 600));
+    let status = null;
+    try { const r = await fetch('/api/update/status', {cache: 'no-store'}); if (r.ok) status = await r.json(); } catch {}
+    if (status && status.ok !== false) {
+      wbSelfUpdateStatus = status;
+      if (status.state === 'error') { wbSelfUpdateActive = false; wbUpdateShowToast('selfupdate'); wbUpdateRenderEntry(); return; }
+      if (status.state === 'restarting' || status.state === 'restart-requested') sawRestarting = true;
+      wbUpdateShowToast('selfupdate');
+      wbUpdateRenderEntry();
+      if (status.currentVersion && target && OJUpdate.compareVersions(status.currentVersion, target) >= 0 && OJUpdate.isNewer(status.currentVersion, APP_VERSION)) {
+        wbSelfUpdateActive = false;
+        wbSelfUpdateStatus = {state: 'restarting', targetVersion: target, currentVersion: status.currentVersion};
+        wbUpdateShowToast('selfupdate');
+        wbUpdateRenderEntry();
+        setTimeout(() => location.reload(), 700);
+        return;
+      }
+    }
+    if (!status || sawRestarting) {
+      try {
+        const r = await fetch('/api/instance', {cache: 'no-store'});
+        if (r.ok) {
+          const inst = await r.json();
+          if (inst && inst.version && target && OJUpdate.compareVersions(inst.version, target) >= 0 && OJUpdate.isNewer(inst.version, APP_VERSION)) {
+            wbSelfUpdateActive = false;
+            wbSelfUpdateStatus = {state: 'restarting', targetVersion: target, currentVersion: inst.version};
+            wbUpdateShowToast('selfupdate');
+            wbUpdateRenderEntry();
+            setTimeout(() => location.reload(), 700);
+            return;
+          }
+        }
+      } catch {}
+    }
+  }
+  if (wbSelfUpdateActive) {
+    wbSelfUpdateActive = false;
+    wbSelfUpdateStatus = {state: 'error', error: '等待版内更新完成超时。若程序已替换，请手动刷新页面或重新打开工作台；否则可重试自动更新或手动下载新版。'};
+    wbUpdateShowToast('selfupdate');
+    wbUpdateRenderEntry();
+  }
+}
+function wbUpdateInfoVersionFromStatus(){
+  try { return (wbSelfUpdateStatus && wbSelfUpdateStatus.targetVersion) || ''; } catch { return ''; }
+}function hideUpdateToast(){ wbUpdateHideToast(); }
 function ignoreUpdateVersion(){
   const info = wbUpdateState.info || {};
   if (wbUpdateState.status === 'available' && info.latestVersion){

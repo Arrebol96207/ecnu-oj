@@ -116,13 +116,42 @@ test('提示条渲染：新版本/已最新/失败/检查中；动态文本转�
   assert.ok(U.renderToast({ mode: 'checking' }).includes('正在检查更新'));
 });
 
+test('版内更新 UI 渲染：支持自更新时显示「立即更新」，进度/校验/替换/重启/错误状态与转义', () => {
+  const info = { latestVersion: '9.9.9', latestTag: 'v9.9.9', hasUpdate: true, selfUpdate: true, releaseName: '新版', releaseUrl: 'https://github.com/Arrebol96207/ecnu-oj/releases/tag/v9.9.9', downloadUrl: 'https://github.com/Arrebol96207/ecnu-oj/releases/download/v9.9.9/a.exe' };
+  const avail = U.renderToast({ mode: 'available', info, currentVersion: CURRENT });
+  assert.ok(avail.includes('立即更新') && avail.includes('onclick="startSelfUpdate()"'));
+  assert.ok(avail.includes('支持版内直接更新'));
+  assert.ok(avail.includes('手动下载'));
+  assert.ok(avail.includes('更新说明'));
+  assert.ok(!avail.includes('>下载新版<'));
+  const oldAvail = U.renderToast({ mode: 'available', info: { ...info, selfUpdate: false }, currentVersion: CURRENT });
+  assert.ok(oldAvail.includes('下载新版') && !oldAvail.includes('startSelfUpdate()'));
+  const downloading = U.renderToast({ mode: 'selfupdate', info, currentVersion: CURRENT, updateState: { state: 'downloading', targetVersion: '9.9.9', receivedBytes: 10 * 1048576, totalBytes: 20 * 1048576 } });
+  assert.ok(downloading.includes('正在版内更新') && downloading.includes('v9.9.9'));
+  assert.ok(downloading.includes('正在下载新版 EXE'));
+  assert.ok(downloading.includes('10.0 / 20.0 MB（50%）'));
+  assert.ok(/class="update-progress"[^>]*aria-valuenow="50"/.test(downloading));
+  assert.ok(downloading.includes('style="width:50%"'));
+  const verifying = U.renderToast({ mode: 'selfupdate', info, updateState: { state: 'verifying', targetVersion: '9.9.9' } });
+  assert.ok(verifying.includes('校验 SHA256'));
+  const applying = U.renderToast({ mode: 'selfupdate', info, updateState: { state: 'applying', targetVersion: '9.9.9' } });
+  assert.ok(applying.includes('替换当前 EXE'));
+  const restarting = U.renderToast({ mode: 'selfupdate', info, updateState: { state: 'restarting', targetVersion: '9.9.9' } });
+  assert.ok(restarting.includes('正在重启并切换到新版本'));
+  assert.ok(!restarting.includes('onclick="startSelfUpdate()"'));
+  const err = U.renderToast({ mode: 'selfupdate', info, updateState: { state: 'error', error: '<img src=x> 校验失败' } });
+  assert.ok(err.includes('版内更新未完成'));
+  assert.ok(err.includes('&lt;img src=x&gt; 校验失败') && !err.includes('<img src=x>'));
+  assert.ok(err.includes('重试自动更新') && err.includes('手动下载新版'));
+  assert.ok(err.includes('onclick="startSelfUpdate()"') && err.includes('onclick="hideUpdateToast()"'));
+});
 test('页面接线：更新入口、提示条、帮助里的自动检查开关、自动检查延迟与版本号一致', () => {
   for (const marker of ['js/updater.js', 'id="update-entry"', 'id="update-toast"', 'id="update-entry-text"', 'help-update-auto', 'help-update-status',
-    'function wbUpdateCheck', 'function wbUpdateAutoCheck', 'function manualUpdateCheck', 'function setUpdateAuto', 'function ignoreUpdateVersion', 'function hideUpdateToast', 'function onUpdateEntryClick', 'function wbUpdateRenderEntry', 'setTimeout(wbUpdateAutoCheck, 900)', '版本与更新', '启动时自动检查 GitHub 更新']) {
+    'function wbUpdateCheck', 'function wbUpdateAutoCheck', 'function manualUpdateCheck', 'function setUpdateAuto', 'function ignoreUpdateVersion', 'function hideUpdateToast', 'function onUpdateEntryClick', 'function wbUpdateRenderEntry', 'function startSelfUpdate', 'function wbSelfUpdatePoll', 'let wbSelfUpdateActive = false', 'wbSelfUpdateStatus = status', 'setTimeout(wbUpdateAutoCheck, 900)', '版本与更新', '启动时自动检查 GitHub 更新']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
-  assert.ok(indexHtml.includes("const APP_VERSION = '4.0.0'"));
-  assert.equal(pkg.version, '4.0.0');
+  assert.ok(indexHtml.includes("const APP_VERSION = '4.1.0'"));
+  assert.equal(pkg.version, '4.1.0');
   for (const marker of ['/api/update', 'currentVersion: VERSION', 'version:VERSION', 'releases/latest', "redirect: 'error'", 'UPDATE_CACHE_TTL_MS']) assert.ok(serverJs.includes(marker), 'server.js 缺少：' + marker);
   for (const sel of ['.rail-update', '.update-toast', '.update-toast-box', '.help-update']) assert.ok(css.includes(sel), 'CSS 缺少 ' + sel);
 });

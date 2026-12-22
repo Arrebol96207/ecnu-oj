@@ -661,3 +661,11 @@ html[data-theme="dark"] .wb-tpl-card[open]{border-color:#3b5f8e}
   .wb-case-row{align-items:stretch}
   .wb-case-main{flex-basis:100%}
 }
+
+/* ── v4.1：版内自更新进度条 ── */
+.update-toast-box.self-updating{border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.update-progress{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:8px}
+.update-progress i{display:block;height:100%;background:var(--accent);border-radius:inherit;transition:width .25s ease}
+.update-toast-box.self-updating .update-toast-icon{animation:update-spin 1.6s linear infinite}
+@keyframes update-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.update-toast-box.self-updating .update-toast-icon{animation:none}}
