@@ -1109,9 +1109,10 @@ window.addEventListener("storage", function(e){
       else if (problemNavigation.tab === 'home') wbRenderHome();
       else if (problemNavigation.tab === 'journal') wbRenderJournal();
       else if (problemNavigation.tab === 'skills') wbRenderSkills();
-    } else if (k === 'acwingDone') {
+    } else if (k === 'acwingDone' || k === 'acwingDoneAt' || k === 'acwingGoal') {
       if (problemNavigation.tab === 'acwing') wbRenderAcwingPlan();
       else if (problemNavigation.tab === 'skills') wbRenderSkills();
+      else if (problemNavigation.tab === 'home') wbRenderHome();
     } else if (k === 'studyLog' || k === 'focusGoal') {
       if (problemNavigation.tab === 'home') wbRenderHome();
       else if (problemNavigation.tab === 'journal') wbRenderJournal();
@@ -5396,7 +5397,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.1.0';
+const APP_VERSION = '6.2.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -6120,6 +6121,8 @@ let wbAcwMessage = '';
 let wbAcwQuery = '';
 let wbAcwStatus = 'all';
 function wbReadAcwDone(){ try { return OJAcwing.readDone(wbSafeStorage('local')); } catch { return new Set(); } }
+function wbReadAcwDoneAt(){ try { return OJAcwing.readDoneAt(wbSafeStorage('local')); } catch { return {}; } }
+function wbAcwDaily(){ try { return OJAcwing.dailyStats(wbReadAcwDoneAt(), OJAcwing.readGoal(wbSafeStorage('local')), Date.now()); } catch { return { today: 0, goal: OJAcwing.DEFAULT_GOAL, pct: 0, streak: 0, activeDays: 0 }; } }
 function wbRenderAcwingPlan(){
   const box = document.getElementById('acwingbox');
   if (!box) return;
@@ -6127,7 +6130,7 @@ function wbRenderAcwingPlan(){
     box.innerHTML = OJAcwing.renderPlanPage({
       course: wbAcwCourse, done: wbReadAcwDone(), open: wbAcwOpen,
       node: wbAcwNode, nodeLabel: wbAcwNodeLabel, message: wbAcwMessage,
-      query: wbAcwQuery, status: wbAcwStatus
+      query: wbAcwQuery, status: wbAcwStatus, daily: wbAcwDaily()
     });
   } catch (e) {
     box.innerHTML = '<div class="wb-state"><b>AcWing 刷题路线暂时无法生成</b>' + esc(e && e.message ? e.message : '未知错误') +
@@ -6175,7 +6178,7 @@ function wbAcwHomeData(){
     const next = OJAcwing.nextProblem('basic', done) || OJAcwing.nextProblem('improve', done);
     return {
       total: basic.total + improve.total, done: basic.done + improve.done,
-      basic, improve,
+      basic, improve, daily: wbAcwDaily(),
       next: next ? { id: next.id, title: next.title, url: OJAcwing.problemUrl(next.id) } : null
     };
   } catch { return null; }
@@ -6187,8 +6190,18 @@ function wbAcwChapterToggle(el){
 function wbAcwToggleDone(id){
   const result = OJAcwing.toggleDone(wbReadAcwDone(), id);
   if (!result.ok) return;
-  const ok = OJAcwing.writeDone(wbSafeStorage('local'), result.done);
+  const storage = wbSafeStorage('local');
+  const ok = OJAcwing.writeDone(storage, result.done);
   if (!ok){ wbAcwMessage = '本地存储不可用，标记未保存。'; wbRenderAcwingPlan(); return; }
+  const atSaved = OJAcwing.writeDoneAt(storage, OJAcwing.markDoneAt(wbReadAcwDoneAt(), id, result.isDone, Date.now()));
+  wbAcwMessage = atSaved ? '' : '已保存题目标记，但今日进度写入失败。';
+  const top = window.scrollY;
+  wbRenderAcwingPlan();
+  try { window.scrollTo(0, top); } catch {}
+}
+function wbAcwSetGoal(value){
+  const ok = OJAcwing.writeGoal(wbSafeStorage('local'), value);
+  if (!ok){ wbAcwMessage = '本地存储不可用，目标未保存。'; wbRenderAcwingPlan(); return; }
   wbAcwMessage = '';
   const top = window.scrollY;
   wbRenderAcwingPlan();

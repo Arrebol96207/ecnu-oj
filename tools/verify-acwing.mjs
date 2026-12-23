@@ -196,19 +196,77 @@ test('学习备份：acwingDone 白名单、数组校验、导出/导入兼容�
   assert.ok(api.collect().data.acwingDone === undefined || Array.isArray(JSON.parse(api.collect().data.acwingDone)));
 });
 
+test('每日刷题目标：本地时间戳、今日计数、连续天数、目标校验、页面渲染与备份', () => {
+  assert.deepEqual(AC.DAILY_GOALS, [5, 8, 10, 15]); assert.equal(AC.DEFAULT_GOAL, 5);
+  const mem = memoryStorage();
+  assert.equal(AC.readGoal(mem), 5);
+  assert.equal(AC.writeGoal(mem, 10), true); assert.equal(mem.getItem('acwingGoal'), '10');
+  assert.equal(AC.readGoal(mem), 10); assert.equal(AC.writeGoal(mem, 7), false); assert.equal(AC.writeGoal(null, 5), false);
+  assert.deepEqual([...AC.DAILY_GOALS].sort((a,b)=>a-b), [5,8,10,15]);
+  const now = new Date(2026, 11, 23, 15, 0, 0).getTime();
+  const day = 86400000;
+  let m = {};
+  m = AC.markDoneAt(m, 785, true, now);
+  m = AC.markDoneAt(m, 786, true, now + 1000);
+  m = AC.markDoneAt(m, 787, true, now - day);
+  m = AC.markDoneAt(m, 788, true, now - day - 1000);
+  m = AC.markDoneAt(m, 789, true, now - 2 * day);
+  m = AC.markDoneAt(m, 999999, true, now); // 非题单 ID 被忽略
+  assert.equal(AC.writeDoneAt(mem, m), true);
+  const saved = AC.readDoneAt(mem);
+  assert.equal(saved[785], now); assert.equal(saved[786], now + 1000); assert.equal(saved[999999], undefined);
+  let s = AC.dailyStats(saved, 5, now);
+  assert.equal(s.today, 2); assert.equal(s.goal, 5); assert.equal(s.pct, 40); assert.equal(s.streak, 3); assert.equal(s.activeDays, 3);
+  s = AC.dailyStats(AC.markDoneAt(saved, 785, false, now), 8, now);
+  assert.equal(s.today, 1); assert.equal(s.goal, 8); assert.equal(s.streak, 3); assert.equal(s.pct, 13);
+  s = AC.dailyStats(saved, 10, now); assert.equal(s.pct, 20);
+  s = AC.dailyStats(saved, 2, now); assert.equal(s.goal, 5, '非法目标回退到 5');
+  // 昨日有记录、今日无记录时连续天数仍从昨天起算；跨两天中断归零
+  let noToday = AC.markDoneAt(m, 785, false, now); noToday = AC.markDoneAt(noToday, 786, false, now);
+  assert.equal(AC.dailyStats(noToday, 5, now).streak, 2);
+  const old = { 785: now - 3 * day, 787: now - 4 * day };
+  assert.equal(AC.dailyStats(old, 5, now).streak, 0);
+  // 目标完成
+  const full = { 785: now, 786: now, 787: now, 788: now, 789: now };
+  s = AC.dailyStats(full, 5, now); assert.equal(s.today, 5); assert.equal(s.pct, 100); assert.equal(s.streak, 1);
+  // 清洗非法记录
+  assert.deepEqual(AC.parseDoneAt({ bad: 1, 0: now, 785: -1, 786: 'x', 787: now, 788: Infinity }), { 787: now });
+  assert.deepEqual(AC.parseDoneAt('not-json'), {}); assert.deepEqual(AC.parseDoneAt([1,2]), {});
+  const badStorage = { getItem(){ throw new Error('x'); }, setItem(){ throw new Error('x'); } };
+  assert.deepEqual(AC.readDoneAt(badStorage), {}); assert.equal(AC.writeDoneAt(badStorage, m), false); assert.equal(AC.readGoal(badStorage), 5); assert.equal(AC.writeGoal(badStorage, 8), false);
+  // 页面渲染
+  const html = AC.renderPlanPage({ course: 'basic', done: new Set([785, 786]), daily: s, open: new Set(['b1']) });
+  for (const needle of ['id="wb-acw-daily"', '今日刷题', '<b>5</b><span>/ 5 题</span>', '今日目标已完成 ✓', '连续 1 天', 'id="wb-acw-goal"', 'wbAcwSetGoal(this.value)', '<option value="5" selected>5 题</option>', 'wb-acw-daily-bar is-done']) assert.ok(html.includes(needle), '缺每日目标元素：' + needle);
+  const emptyHtml = AC.renderPlanPage({ course: 'basic', done: new Set(), daily: AC.dailyStats({}, 8, now) });
+  assert.ok(emptyHtml.includes('再刷 8 题达成今日目标 · 连续 0 天') && emptyHtml.includes('<option value="8" selected>8 题</option>'));
+  // 备份白名单与校验
+  for (const key of ['acwingDoneAt', 'acwingGoal']) assert.equal(backup.isBackupKey(key), true);
+  const bmem = memoryStorage(); const bapi = backup.createStudyBackup(() => bmem);
+  const good = { acwingDoneAt: JSON.stringify({ 785: now, 786: now + 1000 }), acwingGoal: '10' };
+  assert.ok(bapi.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data: good }), () => true) >= 2);
+  assert.equal(JSON.parse(bmem.getItem('acwingDoneAt'))['785'], now); assert.equal(bmem.getItem('acwingGoal'), '10');
+  const bad = (data, re) => assert.throws(() => bapi.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data }), () => true), re);
+  bad({ acwingGoal: '7' }, /每日目标/);
+  bad({ acwingDoneAt: '[]' }, /时间/);
+  bad({ acwingDoneAt: JSON.stringify({ 785: -5 }) }, /时间戳/);
+  bad({ acwingDoneAt: JSON.stringify({ bad: now }) }, /题号/);
+  assert.ok(bapi.collect().data.acwingGoal === '10');
+});
+
 test('页面接线与边界：脚本、tabs、侧栏、视图、Alt+B、存储同步、样式、无账号抓取', () => {
   for (const src of ['js/acwing-bank.js', 'js/acwing.js']) assert.ok(indexHtml.includes('<script src="' + src + '"></script>'), '缺脚本 ' + src);
   assert.ok(serverSrc.includes("'acwing-bank.js'") && serverSrc.includes("'acwing.js'"));
   assert.ok(navSrc.includes("'acwing'"));
-  for (const marker of ['id="tab-acwing"', 'id="view-acwing"', 'id="acwingbox"', 'function wbRenderAcwingPlan', 'function wbAcwToggleDone', 'function wbOpenAcwNode', 'function wbAcwChapterToggle', 'function wbAcwSearchSubmit', 'function wbAcwSetStatus', 'function wbAcwHomeData', 'function wbOpenTab(target)', "typeof target === 'string'", 'acw: wbAcwHomeData()', 'function wbAcwClearFilters', 'wbAcwQuery', 'wbAcwStatus', "problemNavigation.tab === 'acwing'", "k === 'acwingDone'", 'Alt + B', 'AcWing 刷题路线']) assert.ok(indexHtml.includes(marker), '缺接线 ' + marker);
+  for (const marker of ['id="tab-acwing"', 'id="view-acwing"', 'id="acwingbox"', 'function wbRenderAcwingPlan', 'function wbAcwToggleDone', 'function wbOpenAcwNode', 'function wbAcwChapterToggle', 'function wbAcwSearchSubmit', 'function wbAcwSetStatus', 'function wbAcwHomeData', 'function wbAcwSetGoal', 'wbAcwDaily', 'function wbOpenTab(target)', "typeof target === 'string'", 'acw: wbAcwHomeData()', 'function wbAcwClearFilters', 'wbAcwQuery', 'wbAcwStatus', "problemNavigation.tab === 'acwing'", "k === 'acwingDone'", 'Alt + B', 'AcWing 刷题路线']) assert.ok(indexHtml.includes(marker), '缺接线 ' + marker);
   assert.ok(css.includes('.wb-acw-plan-page') && css.includes('.wb-acw-plan-tabs') && css.includes('.wb-acw-chapter') && css.includes('.wb-acw-check'));
   assert.ok(!/fetch\s*\(|XMLHttpRequest|sendBeacon|document\.cookie|WebSocket|EventSource/i.test(acwingSrc + bankSrc), 'AcWing 模块不应发起网络请求或读取 Cookie');
   assert.ok(!/Arrebol|355460|875113|myspace\/activity/i.test(acwingSrc + bankSrc), '不得写入个人账号/个人进度页');
   assert.ok(BANK.PROBLEMS.some(p => p.id === 785) && BANK.PROBLEMS.some(p => p.id === 1172));
   const WB = require(path.join(oj, 'public', 'js', 'workbench.js'));
-  const homeHtml = WB.renderHome({ problems: [], status: {}, plans: [], templates: [], planProgress: {}, activePlan: 'review8', today: { tasks: [], hiddenReviewCount: 0, estimatedTotal: 0 }, mockHistory: [], focus: { state: 'idle', goal: 60, todayMin: 0 }, acw: { total: 324, done: 3, basic: { done: 2, total: 105 }, improve: { done: 1, total: 219 }, next: { id: 787, title: '归并排序', url: 'https://www.acwing.com/problem/content/789/' } } });
+  const homeHtml = WB.renderHome({ problems: [], status: {}, plans: [], templates: [], planProgress: {}, activePlan: 'review8', today: { tasks: [], hiddenReviewCount: 0, estimatedTotal: 0 }, mockHistory: [], focus: { state: 'idle', goal: 60, todayMin: 0 }, acw: { total: 324, done: 3, basic: { done: 2, total: 105 }, improve: { done: 1, total: 219 }, daily: { today: 2, goal: 5, streak: 3 }, next: { id: 787, title: '归并排序', url: 'https://www.acwing.com/problem/content/789/' } } });
   assert.ok(homeHtml.includes('id="wb-acw-home-card"') && homeHtml.includes('3 / 324') && homeHtml.includes('problem/content/789/'));
   assert.ok(homeHtml.includes('data-tab="acwing"'));
+  assert.ok(homeHtml.includes('今日目标 <b>2 / 5</b>') && homeHtml.includes('连续 <b>3</b> 天'));
   assert.ok(!bankSrc.includes('题解内容') && !bankSrc.includes('视频内容'));
 });
 

@@ -245,10 +245,16 @@
     const nextHtml = next
       ? '<a class="primary wb-acw-home-next" href="' + esc(next.url) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">继续：AcWing ' + next.id + ' · ' + esc(next.title) + ' ↗</a>'
       : '<span class="wb-acw-all-done">' + total + ' 道全部标记完成 🎉</span>';
+    const daily = acw.daily && typeof acw.daily === 'object' ? acw.daily : { today: 0, goal: 5, streak: 0 };
+    const dailyToday = Math.max(0, Math.round(Number(daily.today) || 0));
+    const dailyGoal = Math.max(1, Math.round(Number(daily.goal) || 5));
+    const dailyStreak = Math.max(0, Math.round(Number(daily.streak) || 0));
+    const dailyHtml = '<div class="wb-acw-home-today" id="wb-acw-home-today"><span>今日目标 <b>' + dailyToday + ' / ' + dailyGoal + '</b>' + (dailyToday >= dailyGoal ? ' 已完成 ✓' : '') + '</span><span>连续 <b>' + dailyStreak + '</b> 天</span></div>';
     return '<section class="wb-card wb-acw-home-card" id="wb-acw-home-card"><div class="wb-card-head"><h2>AcWing 刷题</h2>' +
       '<button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="acwing">刷题路线 →</button></div>' +
       '<div class="wb-acw-home-head"><span>课内刷题 <b>' + done + ' / ' + total + '</b></span><span class="wb-acw-home-pct">' + pct + '%</span></div>' +
       '<div class="wb-acw-home-bar"><i style="width:' + pct + '%"></i></div>' +
+      dailyHtml +
       '<div class="wb-acw-home-rows">' + rows + '</div>' +
       '<div class="wb-acw-home-nextrow">' + nextHtml + '</div></section>';
   }

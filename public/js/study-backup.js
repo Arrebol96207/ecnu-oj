@@ -4,7 +4,7 @@
   const edits = typeof module === 'object' && module.exports ? require('./edit-versions.js') : globalThis.OJEditVersions;
   const BACKUP_VERSION = 1;
   const BACKUP_PREFIXES = ['note-', 'draft-', 'runin-', 'mock-last-'];
-  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'customCases', 'focusGoal', 'acwingDone']);
+  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'customCases', 'focusGoal', 'acwingDone', 'acwingDoneAt', 'acwingGoal']);
   const PLAN_IDS = ['review8', 'days56', 'restart28'];
   const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'focus', 'mock_start', 'mock_end', 'mock_abort']);
   const MISTAKE_TAGS = new Set(['边界', '溢出', '复杂度', '审题', '输入输出', '多组数据', '语法/模板', '实现失误']);
@@ -250,6 +250,20 @@
         }
         return null;
       }
+      case 'acwingDoneAt': {
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的 AcWing 每日完成时间 JSON 无效'; }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '的 AcWing 每日完成时间应为题号到时间戳的对象';
+        const entries = Object.entries(parsed);
+        if (entries.length > 2000) return '的 AcWing 每日完成时间记录过多';
+        for (const [key, stamp] of entries) {
+          const id = Number(key);
+          if (!Number.isInteger(id) || id <= 0 || id > 9999999) return '的 AcWing 每日完成时间含非法题号';
+          if (!Number.isFinite(stamp) || stamp <= 0 || stamp > 9999999999999) return '的 AcWing 每日完成时间含非法时间戳';
+        }
+        return null;
+      }
+      case 'acwingGoal': return /^(?:5|8|10|15)$/.test(String(value)) ? null : '的 AcWing 每日目标无效（应为 5 / 8 / 10 / 15 题）';
       case 'linkDone': {
         const marks = parseLinkDone(value);
         return marks && Object.values(marks).every(done => typeof done === 'boolean') ? null : '应为按链接保存的勾选状态';

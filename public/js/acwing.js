@@ -10,6 +10,10 @@
   const BANK = typeof module === 'object' && module.exports ? require('./acwing-bank.js') : globalThis.OJAcwingBank;
   if (!BANK) throw new Error('AcWing 题单数据未加载');
   const DONE_KEY = 'acwingDone';
+  const DONE_AT_KEY = 'acwingDoneAt';
+  const GOAL_KEY = 'acwingGoal';
+  const DAILY_GOALS = Object.freeze([5, 8, 10, 15]);
+  const DEFAULT_GOAL = 5;
   const LINK_ATTRS = ' target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"';
 
   function escHtml(value) {
@@ -260,6 +264,87 @@
     return { ok: true, done: next, isDone: next.has(id) };
   }
 
+  // ── 每日刷题目标与连续天数（本机时间戳；旧版仅有 acwingDone 时今日从 0 开始）──
+  function localDayIndex(ts) {
+    const d = new Date(ts);
+    return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  }
+
+  function parseDoneAt(raw) {
+    try {
+      const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+      const out = {};
+      let count = 0;
+      for (const [key, value] of Object.entries(obj)) {
+        if (count >= 2000) break;
+        const id = Number(key), t = Number(value);
+        if (!Number.isInteger(id) || !BANK.problemById(id) || !Number.isFinite(t) || t <= 0) continue;
+        out[id] = Math.round(t);
+        count++;
+      }
+      return out;
+    } catch { return {}; }
+  }
+
+  function readDoneAt(storage) {
+    try { return storage ? parseDoneAt(storage.getItem(DONE_AT_KEY)) : {}; } catch { return {}; }
+  }
+
+  function writeDoneAt(storage, doneAt) {
+    try {
+      if (!storage) return false;
+      storage.setItem(DONE_AT_KEY, JSON.stringify(parseDoneAt(doneAt)));
+      return true;
+    } catch { return false; }
+  }
+
+  function markDoneAt(doneAt, problemId, isDone, now = Date.now()) {
+    const next = { ...(doneAt && typeof doneAt === 'object' && !Array.isArray(doneAt) ? doneAt : {}) };
+    const id = Number(problemId);
+    if (!BANK.problemById(id)) return next;
+    if (isDone) next[id] = Number.isFinite(Number(now)) ? Math.round(Number(now)) : Date.now();
+    else delete next[id];
+    return next;
+  }
+
+  function sanitizeGoal(value, fallback = DEFAULT_GOAL) {
+    const n = Number(value);
+    return DAILY_GOALS.includes(n) ? n : fallback;
+  }
+
+  function readGoal(storage) {
+    try { return storage ? sanitizeGoal(storage.getItem(GOAL_KEY)) : DEFAULT_GOAL; } catch { return DEFAULT_GOAL; }
+  }
+
+  function writeGoal(storage, value) {
+    try {
+      const n = Number(value);
+      if (!storage || !DAILY_GOALS.includes(n)) return false;
+      storage.setItem(GOAL_KEY, String(n));
+      return true;
+    } catch { return false; }
+  }
+
+  function dailyStats(doneAt, goal, now = Date.now()) {
+    const map = parseDoneAt(doneAt);
+    const todayIndex = localDayIndex(now);
+    const days = new Set();
+    let today = 0;
+    for (const [key, value] of Object.entries(map)) {
+      const t = Number(value);
+      if (!Number.isFinite(t) || t <= 0) continue;
+      const idx = localDayIndex(t);
+      days.add(idx);
+      if (idx === todayIndex) today++;
+    }
+    const safeGoal = sanitizeGoal(goal);
+    let streak = 0;
+    let cursor = days.has(todayIndex) ? todayIndex : (days.has(todayIndex - 1) ? todayIndex - 1 : null);
+    while (cursor !== null && days.has(cursor)) { streak++; cursor--; }
+    return { today, goal: safeGoal, pct: Math.min(100, Math.round(today / safeGoal * 100)), streak, activeDays: days.size };
+  }
+
   function courseSummary(course, done) {
     return BANK.courseSummary(course, done instanceof Set ? done : new Set());
   }
@@ -375,6 +460,21 @@
     return '<div class="wb-acw-plan-rows wb-acw-node-rows">' + list.map(p => planRow(p, done, true)).join('') + '</div>';
   }
 
+  function dailyGoalHtml(stats) {
+    const s = stats && typeof stats === 'object' ? stats : { today: 0, goal: DEFAULT_GOAL, streak: 0, pct: 0 };
+    const today = Math.max(0, Math.round(Number(s.today) || 0));
+    const goal = sanitizeGoal(s.goal);
+    const pct = Math.min(100, Math.round(today / goal * 100));
+    const streak = Math.max(0, Math.round(Number(s.streak) || 0));
+    const done = today >= goal;
+    const options = DAILY_GOALS.map(n => '<option value="' + n + '"' + (n === goal ? ' selected' : '') + '>' + n + ' 题</option>').join('');
+    return '<section class="wb-acw-daily" id="wb-acw-daily" aria-label="今日刷题目标"><div class="wb-acw-daily-copy">' +
+      '<span class="wb-acw-daily-kicker">今日刷题</span><div class="wb-acw-daily-count"><b>' + today + '</b><span>/ ' + goal + ' 题</span></div>' +
+      '<span class="wb-acw-daily-note">' + (done ? '今日目标已完成 ✓' : '再刷 ' + (goal - today) + ' 题达成今日目标') + ' · 连续 ' + streak + ' 天</span></div>' +
+      '<div class="wb-acw-daily-side"><div class="wb-acw-daily-bar' + (done ? ' is-done' : '') + '" role="progressbar" aria-label="今日刷题目标进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
+      '<label class="wb-acw-daily-goal" for="wb-acw-goal">每日目标<select id="wb-acw-goal" aria-label="每日刷题目标" onchange="wbAcwSetGoal(this.value)">' + options + '</select></label></div></section>';
+  }
+
   function renderPlanPage(options = {}) {
     const done = options.done instanceof Set ? options.done : new Set();
     const course = options.course === 'improve' ? 'improve' : 'basic';
@@ -384,6 +484,7 @@
     const query = String(options.query || '').slice(0, 80);
     const status = ['all', 'todo', 'done'].includes(options.status) ? options.status : 'all';
     const filter = { query, status, active: status !== 'all' || !!query.trim() };
+    const daily = dailyGoalHtml(options.daily || dailyStats({}, DEFAULT_GOAL, Date.now()));
     const allDone = BANK.PROBLEMS.filter(p => done.has(p.id)).length;
     const quick = '<details class="wb-acw-links"><summary class="tchip">课程链接</summary><div class="wb-acw-links-menu">' +
       extLink('基础课详情', courseUrl(BANK.COURSE_META.basic.courseId), 'wb-acw-link') +
@@ -399,7 +500,7 @@
     if (node) {
       const s = nodeSummary(node, done);
       const matches = BANK.nodeProblems(node, done).filter(p => problemMatches(p, done, query, status)).length;
-      return '<div class="wb-acw-plan-page">' + head + '<section class="wb-card wb-acw-node-plan-head"><div class="wb-acw-node-plan-title"><h2>' + escHtml(nodeLabel || '考点加练') + '</h2>' +
+      return '<div class="wb-acw-plan-page">' + head + daily + '<section class="wb-card wb-acw-node-plan-head"><div class="wb-acw-node-plan-title"><h2>' + escHtml(nodeLabel || '考点加练') + '</h2>' +
         '<span class="wb-acw-plan-tabcount">' + s.done + ' / ' + s.total + ' 题已标记</span></div>' +
         '<p class="wb-muted">按“基础课 → 提高课”的课程顺序排列；回到完整题单可继续按章刷题。</p>' +
         '<button type="button" class="tchip" onclick="wbAcwClearNode()">← 返回完整题单</button></section>' +
@@ -408,7 +509,7 @@
     }
     const chapters = BANK.CHAPTERS[course].map(chapter => chapterHtml(chapter, done, open, filter)).join('');
     const totalMatches = BANK.courseProblems(course, done).filter(p => problemMatches(p, done, query, status)).length;
-    return '<div class="wb-acw-plan-page">' + head + courseTabsHtml(course, done) + filterBarHtml({ query, status, count: totalMatches }) + summaryHtml(course, done, '', '') + message +
+    return '<div class="wb-acw-plan-page">' + head + daily + courseTabsHtml(course, done) + filterBarHtml({ query, status, count: totalMatches }) + summaryHtml(course, done, '', '') + message +
       '<div class="wb-acw-plan-chapters" id="wb-acw-plan-chapters">' + (chapters || '<div class="wb-card wb-acw-plan-empty">没有符合当前搜索 / 状态的题目。<button type="button" class="tchip" onclick="wbAcwClearFilters()">清除筛选</button></div>') + '</div></div>';
   }
 
@@ -416,8 +517,11 @@
     ACWING_ORIGIN, COURSES, NODE_COURSE, NODE_PROBLEMS, QUICK_LINKS,
     COURSE_META: BANK.COURSE_META, COURSE_ORDER: BANK.COURSE_ORDER, CHAPTERS: BANK.CHAPTERS,
     escHtml, courseUrl, punchUrl, problemUrl, contentIdFor, safeUrl,
-    parseDone, readDone, writeDone, toggleDone, courseSummary, nextProblem, nodeSummary,
-    courseTabsHtml, summaryHtml, renderPlanPage,
+    parseDone, readDone, writeDone, toggleDone,
+    DONE_AT_KEY, GOAL_KEY, DAILY_GOALS, DEFAULT_GOAL,
+    parseDoneAt, readDoneAt, writeDoneAt, markDoneAt, sanitizeGoal, readGoal, writeGoal, dailyStats,
+    courseSummary, nextProblem, nodeSummary,
+    courseTabsHtml, summaryHtml, dailyGoalHtml, renderPlanPage,
     renderCourses, renderNodeResources, renderProblemResources
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
