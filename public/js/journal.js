@@ -373,7 +373,9 @@
     const curRaw = buckets.slice(7);
     const cur = shape(curRaw);
     return {
-      from: dateKey(buckets[7].key), to: dateKey(buckets[13].key), ...cur, prev,
+      // buckets[].key 已经是本地日期 'YYYY-MM-DD'；再喂给 dateKey 会被 new Date(str) 当成 UTC 零点，
+      // 在西半球时区会整体回退一天。这里直接用算好的 key。
+      from: buckets[7].key, to: buckets[13].key, ...cur, prev,
       streak: streakDays(events, now),
       days: curRaw.map(d => ({ date: d.date, events: d.events, submits: d.submits, ac: d.ac, runs: d.runs, refs: d.refs, templates: d.templates, planChecks: d.planChecks, focusMin: d.focusMin }))
     };
@@ -525,7 +527,8 @@
     const nowMs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
     const d = new Date(nowMs);
     const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const weekStart = dayStart - 6 * 86400000;
+    // 与 weekSummary 一样用「本地自然日」减天数，不用 6*86400000 硬减（跨夏令时会差一小时）。
+    const weekStart = addLocalDays(dayStart, -6);
     let today = 0, todayCount = 0, week = 0, total = 0, sessions = 0;
     for (const ev of events) {
       if (!ev || ev.k !== 'focus') continue;
@@ -735,7 +738,7 @@
       case 'mock_start': return (ev.set || '—') + ' · ' + (ev.durMin != null ? ev.durMin + ' 分钟' : '—') + (ev.total != null ? ' · ' + ev.total + ' 题' : '');
       case 'mock_end': return (ev.set || '—') + ' · 限时内通过 ' + (ev.ac != null ? ev.ac : '—') + '/' + (ev.total != null ? ev.total : '—') + (ev.usedMin != null ? ' · 用时 ' + ev.usedMin + ' 分钟' : '');
       case 'mock_abort': return (ev.set || '—') + ' · 主动放弃（不计成绩）';
-      default: return where || KINDS[ev.k] ? KINDS[ev.k].label : '';
+      default: return where || (KINDS[ev.k] && KINDS[ev.k].label) || '';
     }
   }
 

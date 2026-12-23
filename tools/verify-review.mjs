@@ -221,6 +221,17 @@ test('到期/即将到期排序与筛选；dueLabel 与 dueDate 边界', () => {
   assert.equal(R.dueDate(new Date(2026, 11, 25, 9).getTime()), '12-25');
 });
 
+test('到期按本地自然日统一口径：今天晚些时候到期的，清晨也该算今天到期（与今日任务一致）', () => {
+  const morning = new Date(2026, 11, 22, 7, 0, 0).getTime();
+  const tonight = new Date(2026, 11, 22, 20, 0, 0).getTime();
+  const q = { x: { stage: 0, due: tonight, addedAt: morning, lastAt: morning, source: 'fail' } };
+  assert.deepEqual(R.dueItems(q, morning).map(x => x.id), ['x'], '今晚 20:00 到期的题，早上 7:00 就应列在「今天到期」');
+  assert.deepEqual(R.upcomingItems(q, morning, 7), [], '已经算今天到期的，不应再重复出现在「接下来 7 天」');
+  const tomorrow = { y: { stage: 1, due: new Date(2026, 11, 23, 9, 0, 0).getTime() } };
+  assert.deepEqual(R.upcomingItems(tomorrow, morning, 7).map(x => x.id), ['y']);
+  assert.deepEqual(R.dueItems(tomorrow, morning), []);
+});
+
 test('备份白名单：mistakeTags / reviewQueue 可导出导入，非法内容被拒绝，旧备份仍可导入', () => {
   for (const key of ['mistakeTags', 'reviewQueue']) assert.equal(backup.isBackupKey(key), true);
   const s = memoryStorage();
@@ -441,7 +452,7 @@ test('页面接线：脚本、错因选择器、复习队列、提交/存储事�
     'function wbSaveMistakeNote', 'function wbReviewAfterSubmit', 'function wbToggleReviewForProblem', 'function wbRemoveReview', 'function renderReviewQueue', 'function wbTodayTasks', 'function wbOpenDrillCard',
     'wbReviewAfterSubmit(id, d, mock);', 'wbMistakePickerHtml(problemNavigation.problemId)', 'renderReviewQueue();', 'wbMistakeEditorHtml(p.id)',
     'wbMistakeControlsHtml', 'wbToggleMistakeTag(this.dataset.mtag, this.dataset.mistakeId)', 'wbSaveMistakeNote(this.value, this.dataset.mistakeId)',
-    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'today: wbTodayTasks()', "const APP_VERSION = '6.2.0'", 'OJCoach.buildTodayTasks', 'wbOpenDrillCard', 'wbArchiveExport', 'wbArchiveImport']) {
+    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', 'mistakes: OJReview.readMistakes(window.localStorage)', 'today: wbTodayTasks()', "const APP_VERSION = '6.2.1'", 'OJCoach.buildTodayTasks', 'wbOpenDrillCard', 'wbArchiveExport', 'wbArchiveImport']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
   assert.ok(workbenchJs.includes('id="wb-daily-tasks"'));

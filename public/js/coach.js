@@ -94,8 +94,10 @@
         !weakPicked.some(x => x.id === p.id)
       );
       if (!candidates.length) continue;
-      // 优先没做过的题；再按题号稳定排序
-      candidates.sort((a, b) => (Number(status[a.id]?.attempts || 0) || 0) - (Number(status[b.id]?.attempts || 0) || 0) || a.id.localeCompare(b.id));
+      // 优先没做过的题；再按题号稳定排序。
+      // total_attempts 才是服务端的累计提交次数（attempts 只是保留下来的历史条数，最多 50）。
+      const attemptsOf = id => Number(status[id]?.total_attempts ?? status[id]?.attempts ?? 0) || 0;
+      candidates.sort((a, b) => attemptsOf(a.id) - attemptsOf(b.id) || a.id.localeCompare(b.id));
       for (const p of candidates) {
         if (weakPicked.length >= MAX_WEAK_TASKS) break;
         weakPicked.push({ id: p.id, tag: topic.tag, ac: topic.ac, total: topic.total });

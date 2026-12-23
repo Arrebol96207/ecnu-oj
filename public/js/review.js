@@ -205,17 +205,22 @@
 
   function byDueThenId(a, b) { return a.due - b.due || a.id.localeCompare(b.id); }
 
+  // 到期按「本地自然日」判断，与 dueLabel 和今日任务（coach.js）保持同一口径：
+  // 昨晚 20:00 做错的题 due=今晚 20:00，今早打开也该算「今天到期」，
+  // 不能用 due <= now 把它算成还没到期，否则错题本和首页会互相打脸。
   function dueItems(queue, now = Date.now()) {
+    const limit = endOfLocalDay(now);
     return Object.entries(queue || {})
-      .filter(([, item]) => item && Number.isFinite(item.due) && item.due <= now)
+      .filter(([, item]) => item && Number.isFinite(item.due) && item.due <= limit)
       .map(([id, item]) => ({ id, ...item }))
       .sort(byDueThenId);
   }
 
   function upcomingItems(queue, now = Date.now(), days = 7) {
-    const until = now + days * DAY;
+    const limit = endOfLocalDay(now);
+    const until = limit + days * DAY;
     return Object.entries(queue || {})
-      .filter(([, item]) => item && Number.isFinite(item.due) && item.due > now && item.due <= until)
+      .filter(([, item]) => item && Number.isFinite(item.due) && item.due > limit && item.due <= until)
       .map(([id, item]) => ({ id, ...item }))
       .sort(byDueThenId);
   }

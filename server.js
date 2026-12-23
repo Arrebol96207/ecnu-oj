@@ -39,8 +39,32 @@ if (process.env.OJ_HOST && process.env.OJ_HOST !== HOST) {
 const localHosts = new Set();
 const problemsDir = path.join(ROOT, 'problems');
 const submissionsDir = path.join(DATA_DIR, 'submissions');
-// mingw ld 无法在含中文的路径下生成输出文件，判题临时目录必须用 ASCII 路径
-const tmpDir = path.join(os.tmpdir(), 'ecnu-oj-judge');
+// mingw ld 无法在含中文的路径下生成输出文件，判题临时目录必须用 ASCII 路径。
+// os.tmpdir() 在 Windows 上通常位于 C:\Users\<用户名>\AppData\Local\Temp，
+// 用户名是中文时整条路径仍然含中文，所以这里要显式回退到一个 ASCII 目录。
+const tmpDir = (() => {
+  const sysTmp = path.join(os.tmpdir(), 'ecnu-oj-judge');
+  if (/^[\x20-\x7e]+$/.test(sysTmp)) return sysTmp;
+  // 中文用户名时 os.tmpdir() 仍含非 ASCII。不能只尝试系统盘根目录（普通账户通常不可写），
+  // 依次尝试：显式环境变量 → ProgramData → Public → 系统盘根；每个目录都做一次真实写入探测。
+  const tag = crypto.createHash('sha256').update(String((() => { try { return os.userInfo().username; } catch { return 'user'; } })())).digest('hex').slice(0, 10);
+  const candidates = [];
+  if (process.env.OJ_JUDGE_TMP) candidates.push(path.resolve(process.env.OJ_JUDGE_TMP));
+  if (process.env.ProgramData) candidates.push(path.join(process.env.ProgramData, 'ecnu-oj-judge-' + tag));
+  if (process.env.PUBLIC) candidates.push(path.join(process.env.PUBLIC, 'ecnu-oj-judge-' + tag));
+  candidates.push(path.join(process.env.SystemDrive || 'C:', 'ecnu-oj-judge-' + tag));
+  for (const dir of candidates) {
+    if (!/^[\x20-\x7e]+$/.test(dir)) continue;
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const probe = path.join(dir, '.write-probe-' + process.pid + '-' + Date.now());
+      fs.writeFileSync(probe, 'ok');
+      fs.unlinkSync(probe);
+      return dir;
+    } catch {}
+  }
+  return sysTmp; // 所有 ASCII 候选都不可写时保持旧行为，至少让服务启动
+})();
 
 // ── 编译器发现 ──
 // 很多人的 g++ 装在 MSYS2 / MinGW 里却没有加入系统 PATH（双击 start.bat 直接失败）。
@@ -685,6 +709,19 @@ function discardExecutable(comp) {
   try { fs.unlinkSync(comp.exe); } catch {}
 }
 
+/* 选手程序超时后可能已经派生了子进程（system()/popen() 很常见）。只杀直接子进程时，
+   孙进程还占着 stdout 管道，ChildProcess 的 'close' 永远不会来，整个串行判题队列会卡死。
+   这里在 Windows 上连同进程树一起结束（与 stopCompiler 的做法一致）。 */
+function killProgramTree(prog) {
+  if (process.platform !== 'win32' || !prog.pid) { try { prog.kill('SIGKILL'); } catch {} return; }
+  let tree;
+  try { tree = spawn('taskkill.exe', ['/PID', String(prog.pid), '/T', '/F'], { stdio:'ignore', windowsHide:true }); }
+  catch { try { prog.kill('SIGKILL'); } catch {} return; }
+  const fallback = setTimeout(() => { try { prog.kill('SIGKILL'); } catch {} try { tree.kill(); } catch {} }, 2000);
+  tree.once('error', () => { try { prog.kill('SIGKILL'); } catch {} });
+  tree.once('close', () => clearTimeout(fallback));
+}
+
 function runProgram(comp, input, limit, cwd, judgeMode) {
   return new Promise((resolve, reject) => {
     const start = performance.now();
@@ -694,29 +731,43 @@ function runProgram(comp, input, limit, cwd, judgeMode) {
 
     const stdout = judgeMode ? captureRunOutput(prog.stdout, 5e6) : captureRunOutput(prog.stdout, 1_000_000);
     const stderr = captureRunOutput(prog.stderr, judgeMode ? 2000 : 20_000);
-    let killed = false, timer;
+    let killed = false, timer, exitFallback, settled = false;
     function startTimer() {
       if (timer) return;
       timer = setTimeout(() => {
         killed = true;
-        try { prog.kill('SIGKILL'); } catch {}
+        killProgramTree(prog);
       }, limit);
     }
     function clearTimers() {
       clearTimeout(timer);
       clearTimeout(bootGuard);
+      clearTimeout(exitFallback);
+    }
+    function finish(exitCode, signal) {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      resolve({out:stdout(), err:stderr(), ms:Math.round(performance.now() - start), exitCode, signal, killed});
     }
     const bootGuard = setTimeout(startTimer, 2000);
     prog.once('spawn', startTimer);
     prog.stdin.on('error', () => {});
     prog.once('error', error => {
+      if (settled) return;
+      settled = true;
       clearTimers();
       reject(error);
     });
-    prog.once('close', (exitCode, signal) => {
-      clearTimers();
-      resolve({out:stdout(), err:stderr(), ms:Math.round(performance.now() - start), exitCode, signal, killed});
+    prog.once('exit', (exitCode, signal) => {
+      // 正常情况下 'close' 紧随 'exit' 之后；若还有孙进程占着输出管道，
+      // 'close' 可能永远不来——等 1.5 秒后主动断开流并结算，别让整个队列陪葬。
+      exitFallback = setTimeout(() => {
+        try { prog.stdout.destroy(); prog.stderr.destroy(); } catch {}
+        finish(exitCode, signal);
+      }, 1500);
     });
+    prog.once('close', finish);
     prog.stdin.end(input);
   });
 }
@@ -922,8 +973,15 @@ function readJsonBody(req, res, limit, cb, tooBigMessage) {
     }
     let obj = null;
     try { obj = JSON.parse(body); } catch {}
-    cb(obj);
+    // cb 在 'end' 事件里同步执行，抛错不会回到 route() 的 try/catch；
+    // 不接住的话只会进 uncaughtException 日志，而浏览器一直转圈等响应。
+    try { cb(obj); }
+    catch (e) {
+      logErr('处理请求体异常', e);
+      try { if (!res.headersSent) sendJson(res, 500, { error: '服务内部错误，请重试。' }); } catch {}
+    }
   });
+  req.on('error', () => {});
 }
 
 // ── 日志（便于排查异常，服务本身不因单个请求出错而退出）──

@@ -17,6 +17,13 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  // 掌握阈值只在 review.js 定义一处（MASTERED_STREAK）；这里运行时取，避免两处写死漂移。
+  // review.js 在本文件之后加载，所以不能模块初始化时缓存。
+  function masteredStreak() {
+    const r = globalThis.OJReview;
+    return r && Number.isFinite(r.MASTERED_STREAK) ? r.MASTERED_STREAK : 3;
+  }
+
   function shortFieldLabel(label) {
     return String(label || '').replace(/（[^）]*）/g, '').replace(/\([^)]*\)/g, '').trim() || '内容';
   }
@@ -551,8 +558,8 @@
   function drillStateText(item, now = Date.now()) {
     if (!item || !item.attempts) return '还没练过';
     let text;
-    if (item.streak >= 3) text = '已掌握 · 连续正确 ' + item.streak + ' 次';
-    else if (item.streak > 0) text = '连续正确 ' + item.streak + ' 次（连续 3 次算掌握）';
+    if (item.streak >= masteredStreak()) text = '已掌握 · 连续正确 ' + item.streak + ' 次';
+    else if (item.streak > 0) text = '连续正确 ' + item.streak + ' 次（连续 ' + masteredStreak() + ' 次算掌握）';
     else if (item.lastResult === 'hard') text = '还需巩固（有点难）';
     else text = '再练一次（连续正确已清零）';
     if (Number.isFinite(item.due)) {
@@ -570,16 +577,16 @@
     for (const t of list) {
       const it = map[t.name];
       if (it && it.attempts > 0) tried++;
-      if (it && it.streak >= 3) mastered++;
+      if (it && it.streak >= masteredStreak()) mastered++;
     }
     const cards = list.map((t, i) => {
       const idx = String(i + 1).padStart(2, '0');
       const it = map[t.name];
       const streak = it ? it.streak : 0;
-      const isMastered = streak >= 3;
+      const isMastered = streak >= masteredStreak();
       return '<article class="wb-drill-card' + (isMastered ? ' mastered' : '') + '" data-drill-name="' + esc(t.name) + '">' +
         '<div class="wb-drill-head"><div class="wb-drill-title-wrap"><span class="tpl-index">' + idx + '</span><b class="wb-drill-title">' + esc(t.name) + '</b><span class="wb-drill-hint">' + esc(t.hint || '') + '</span></div>' +
-        '<span class="wb-drill-badge' + (isMastered ? ' ok' : '') + '">' + (isMastered ? '已掌握' : '连续 ' + streak + ' / 3') + '</span></div>' +
+        '<span class="wb-drill-badge' + (isMastered ? ' ok' : '') + '">' + (isMastered ? '已掌握' : '连续 ' + streak + ' / ' + masteredStreak()) + '</span></div>' +
         '<textarea class="wb-drill-input" rows="3" spellcheck="false" placeholder="先在这里（或纸上）凭记忆默写，再点下方按钮对照答案；不会自动判分。" aria-label="默写 ' + esc(t.name) + '"></textarea>' +
         '<div class="wb-drill-actions"><button type="button" class="tchip" data-drill-name="' + esc(t.name) + '" onclick="wbDrillReveal(this)" aria-expanded="false">对照答案</button></div>' +
         '<div class="wb-drill-answer" hidden><div class="wb-drill-answer-label">参考模板（对照后请诚实自评）</div><pre tabindex="0" aria-label="' + esc(t.name) + ' 参考答案">' + esc(templateBody(t)) + '</pre>' +
@@ -589,7 +596,7 @@
         ).join('') + '</div></div>' +
         '<div class="wb-drill-state wb-muted">' + esc(drillStateText(it)) + (it && it.attempts ? ' · 已练 ' + it.attempts + ' 次' : '') + '</div></article>';
     }).join('');
-    return '<div class="wb-drill-summary"><div><b>默写模式</b><span class="wb-muted">先遮住答案自己写，再展开对照，诚实四档自评（间隔重复）。连续 3 次「记住了 / 很简单」记为已掌握。</span></div><span class="np-pill" id="wb-drill-progress">已掌握 ' + mastered + ' / ' + list.length + ' · 练过 ' + tried + '</span></div>' +
+    return '<div class="wb-drill-summary"><div><b>默写模式</b><span class="wb-muted">先遮住答案自己写，再展开对照，诚实四档自评（间隔重复）。连续 ' + masteredStreak() + ' 次「记住了 / 很简单」记为已掌握。</span></div><span class="np-pill" id="wb-drill-progress">已掌握 ' + mastered + ' / ' + list.length + ' · 练过 ' + tried + '</span></div>' +
       (list.length ? '<div class="wb-drill-grid">' + cards + '</div>' : '<div class="wb-empty-line">模板加载后开始默写。</div>');
   }
 

@@ -129,6 +129,19 @@ test('清洗损坏数据：丢弃非法题号/条目/重复 id/重名/超长；�
   assert.equal(last.ok, false); assert.match(last.error, /1.5 MB/);
 });
 
+test('用例本题数上限：第 81 道题要明确报错，不能提示「已保存」后静默丢掉', () => {
+  const s = memoryStorage();
+  for (let i = 0; i < TC.MAX_PROBLEMS; i++) {
+    assert.equal(TC.addCase(s, 'p' + i, { name: 'n', input: 'x' }, T0 + i).ok, true);
+  }
+  const over = TC.addCase(s, 'p' + TC.MAX_PROBLEMS, { name: 'n', input: 'x' }, T0 + 999);
+  assert.equal(over.ok, false);
+  assert.match(over.error, /最多保存 80 道题/);
+  assert.equal(Object.keys(TC.readCases(s)).length, TC.MAX_PROBLEMS);
+  // 已有题的用例仍然可以继续追加，不受 80 题上限影响
+  assert.equal(TC.addCase(s, 'p0', { name: 'n2', input: 'y' }, T0 + 1000).ok, true);
+});
+
 test('备份白名单：customCases 可导出 / 导入，非法内容报错，旧备份无该键兼容', () => {
   assert.equal(backup.isBackupKey('customCases'), true);
   const s = memoryStorage();

@@ -263,7 +263,7 @@ button.ghost.danger:hover{border-color:var(--wa);background:var(--wa-soft)}
 .study-actions button{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:10px 12px}
 .study-actions button::after{content:"→";color:var(--accent)}
 .mobile-anchors{display:none}
-.empty{color:var(--sub);text-align:center;padding:48px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 200px);line-height:2}
+.empty{color:var(--sub);text-align:center;padding:40px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:200px;line-height:2}
 .empty svg{width:52px;height:52px;margin-bottom:8px;color:var(--accent);opacity:.85}
 .empty .etitle{font-size:15px;font-weight:600;color:var(--ink)}
 /* ── 判题结果：洛谷式实色结果条 ── */
@@ -1201,7 +1201,7 @@ document.addEventListener('click', function(event){
 document.addEventListener('keydown', function(event){
   if (event.key !== 'Escape') return;
   const more = document.getElementById('nav-more');
-  if (more && more.open){ more.open = false; const s = more.querySelector('summary'); if (s) s.focus(); }
+  if (more && more.open){ event.preventDefault(); more.open = false; const s = more.querySelector('summary'); if (s) s.focus(); }
 });
 
 function mockScoreReference({sessionId, set, start}){
@@ -1572,8 +1572,10 @@ async function loadList(){
     updateMore();
   }
   renderSidebar();
+  hideNetBar();   // HTTP 报错留下的提示条（不是断线那种）也要在重试成功后收掉
   if (problemNavigation.tab === 'wrong') renderWrong();
   if (getMock()) refreshMockProgress();
+  if (problemNavigation.tab === 'mock') renderMock();
   wbRenderActive();
 }
 
@@ -3429,7 +3431,10 @@ function downloadTrialInput(){
 }
 
 window.addEventListener('beforeunload', event => {
-  if ([...sampleTrials.values()].some(trial => trial.stored === false)){
+  // 临时样例输入，以及写了但没能落盘的草稿 / 自测输入 / 笔记，都会在这里拦住。
+  // 注意 sampleTrials 里成功存进 sessionStorage 的不算丢失（刷新还在），不能一律算待保存。
+  if (pendingDrafts.size + noteStore.pendingCount + pendingRunInputs.size > 0 ||
+      [...sampleTrials.values()].some(trial => trial.stored === false)){
     event.preventDefault();
     event.returnValue = '';
   }
@@ -3558,6 +3563,12 @@ async function runCustom(){
 let wbCaseBusy = false, wbCaseBusyId = '';
 let wbCaseResults = Object.create(null);
 let wbCaseMessage = '';
+// 用例本里「还没保存」的名称/期望输出草稿，按题保存，避免运行结果刷新列表时把正在填的内容冲掉。
+const wbCaseDrafts = Object.create(null);
+function wbCaseDraftChange(){
+  const id = wbCaseProblemId(); if (!id) return;
+  wbCaseDrafts[id] = { name: document.getElementById('wb-case-name')?.value || '', expected: document.getElementById('wb-case-expected')?.value || '' };
+}
 function wbCaseCodeHash(code){ let h = 2166136261; const s = String(code == null ? '' : code); for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
 function wbCaseStorage(){ try { return window.localStorage; } catch { return null; } }
 function wbCaseProblemId(){ return problemNavigation.problemId || ''; }
@@ -3570,6 +3581,7 @@ function wbRenderCasebook(){
   const id = wbCaseProblemId();
   if (!id){ box.innerHTML = ''; return; }
   const cases = OJTestCases.casesForProblem(wbCaseStorage(), id);
+  const draft = wbCaseDrafts[id] || { name:'', expected:'' };
   const busy = wbCaseBusy && wbCaseBusyId === id;
   const currentCodeHash = wbCaseCodeHash(document.getElementById('code')?.value || '');
   const anyStale = cases.some(item => { const r = wbCaseResults[id + ':' + item.id]; return r && !r.running && r.codeHash && r.codeHash !== currentCodeHash; });
@@ -3593,8 +3605,8 @@ function wbRenderCasebook(){
   }).join('');
   box.innerHTML = '<div class="wb-case-head"><b>我的用例（' + cases.length + ' / ' + OJTestCases.MAX_CASES_PER_PROBLEM + '）</b>' +
     '<button type="button" class="tchip" onclick="wbCaseRunAll()"' + (busy || !cases.length ? ' disabled' : '') + '>' + (busy ? '运行中…' : '运行全部') + '</button></div>' +
-    '<div class="wb-case-new"><input id="wb-case-name" type="text" maxlength="' + OJTestCases.MAX_CASE_NAME + '" spellcheck="false" placeholder="用例名，如：n=1 边界" autocomplete="off" aria-label="用例名称">' +
-    '<textarea id="wb-case-expected" rows="2" spellcheck="false" placeholder="期望输出（可选；填了会与运行输出比较）" aria-label="期望输出"></textarea>' +
+    '<div class="wb-case-new"><input id="wb-case-name" type="text" maxlength="' + OJTestCases.MAX_CASE_NAME + '" spellcheck="false" placeholder="用例名，如：n=1 边界" autocomplete="off" aria-label="用例名称" value="' + esc(draft.name) + '" oninput="wbCaseDraftChange()">' +
+    '<textarea id="wb-case-expected" rows="2" spellcheck="false" placeholder="期望输出（可选；填了会与运行输出比较）" aria-label="期望输出" oninput="wbCaseDraftChange()">' + esc(draft.expected) + '</textarea>' +
     '<button type="button" class="tchip" onclick="wbCaseSave()"' + (busy ? ' disabled' : '') + '>保存当前输入为新用例</button></div>' +
     '<div class="wb-case-msg" id="wb-case-msg" role="status">' + esc(wbCaseMessage) + '</div>' +
     '<div class="wb-case-stale' + (anyStale ? '' : ' hidden') + '" id="wb-case-stale" role="status">代码已修改，下面的结果对应旧代码，请重新运行。</div>' +
@@ -3620,6 +3632,7 @@ function wbCaseSave(){
   const expected = document.getElementById('wb-case-expected')?.value || '';
   const r = OJTestCases.addCase(wbCaseStorage(), id, { name, input, expected }, Date.now());
   if (!r.ok){ wbCaseSetMsg(r.error || '保存用例失败。'); return; }
+  delete wbCaseDrafts[id];
   wbCaseMessage = '已保存用例「' + r.item.name + '」。';
   wbRenderCasebook();
 }
@@ -3641,6 +3654,7 @@ function wbCaseLoad(caseId){
   cin.dispatchEvent(new Event('input', { bubbles: true }));
   const ne = document.getElementById('wb-case-name'); if (ne) ne.value = item.name;
   const ex = document.getElementById('wb-case-expected'); if (ex) ex.value = item.expected;
+  wbCaseDraftChange();
   cin.focus();
   wbCaseSetMsg('已载入用例「' + item.name + '」的输入与期望输出。');
 }
@@ -4371,6 +4385,10 @@ function renderWrong(){
   const focusedId = box.contains(active) ? active.dataset.problemId : null;
   const rows = PROBS.filter(p=>STATUS[p.id] && STATUS[p.id].attempts>0 && statusOf(p.id)!=='ac');
   if (!rows.length){
+    if (!PROBS.length){
+      box.innerHTML = '<div class="card empty"><div class="etitle">题库尚未加载，暂时无法判断错题</div><div class="note">请稍候；若顶部提示「题库加载失败」，可点提示条里的「重试」。</div></div>';
+      return;
+    }
     box.innerHTML = '<div class="card empty">' + ICON_CHECK + '<div class="etitle">暂无错题 —— 提交过的题全部通过</div><div class="note">提交未通过的题会自动出现在这里，点击直达题目重做。</div></div>';
     if (focusedId) document.getElementById('tab-wrong').focus({preventScroll:true});
     return;
@@ -4459,6 +4477,13 @@ function pushMockSummary(sum){
   return saveMockHistory(history.concat([sum]));
 }
 let mockSel = null, mockDur = 150, mockReview = null;
+// 点套卷会重绘整个模考页：把焦点还给刚选中的套卷按钮，键盘用户不用从页首重新 Tab。
+function chooseMockSet(set){
+  mockSel = set; startMockError = '';
+  renderMock();
+  const b = [...document.querySelectorAll('#mockbox .setbtn')].find(x => x.dataset.set === set);
+  if (b) b.focus();
+}
 let startMockBusy = false, startMockError = '', endMockBusy = false, endMockError = '';
 const PENDING_MOCK_SCORE_KEY = 'oj-pending-mock-score';
 let pendingMockScore = readPendingMockScore();
@@ -4737,7 +4762,7 @@ function renderMock(){
     '<div class="note" style="margin-bottom:6px">① 选择套卷</div>'+
     '<div class="setgrid">'+mockSets.map(({set, total})=>
       '<button class="setbtn'+(mockSel===set?' sel':'')+'" data-set="'+esc(set)+'" '+
-      'onclick="mockSel=this.dataset.set;startMockError=\'\';renderMock()"'+(startMockBusy?' disabled':'')+'>'+
+      'onclick="chooseMockSet(this.dataset.set)"'+(startMockBusy?' disabled':'')+'>'+
       esc(set)+'<small>'+total+' 题</small></button>'
     ).join('')+'</div>'+
     '<div class="note" style="margin-bottom:6px">② 选择时长</div>'+
@@ -4746,7 +4771,7 @@ function renderMock(){
     '</select>'+
     '<div class="row"><button class="primary" onclick="startMock()"'+(disabled?' disabled':'')+'>'+
       (startMockBusy?'检查套卷中…':'开始模考')+'</button>'+
-    '<span class="note">开考后使用本场草稿，题解和模板暂时锁定。到点后可在答题页结算成绩。</span></div>'+
+    '<span class="note">'+(mockSel ? '开考后使用本场草稿，题解和模板暂时锁定。到点后可在答题页结算成绩。' : '请先在上面选一套卷，再点「开始模考」。')+'</span></div>'+
     (startMockError ? '<div class="note" role="alert">'+esc(startMockError)+'</div>' : '')+'</div>';
   const practice = document.getElementById('mock-review-practice');
   if (practice) practice.onclick = () => practiceMockReview(sum);
@@ -5397,7 +5422,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.2.0';
+const APP_VERSION = '6.2.1';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -6633,6 +6658,8 @@ function shortcutTargetIsTyping(e){
 }
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
+  // 帮助面板是 div 不是 dialog，这里要自己挡住全局快捷键，别让背后的题目被偷偷切走/提交。
+  if (helpOpen && e.key !== 'Escape' && e.key !== '?') return;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k'){
     e.preventDefault();
     openJumpDialog();

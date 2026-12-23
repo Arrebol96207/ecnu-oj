@@ -88,6 +88,11 @@
     if (expected.length > MAX_CASE_EXPECTED) return { ok: false, error: '期望输出超过 ' + MAX_CASE_EXPECTED + ' 字符上限，请精简。' };
     const all = readCases(storage);
     const list = all[problemId] || [];
+    // 超过 MAX_PROBLEMS 后 sanitizeCases 会直接丢掉多出来的题，writeCases 却仍返回成功。
+    // 先在这里拦住，别让用户看到「已保存」而刷新后用例消失。
+    if (!all[problemId] && Object.keys(all).length >= MAX_PROBLEMS) {
+      return { ok: false, error: '用例本最多保存 ' + MAX_PROBLEMS + ' 道题的用例，请先删除其他题的用例。' };
+    }
     if (list.length >= MAX_CASES_PER_PROBLEM) return { ok: false, error: '每题最多保存 ' + MAX_CASES_PER_PROBLEM + ' 个用例，请先删除不用的用例。' };
     if (list.some(x => x.name === name)) return { ok: false, error: '本题已有同名用例「' + name + '」，请换一个名字。' };
     const used = new Set(Object.values(all).flat().map(x => x.id));
