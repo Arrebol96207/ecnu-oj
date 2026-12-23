@@ -4267,5 +4267,48 @@
   }
   ck('存储不可用时统计可见', statsUnavailable, '回焦刷新先返回，仍显示统计和当前备份提示');
 
+  // ⑬ 存储被禁用时，总览 / 错题本 / 学习报告 / 学习计划都要渲染出可读内容，而不是白屏或 blocked 报错。
+  let pagesOk = false, pageDetail = '';
+  try {
+    const results = [];
+    for (const [tab, sel] of [['home', '#homebox'], ['wrong', '#wrongbox'], ['journal', '#journalbox'], ['plan', '#planbox']]) {
+      switchTab(tab);
+      await waitUntil(() => {
+        const box = document.querySelector(sel);
+        return !!box && box.textContent.trim().length > 20 && !/blocked|denied|SecurityError/.test(box.textContent);
+      }, 4000);
+      const box = document.querySelector(sel);
+      results.push(tab + ':' + (box ? box.textContent.trim().length : 0));
+    }
+    pagesOk = results.every(r => Number(r.split(':')[1]) > 20);
+    pageDetail = results.join(' ');
+  } catch (e) { pageDetail = 'ERR ' + e.message; }
+  ck('存储不可用各页仍可读', pagesOk, pageDetail);
+
+  // ⑭ 存储被禁用时提交判题仍要显示判题结果，并说明本机记录没有写入。
+  let verdictShown = false, verdictDetail = '';
+  try {
+    switchTab('oj');
+    await openProblem('2020a2');
+    document.getElementById('code').value = '#include <cstdio>\nint main(){int n,m;scanf("%d %d",&n,&m);printf("%d\\n",n+m);return 0;}\n';
+    await submitCode();
+    await waitUntil(() => /判题|WA|AC|TLE|CE|RE/.test(document.getElementById('verdictbox').textContent), 90000);
+    const text = document.getElementById('verdictbox').textContent;
+    verdictShown = /判题|WA|AC|TLE|CE|RE/.test(text) && !/提交失败/.test(text);
+    verdictDetail = text.slice(0, 60).replace(/\s+/g, ' ');
+  } catch (e) { verdictDetail = 'ERR ' + e.message; }
+  ck('存储不可用仍显示判题结果', verdictShown, verdictDetail);
+
+  // ⑮ 题面 Markdown 渲染器要把正文里的原始 HTML 当文本，不能执行/变成标签。
+  let mdSafe = false, mdDetail = '';
+  try {
+    const xss = md('<img src=x onerror=alert(1)>');
+    const bold = md('**粗体**');
+    const fenced = md('```\n#include <cstdio>\n```');
+    mdSafe = !xss.includes('<img') && xss.includes('&lt;img') && bold.includes('<strong>粗体</strong>') && fenced.includes('&lt;cstdio&gt;');
+    mdDetail = xss.slice(0, 50);
+  } catch (e) { mdDetail = 'ERR ' + e.message; }
+  ck('题面 Markdown 转义', mdSafe, mdDetail);
+
   return JSON.stringify({ checks, uncaught });
 })

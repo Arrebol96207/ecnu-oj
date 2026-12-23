@@ -1037,9 +1037,9 @@ mockUpdates?.addEventListener('message', event => {
   }
 });
 const { LINK_MARK_PREFIX, isMockSession, mockSummaryError } = OJStudyBackup;
-const studyBackup = OJStudyBackup.createStudyBackup(() => window.localStorage);
+const studyBackup = OJStudyBackup.createStudyBackup(() => wbSafeStorage('local'));
 const lockEdits = navigator.locks ? action => navigator.locks.request('oj-study-edits', action) : undefined;
-const editStore = OJEditVersions.createEditStore({ getStorage: () => window.localStorage, writeValue: lsSetWhy, lockEdits });
+const editStore = OJEditVersions.createEditStore({ getStorage: () => wbSafeStorage('local'), writeValue: lsSetWhy, lockEdits });
 const noteStore = OJProblemNotes.createNoteStore({
   readValue: key => editStore.read(key).current.text,
   writeValue: editStore.save,
@@ -1308,13 +1308,12 @@ function md(src, opts){
   const si = src.search(/^##\s*样例\s*$/m);
   if (si >= 0) {
     const rest = src.slice(si);
-    const rel = rest.slice(1).search(/^##\s/m);        // 下一节的相对位置（相对 rest[1]）
-    const nextStart = rel >= 0 ? si + 1 + rel : -1;      // 下一节的绝对起点
+    const rel = rest.slice(1).search(/^##\s/m);
+    const nextStart = rel >= 0 ? si + 1 + rel : -1;
     const section = nextStart >= 0 ? src.slice(si, nextStart) : rest;
     const lastClose = section.lastIndexOf('\`\`\`');
     if (lastClose >= 0) sampleNote = section.slice(lastClose + 3).trim();
     if (opts && opts.dropSample) {
-      // 只挖掉「## 样例」这一节，后面的「数据范围」「来源」等必须原样保留
       src = nextStart >= 0 ? src.slice(0, si) + src.slice(nextStart) : src.slice(0, si);
     }
   }
@@ -1323,12 +1322,12 @@ function md(src, opts){
     blocks.push('<pre><code>'+hlCpp(c.replace(/\n$/,''))+'</code></pre>');
     return '\u0000'+(blocks.length-1)+'\u0000';
   });
-  // 内联代码先整体抽出并转义：
-  // 1) `fixed << setprecision(6)` 这类含 < & 的片段不该原样塞进 HTML；
-  // 2) 也避免里面的 ^ 被下面的幂次规则当成上标。
   const inlines = [];
   src = src.replace(/`([^`]+)`/g, (m,c)=>{ inlines.push('<code>'+esc(c)+'</code>'); return '\u0001'+(inlines.length-1)+'\u0001'; });
-  const out = []; let listTag = null;   // 'ul' | 'ol' | null
+  // 题面 / 题解按 Markdown 渲染，但正文里的原始 HTML 一律当文本：先转义 < > & ，
+  // 再套粗体/列表/标题等规则。代码块与行内代码已经单独抽取并转义，不受影响。
+  src = esc(src);
+  const out = []; let listTag = null;
   const closeList = ()=>{ if (listTag){ out.push('</'+listTag+'>'); listTag = null; } };
   for (const line of src.split('\n')){
     let t = line;
@@ -3004,8 +3003,10 @@ async function submitCode(){
         refreshHistory(id);
       });
     }
-    journalRecordSubmit(d, id, mock ? 'mock' : reviewPractice ? 'review' : 'practice', Date.now() - t0);
-    wbReviewAfterSubmit(id, d, mock);
+    // 本机学习记录写不进存储时不影响判题结果展示；记下失败原因，在面板顶部说明。
+    let localRecordIssue = '';
+    try { if (journalRecordSubmit(d, id, mock ? 'mock' : reviewPractice ? 'review' : 'practice', Date.now() - t0) === false) localRecordIssue = '学习日志'; } catch { localRecordIssue = '学习日志'; }
+    try { wbReviewAfterSubmit(id, d, mock); } catch { localRecordIssue = localRecordIssue ? localRecordIssue + ' / 复习队列' : '复习队列'; }
     if (!isCurrent()) return;
     prog.textContent = '';
     renderVerdict(d, ((Date.now()-t0)/1000).toFixed(1), code);
@@ -3017,6 +3018,10 @@ async function submitCode(){
         ? '<div class="broken" role="alert">' + esc(pendingMockMessage) + '</div>'
         : '<div class="broken">⚠ 判题完成了，但<b>这次提交没能存进记录</b>（磁盘满、无写权限、文件被占用或记录已损坏）。' +
           '所以题库里的提交次数、错题本和统计都<b>不会算这一次</b>。请检查磁盘空间和 <code>submissions/</code> 里的记录文件，再重新提交。</div>');
+    }
+    if (localRecordIssue) {
+      const vb1 = document.getElementById('verdictbox');
+      if (vb1) vb1.insertAdjacentHTML('afterbegin', '<div class="broken" role="status">判题已完成；但本机<b>' + esc(localRecordIssue) + '</b>没有写入（浏览器存储不可用或被禁用）。判题结果与提交记录不受影响，允许本站保存数据后刷新即可恢复记录。</div>');
     }
     const vb = document.getElementById('verdictbox');
     if (vb && vb.scrollIntoView) vb.scrollIntoView({ behavior:'smooth', block:'nearest' });
@@ -3402,7 +3407,7 @@ function resetRunOutput(){
 function readSampleTrials(){
   const trials = new Map();
   try {
-    const storage = window.sessionStorage;
+    const storage = wbSafeStorage('session');
     for (const key of OJEditVersions.storageKeys(storage)){
       if (!key.startsWith(SAMPLE_TRIAL_PREFIX)) continue;
       try {
@@ -3586,7 +3591,7 @@ function wbCaseDraftChange(){
   wbCaseDrafts[id] = { name: document.getElementById('wb-case-name')?.value || '', expected: document.getElementById('wb-case-expected')?.value || '' };
 }
 function wbCaseCodeHash(code){ let h = 2166136261; const s = String(code == null ? '' : code); for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
-function wbCaseStorage(){ try { return window.localStorage; } catch { return null; } }
+function wbCaseStorage(){ try { return wbSafeStorage('local'); } catch { return null; } }
 function wbCaseProblemId(){ return problemNavigation.problemId || ''; }
 function wbCaseFind(id, caseId){ return OJTestCases.casesForProblem(wbCaseStorage(), id).find(c => c.id === caseId) || null; }
 function wbCaseSetMsg(msg){ wbCaseMessage = msg; const el = document.getElementById('wb-case-msg'); if (el) el.textContent = msg; }
@@ -4395,7 +4400,8 @@ function viewCompileLine(code, line, label){
 }
 
 function renderWrong(){
-  renderReviewQueue();
+  wbCheckStorageAvailable();
+  try { renderReviewQueue(); } catch (e) { console.error(e); }
   const box = document.getElementById('wrongbox');
   const active = document.activeElement;
   const focusedId = box.contains(active) ? active.dataset.problemId : null;
@@ -5413,7 +5419,7 @@ function wbLoadStudy(){
   if (!studyRequest){
     studyRequest = apiGet('/api/study').then(data => {
       STUDY = data;
-      wbActivePlan = OJWorkbench.activePlanId(window.localStorage, data.plans);
+      wbActivePlan = OJWorkbench.activePlanId(wbSafeStorage('local'), data.plans);
       return data;
     }).catch(error => {
       studyRequest = null;
@@ -5438,7 +5444,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.3.1';
+const APP_VERSION = '6.3.2';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -5447,11 +5453,11 @@ let wbTplDrillMode = false;
 try { sessionStorage.removeItem('oj-ai-key'); } catch {}
 
 function journalRecord(kind, fields){
-  try { return OJJournal.add(window.localStorage, kind, fields); } catch { return false; }
+  try { return OJJournal.add(wbSafeStorage('local'), kind, fields); } catch { return false; }
 }
 function journalRecordSubmit(d, id, mode, elapsedMs){
   const cases = Array.isArray(d.cases) ? d.cases : [];
-  journalRecord('submit', {
+  return journalRecord('submit', {
     id, verdict: d.verdict, passed: cases.filter(c => c && c.status === 'AC').length, total: cases.length,
     saved: d.saved !== false, mode, ms: Math.round(elapsedMs)
   });
@@ -5480,11 +5486,11 @@ function journalCodeEdit(){
 
 /* ── 错因标签与间隔复习 ── */
 function wbMistakeRecord(id){
-  try { return OJReview.readMistakes(window.localStorage)[id] || {tags: [], note: '', reflection: {approach: '', complexity: '', blocker: '', signal: ''}}; }
+  try { return OJReview.readMistakes(wbSafeStorage('local'))[id] || {tags: [], note: '', reflection: {approach: '', complexity: '', blocker: '', signal: ''}}; }
   catch { return {tags: [], note: '', reflection: {approach: '', complexity: '', blocker: '', signal: ''}}; }
 }
 function wbReviewQueueItem(id){
-  try { return OJReview.readReviewQueue(window.localStorage)[id] || null; } catch { return null; }
+  try { return OJReview.readReviewQueue(wbSafeStorage('local'))[id] || null; } catch { return null; }
 }
 function wbReviewStatusText(item){
   if (!item) return '未加入复习队列';
@@ -5519,7 +5525,7 @@ function wbSetMistakeStatus(id, message){
 function wbToggleMistakeTag(tag, id){
   id = id || (problemNavigation.ready ? problemNavigation.problemId : '');
   if (!id) return;
-  const r = OJReview.toggleMistakeTag(window.localStorage, id, tag);
+  const r = OJReview.toggleMistakeTag(wbSafeStorage('local'), id, tag);
   if (!r.ok){ wbSetMistakeStatus(id, '保存失败：浏览器存储不可用或已满，本次错因未保存。'); return; }
   document.querySelectorAll('.mistake-picker[data-mistake-id="' + CSS.escape(id) + '"] .mtag').forEach(btn => {
     const on = r.tags.includes(btn.dataset.mtag);
@@ -5531,7 +5537,7 @@ function wbToggleMistakeTag(tag, id){
 function wbSaveMistakeNote(value, id){
   id = id || (problemNavigation.ready ? problemNavigation.problemId : '');
   if (!id) return;
-  const r = OJReview.setMistakeNote(window.localStorage, id, value);
+  const r = OJReview.setMistakeNote(wbSafeStorage('local'), id, value);
   if (!r.ok){ wbSetMistakeStatus(id, '保存失败：浏览器存储不可用或已满，本次复盘备注未保存。'); return; }
   document.querySelectorAll('.mistake-note[data-mistake-id="' + CSS.escape(id) + '"]').forEach(inp => {
     if (document.activeElement !== inp && inp.value !== r.note) inp.value = r.note;
@@ -5545,7 +5551,7 @@ function wbSaveMistakeReflection(id){
   if (!activeScope) return;
   const fields = {};
   activeScope.querySelectorAll('[data-reflection-field]').forEach(el => { fields[el.dataset.reflectionField] = el.value; });
-  let storage = null; try { storage = window.localStorage; } catch {}
+  let storage = null; try { storage = wbSafeStorage('local'); } catch {}
   const r = OJReview.setMistakeReflection(storage, id, fields, Date.now());
   if (!r.ok){
     scopes.forEach(sc => { const st = sc.querySelector('.reflection-status'); if (st) st.textContent = '保存失败：浏览器存储不可用或已满，本次四问未保存。'; });
@@ -5575,17 +5581,17 @@ function wbReviewAfterSubmit(id, d, mock){
   if (mock || !d || !id) return {changed: false, action: 'ignored'};
   const saved = d.saved !== false;
   const recorded = d.recorded !== undefined ? d.recorded !== false : (saved && d.verdict !== 'IE');
-  return OJReview.applySubmit(window.localStorage, id, d.verdict, {mock: false, saved, recorded}, Date.now());
+  return OJReview.applySubmit(wbSafeStorage('local'), id, d.verdict, {mock: false, saved, recorded}, Date.now());
 }
 function wbToggleReviewForProblem(id){
   id = id || (problemNavigation.ready ? problemNavigation.problemId : '');
   if (!id) return;
-  const queue = OJReview.readReviewQueue(window.localStorage);
+  const queue = OJReview.readReviewQueue(wbSafeStorage('local'));
   if (queue[id]){
     if (!confirm('把这道题移出间隔复习队列？之后再次做错会自动重新加入。')) return;
-    if (!OJReview.removeReview(window.localStorage, id)) return;
+    if (!OJReview.removeReview(wbSafeStorage('local'), id)) return;
   } else {
-    if (!OJReview.addReview(window.localStorage, id, Date.now(), 'manual').ok) return;
+    if (!OJReview.addReview(wbSafeStorage('local'), id, Date.now(), 'manual').ok) return;
   }
   wbUpdateReviewUi(id);
   if (problemNavigation.tab === 'wrong') renderWrong();
@@ -5594,7 +5600,7 @@ function wbToggleReviewForProblem(id){
 function wbRemoveReview(id){
   if (!id) return;
   if (!confirm('把这道题移出间隔复习队列？之后再次做错会自动重新加入。')) return;
-  if (!OJReview.removeReview(window.localStorage, id)) return;
+  if (!OJReview.removeReview(wbSafeStorage('local'), id)) return;
   if (problemNavigation.tab === 'wrong') renderWrong();
   else if (problemNavigation.tab === 'home') wbRenderHome();
   else wbRenderActive();
@@ -5602,8 +5608,8 @@ function wbRemoveReview(id){
 function wbTodayTasks(){
   try {
     const plans = STUDY?.plans || [];
-    const progress = OJWorkbench.readPlanProgress(window.localStorage);
-    const activeId = OJWorkbench.activePlanId(window.localStorage, plans);
+    const progress = OJWorkbench.readPlanProgress(wbSafeStorage('local'));
+    const activeId = OJWorkbench.activePlanId(wbSafeStorage('local'), plans);
     const activePlan = plans.find(p => p.id === activeId) || plans[0] || null;
     let nextPlan = null;
     if (activePlan){
@@ -5616,8 +5622,8 @@ function wbTodayTasks(){
     }
     return OJCoach.buildTodayTasks({
       now: Date.now(), problems: PROBS, status: STATUS,
-      reviewQueue: OJReview.readReviewQueue(window.localStorage),
-      templateDrills: OJReview.readTemplateDrills(window.localStorage),
+      reviewQueue: OJReview.readReviewQueue(wbSafeStorage('local')),
+      templateDrills: OJReview.readTemplateDrills(wbSafeStorage('local')),
       templates: typeof TEMPLATES !== 'undefined' ? TEMPLATES : [],
       nextPlan
     });
@@ -5627,7 +5633,7 @@ function renderReviewQueue(){
   const box = document.getElementById('reviewbox');
   if (!box) return;
   const now = Date.now();
-  const queue = OJReview.readReviewQueue(window.localStorage);
+  const queue = OJReview.readReviewQueue(wbSafeStorage('local'));
   const byId = new Map(PROBS.map(p => [p.id, p]));
   const due = OJReview.dueItems(queue, now).filter(x => byId.has(x.id));
   const soon = OJReview.upcomingItems(queue, now, 7).filter(x => byId.has(x.id));
@@ -5652,10 +5658,10 @@ function renderReviewQueue(){
 
 function wbPlanSummary(){
   const plans = STUDY?.plans || [];
-  const progress = OJWorkbench.readPlanProgress(window.localStorage);
+  const progress = OJWorkbench.readPlanProgress(wbSafeStorage('local'));
   return {
     plans: plans.map(p => ({ id: p.id, name: p.name, done: OJWorkbench.doneCount(progress, p), total: OJWorkbench.totalOf(p) })),
-    active: OJWorkbench.activePlanId(window.localStorage, plans)
+    active: OJWorkbench.activePlanId(wbSafeStorage('local'), plans)
   };
 }
 
@@ -5736,15 +5742,16 @@ function wbArchiveImport(){
 function wbRenderJournal(){
   const box = document.getElementById('journalbox');
   if (!box || problemNavigation.tab !== 'journal') return;
+  wbCheckStorageAvailable();
   if (!STUDY){
     wbLoadStudy().then(() => { if (problemNavigation.tab === 'journal') wbRenderJournal(); }).catch(() => {});
   }
   const ps = wbPlanSummary();
   box.innerHTML = OJJournal.renderPage({
-    events: OJJournal.read(window.localStorage),
+    events: OJJournal.read(wbSafeStorage('local')),
     problems: PROBS,
     status: STATUS,
-    mistakes: OJReview.readMistakes(window.localStorage),
+    mistakes: OJReview.readMistakes(wbSafeStorage('local')),
     archiveHtml: OJArchive.renderCard({ status: wbArchiveStatus }),
     planSummary: ps.plans,
     activePlan: ps.active,
@@ -5757,7 +5764,7 @@ function wbRenderJournal(){
 }
 
 async function wbJournalBuildContext(){
-  const events = OJJournal.read(window.localStorage);
+  const events = OJJournal.read(wbSafeStorage('local'));
   const ids = new Set(Object.keys(STATUS));
   const known = new Set(PROBS.map(p => p.id));
   for (const ev of events) if (typeof ev.id === 'string' && known.has(ev.id)) ids.add(ev.id);
@@ -5765,7 +5772,7 @@ async function wbJournalBuildContext(){
   const needCode = wbJournalReportMode === 'full' && wbJournalIncludeCode;
   for (const id of ids){
     try {
-      const h = await apiGet('/api/history/' + encodeURIComponent(id) + (needCode ? '' : '?brief=1'));
+      const h = await apiGet('/api/history/' + encodeURIComponent(id) + (needCode ? '?full=1' : '?brief=1'));
       if (Array.isArray(h)) histories[id] = h;
     } catch {}
   }
@@ -5779,7 +5786,7 @@ async function wbJournalBuildContext(){
     } catch {}
     if (typeof OJSkills !== 'undefined') skillMap = OJSkills.buildSkillMap({
       problems: PROBS, status: STATUS,
-      reviewQueue: OJReview.readReviewQueue(window.localStorage),
+      reviewQueue: OJReview.readReviewQueue(wbSafeStorage('local')),
       refBeforeAcIds: refs,
       templates: typeof TEMPLATES !== 'undefined' ? TEMPLATES : []
     });
@@ -5792,9 +5799,9 @@ async function wbJournalBuildContext(){
     acwProgress = { basic: { done: basic.done, total: basic.total }, improve: { done: improve.done, total: improve.total } };
   } catch {}
   let focusGoal = null;
-  try { focusGoal = OJFocus.readGoal(window.localStorage); } catch {}
+  try { focusGoal = OJFocus.readGoal(wbSafeStorage('local')); } catch {}
   return {
-    events, problems: PROBS, status: STATUS, histories, mistakes: OJReview.readMistakes(window.localStorage),
+    events, problems: PROBS, status: STATUS, histories, mistakes: OJReview.readMistakes(wbSafeStorage('local')),
     planSummary: ps.plans, activePlan: ps.active,
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
     includeCode: wbJournalIncludeCode, reportMode: wbJournalReportMode,
@@ -5914,9 +5921,9 @@ function wbJournalSetIncludeCode(checked){
   wbRenderJournal();
 }
 function wbJournalClear(){
-  if (!OJJournal.read(window.localStorage).length) return;
+  if (!OJJournal.read(wbSafeStorage('local')).length) return;
   if (!confirm('清空学习日志？只删除本机的过程记录（打开/自测/提交/看题解等日志），不会删除判题服务里的提交记录、笔记和草稿。')) return;
-  OJJournal.clear(window.localStorage);
+  OJJournal.clear(wbSafeStorage('local'));
   wbRenderJournal();
 }
 
@@ -5938,7 +5945,7 @@ function wbDrillReveal(btn){
 }
 function wbDrillRate(name, result){
   if (!name || !OJReview.DRILL_RESULTS.includes(result)) return;
-  const r = OJReview.rateTemplateDrill(window.localStorage, name, result, Date.now());
+  const r = OJReview.rateTemplateDrill(wbSafeStorage('local'), name, result, Date.now());
   const card = Array.from(document.querySelectorAll('#templatesbox .wb-drill-card')).find(el => el.dataset.drillName === name);
   if (!r.ok){
     if (card){ const st = card.querySelector('.wb-drill-state'); if (st) st.textContent = '保存失败：浏览器存储不可用或已满，请重试。'; }
@@ -5954,7 +5961,7 @@ function wbDrillRate(name, result){
   }
   const progress = document.getElementById('wb-drill-progress');
   if (progress){
-    const s = OJReview.templateDrillSummary(OJReview.readTemplateDrills(window.localStorage), TEMPLATES);
+    const s = OJReview.templateDrillSummary(OJReview.readTemplateDrills(wbSafeStorage('local')), TEMPLATES);
     progress.textContent = '已掌握 ' + s.mastered + ' / ' + s.total + ' · 练过 ' + s.tried;
   }
 }
@@ -5980,7 +5987,7 @@ let wbUpdateToastTimer = null;
 let wbSelfUpdateActive = false;
 let wbSelfUpdateStatus = null;
 let wbSelfUpdateInfo = null;
-function wbUpdatePrefs(){ return OJUpdate.readPrefs(window.localStorage); }
+function wbUpdatePrefs(){ return OJUpdate.readPrefs(wbSafeStorage('local')); }
 function wbUpdateStatusText(){
   if (wbSelfUpdateActive) return '正在版内更新到 v' + ((wbUpdateState.info && wbUpdateState.info.latestVersion) || '新版本') + '…';
   const s = wbUpdateState, info = s.info || {};
@@ -6094,7 +6101,7 @@ function wbUpdateInfoVersionFromStatus(){
 function ignoreUpdateVersion(){
   const info = wbUpdateState.info || {};
   if (wbUpdateState.status === 'available' && info.latestVersion){
-    const p = wbUpdatePrefs(); p.dismissedVersion = info.latestVersion; OJUpdate.writePrefs(window.localStorage, p);
+    const p = wbUpdatePrefs(); p.dismissedVersion = info.latestVersion; OJUpdate.writePrefs(wbSafeStorage('local'), p);
   }
   wbUpdateHideToast();
   wbUpdateRenderEntry();
@@ -6142,7 +6149,7 @@ function onUpdateEntryClick(){
 }
 function manualUpdateCheck(){ wbUpdateCheck(true); }
 function setUpdateAuto(checked){
-  const p = wbUpdatePrefs(); p.auto = !!checked; OJUpdate.writePrefs(window.localStorage, p);
+  const p = wbUpdatePrefs(); p.auto = !!checked; OJUpdate.writePrefs(wbSafeStorage('local'), p);
   wbUpdateRenderEntry();
   if (checked && wbUpdateState.status === 'idle') wbUpdateCheck(false);
 }
@@ -6153,6 +6160,14 @@ function wbUpdateAutoCheck(){
 /* ── v5.0：能力地图、AcWing 加练外链与专注训练 ── */
 function wbSafeStorage(kind){
   try { return kind === 'session' ? window.sessionStorage : window.localStorage; } catch { return null; }
+}
+// 隐私模式 / 站点数据被禁用时 localStorage 的 getter 会直接抛错；第一次发现时给用户一句可操作的说明。
+let wbStorageWarned = false;
+function wbCheckStorageAvailable(){
+  if (wbStorageWarned) return;
+  if (wbSafeStorage('local')) return;
+  wbStorageWarned = true;
+  try { showNetBar('浏览器存储不可用：笔记、草稿、打卡与学习报告无法保存。请在浏览器设置里允许本站保存数据后刷新页面。', () => location.reload()); } catch {}
 }
 /* ── v5.1：AcWing 基础课 + 提高课刷题路线 ── */
 let wbAcwCourse = 'basic';
@@ -6415,12 +6430,14 @@ function wbRenderHome(){
         ' <button type="button" class="tchip" onclick="studyRequest=null;wbRenderActive()">重试</button></div>';
     });
   }
+  wbCheckStorageAvailable();
+  try {
   box.innerHTML = OJWorkbench.renderHome({
     problems: PROBS,
     status: STATUS,
     plans: STUDY?.plans || [],
     templates: typeof TEMPLATES !== 'undefined' ? TEMPLATES : [],
-    planProgress: OJWorkbench.readPlanProgress(window.localStorage),
+    planProgress: OJWorkbench.readPlanProgress(wbSafeStorage('local')),
     activePlan: wbActivePlan,
     mock,
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
@@ -6428,10 +6445,15 @@ function wbRenderHome(){
     draftLines,
     compilerReady: wbCompilerReady,
     today: wbTodayTasks(),
-  streak: OJJournal.streakDays(OJJournal.read(window.localStorage), Date.now()),
+  streak: OJJournal.streakDays(OJJournal.read(wbSafeStorage('local')), Date.now()),
   focus: wbFocusSnapshot(),
   acw: wbAcwHomeData()
 });
+  } catch (error) {
+    box.innerHTML = '<div class="wb-state"><b>总览暂时无法渲染</b>' + esc(error && error.message ? error.message : '未知错误') +
+      ' <button type="button" class="tchip" onclick="wbRenderHome()">重试</button></div>';
+    return;
+  }
   wbFocusEnsureInterval();
   wbUpdateRailStatus();
   updateCountdowns();
@@ -6442,7 +6464,7 @@ function wbRenderPlan(){
   if (!box || problemNavigation.tab !== 'plan') return;
   // localStorage 是唯一事实来源：其他标签页或备份导入改了 activePlan 后这里要跟上。
   if (STUDY){
-    const stored = OJWorkbench.activePlanId(window.localStorage, STUDY.plans);
+    const stored = OJWorkbench.activePlanId(wbSafeStorage('local'), STUDY.plans);
     if (stored !== wbActivePlan){ wbActivePlan = stored; wbOpenDays = new Set(); }
   }
   const active = document.activeElement;
@@ -6460,7 +6482,7 @@ function wbRenderPlan(){
     }
     return;
   }
-  const progress = OJWorkbench.readPlanProgress(window.localStorage);
+  const progress = OJWorkbench.readPlanProgress(wbSafeStorage('local'));
   const plan = wbPlanById(wbActivePlan) || STUDY.plans[0];
   if (!plan){ box.innerHTML = '<div class="wb-state">暂时没有可用的学习计划。</div>'; return; }
   const body = OJWorkbench.renderPlanBody(plan, progress, wbOpenDays);
@@ -6504,7 +6526,7 @@ function wbRenderTemplates(){
     ? '默写模式：先遮住答案，凭记忆写出代码，再展开对照并四档自评（没记住 / 有点难 / 记住了 / 很简单）。系统按间隔重复安排下次复习，连续 3 次「记住了 / 很简单」记为已掌握；进度只保存在本机并随学习数据备份。'
     : '内容来自《机考 C++ 模板速查》：万能开头、前缀和、滑动窗口、二分答案、单调栈、并查集、Kruskal、LCA 倍增、BFS、结构体排序、素数筛、完全背包、位运算。点开可看代码并一键复制；做题时也可以回到编辑器用「模板库」直接插入。';
   const content = drill
-    ? OJWorkbench.renderDrillLibrary(TEMPLATES, OJReview.readTemplateDrills(window.localStorage))
+    ? OJWorkbench.renderDrillLibrary(TEMPLATES, OJReview.readTemplateDrills(wbSafeStorage('local')))
     : OJWorkbench.renderTemplateLibrary(TEMPLATES, STUDY?.manual || null, { locked });
   box.innerHTML = '<div class="wb-page-head"><div><span class="eyebrow">模板速查</span><h1>13 个考点模板与考场清单</h1>' +
     '<p>' + intro + '</p></div></div>' + modebar + content;
@@ -6524,13 +6546,13 @@ function wbSelectPlan(id){
   if (!OJWorkbench.PLAN_IDS.includes(id) || !wbPlanById(id)) return;
   wbActivePlan = id;
   wbOpenDays = new Set();
-  OJWorkbench.setActivePlan(window.localStorage, id);
+  OJWorkbench.setActivePlan(wbSafeStorage('local'), id);
   wbRenderActive();
   wbUpdateRailStatus();
 }
 
 function wbTogglePlanItem(planId, code){
-  const result = OJWorkbench.togglePlanItem(window.localStorage, planId, code);
+  const result = OJWorkbench.togglePlanItem(wbSafeStorage('local'), planId, code);
   if (!result.ok){
     alert('打卡进度未能保存：请检查浏览器存储是否可用。');
     return;
@@ -6554,7 +6576,7 @@ function wbClearPlan(){
   const plan = wbPlanById(wbActivePlan);
   if (!plan) return;
   if (!confirm('清空「' + plan.name + '」的全部打卡记录？其他计划不受影响。')) return;
-  if (!OJWorkbench.clearPlanProgress(window.localStorage, wbActivePlan)){
+  if (!OJWorkbench.clearPlanProgress(wbSafeStorage('local'), wbActivePlan)){
     alert('打卡进度未能保存：请检查浏览器存储是否可用。');
     return;
   }

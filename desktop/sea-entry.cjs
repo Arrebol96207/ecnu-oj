@@ -144,6 +144,22 @@ async function main() {
       }
       if (tookOver) process.exit(0);
       if (await probeInstance(preferred)) fail('旧版本服务仍在运行，无法完成版内更新；请关闭旧工作台后重新打开。');
+    } else if (existing.version && existing.version !== manifest.version) {
+      // 手动覆盖安装后旧进程可能还在：不能静默把旧版本页面当成新版启动。
+      log('existing app version mismatch v' + existing.version + ' != v' + manifest.version + '; waiting for old server to exit');
+      const deadline = Date.now() + 12000;
+      let still = true;
+      while (Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const cur = await probeInstance(preferred);
+        if (!cur) { still = false; break; }
+        if (cur.version === manifest.version) {
+          log('new version already running after waiting');
+          if (!isSelfUpdateRestart) openBrowser('http://127.0.0.1:' + preferred + '/#home');
+          process.exit(0);
+        }
+      }
+      if (still) fail('检测到旧版本工作台 v' + existing.version + ' 仍在运行（端口 ' + preferred + '）。请关闭旧工作台窗口后重新打开本次版本。');
     } else {
       log('existing ecnu-oj app on port ' + preferred + ' v' + (existing.version || '?') + ', opening browser only');
       if (!isSelfUpdateRestart) openBrowser('http://127.0.0.1:' + preferred + '/#home');

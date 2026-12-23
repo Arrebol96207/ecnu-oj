@@ -1883,7 +1883,9 @@ function route(req, res) {
         sendJson(res, 400, { error: '请刷新页面，通过提交编号查看该记录。' });
         return;
       }
-      sendJson(res, 200, url.searchParams.get('brief') === '1' ? records.map(briefRec) : records);
+      // 默认返回轻量 brief；只有显式 ?full=1 才返回带源码的全量列表，避免误拉几十 MB。
+      const full = url.searchParams.get('full') === '1';
+      sendJson(res, 200, full ? records : records.map(briefRec));
       return;
     }
     if (p === '/api/stats') {
