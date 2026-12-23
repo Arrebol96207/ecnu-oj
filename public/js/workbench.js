@@ -256,7 +256,7 @@
     const dailyToday = Math.max(0, Math.round(Number(daily.today) || 0));
     const dailyGoal = Math.max(1, Math.round(Number(daily.goal) || 5));
     const dailyStreak = Math.max(0, Math.round(Number(daily.streak) || 0));
-    const dailyHtml = '<div class="wb-acw-home-today" id="wb-acw-home-today"><span>今日目标 <b>' + dailyToday + ' / ' + dailyGoal + '</b>' + (dailyToday >= dailyGoal ? ' 已完成 ✓' : '') + '</span><span>连续 <b>' + dailyStreak + '</b> 天</span></div>';
+    const dailyHtml = '<div class="wb-acw-home-today" id="wb-acw-home-today"><span>今日目标 <b>' + dailyToday + ' / ' + dailyGoal + '</b>' + (dailyToday >= dailyGoal ? ' 已完成 ✓' : '') + '</span><span>连续刷题 <b>' + dailyStreak + '</b> 天</span></div>';
     return '<section class="wb-card wb-acw-home-card" id="wb-acw-home-card"><div class="wb-card-head"><h2>AcWing 刷题</h2>' +
       '<button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="acwing">刷题路线 →</button></div>' +
       '<div class="wb-acw-home-head"><span>课内刷题 <b>' + done + ' / ' + total + '</b></span><span class="wb-acw-home-pct">' + pct + '%</span></div>' +

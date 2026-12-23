@@ -169,6 +169,7 @@ test('index 接线：报告 2.0 状态/函数/剪贴板兜底/导出文件名/�
   for (const ui of ['复制给 AI', '给 AI 的学习报告', '无内嵌 AI', 'wb-filterbar']) assert.ok(ui === 'wb-filterbar' || journalSrc.includes(ui) || indexHtml.includes(ui));
   assert.ok(journalSrc.includes("wbReportFallback") === false); // 页面接线在 index，纯模块不碰 DOM 弹窗
   assert.ok(journalSrc.includes('wbJournalSetReportMode(this.dataset.mode)'));
+  assert.ok(indexHtml.includes("wbJournalReportMode === 'full' && wbJournalIncludeCode") && indexHtml.includes("?brief=1"));
   const forbidden = ['/api/ai/chat', 'wbAi', 'aiHtml'];
   for (const f of forbidden) assert.ok(!indexHtml.includes(f), 'index 仍有 ' + f);
 });

@@ -221,6 +221,9 @@ test('每日刷题目标：本地时间戳、今日计数、连续天数、目�
   assert.equal(s.today, 1); assert.equal(s.goal, 8); assert.equal(s.streak, 3); assert.equal(s.pct, 13);
   s = AC.dailyStats(saved, 10, now); assert.equal(s.pct, 20);
   s = AC.dailyStats(saved, 2, now); assert.equal(s.goal, 5, '非法目标回退到 5');
+  const ghost = AC.dailyStats({ 785: now, 786: now }, 5, now, new Set([785]));
+  assert.equal(ghost.today, 1, '未在已勾选集合里的时间戳不应计入今日');
+  assert.equal(ghost.streak, 1);
   // 昨日有记录、今日无记录时连续天数仍从昨天起算；跨两天中断归零
   let noToday = AC.markDoneAt(m, 785, false, now); noToday = AC.markDoneAt(noToday, 786, false, now);
   assert.equal(AC.dailyStats(noToday, 5, now).streak, 2);
@@ -236,9 +239,9 @@ test('每日刷题目标：本地时间戳、今日计数、连续天数、目�
   assert.deepEqual(AC.readDoneAt(badStorage), {}); assert.equal(AC.writeDoneAt(badStorage, m), false); assert.equal(AC.readGoal(badStorage), 5); assert.equal(AC.writeGoal(badStorage, 8), false);
   // 页面渲染
   const html = AC.renderPlanPage({ course: 'basic', done: new Set([785, 786]), daily: s, open: new Set(['b1']) });
-  for (const needle of ['id="wb-acw-daily"', '今日刷题', '<b>5</b><span>/ 5 题</span>', '今日目标已完成 ✓', '连续 1 天', 'id="wb-acw-goal"', 'wbAcwSetGoal(this.value)', '<option value="5" selected>5 题</option>', 'wb-acw-daily-bar is-done']) assert.ok(html.includes(needle), '缺每日目标元素：' + needle);
+  for (const needle of ['id="wb-acw-daily"', '今日刷题', '<b>5</b><span>/ 5 题</span>', '今日目标已完成 ✓', '连续刷题 1 天', 'id="wb-acw-goal"', 'wbAcwSetGoal(this.value)', '<option value="5" selected>5 题</option>', 'wb-acw-daily-bar is-done']) assert.ok(html.includes(needle), '缺每日目标元素：' + needle);
   const emptyHtml = AC.renderPlanPage({ course: 'basic', done: new Set(), daily: AC.dailyStats({}, 8, now) });
-  assert.ok(emptyHtml.includes('再刷 8 题达成今日目标 · 连续 0 天') && emptyHtml.includes('<option value="8" selected>8 题</option>'));
+  assert.ok(emptyHtml.includes('再刷 8 题达成今日目标 · 连续刷题 0 天') && emptyHtml.includes('<option value="8" selected>8 题</option>'));
   // 备份白名单与校验
   for (const key of ['acwingDoneAt', 'acwingGoal']) assert.equal(backup.isBackupKey(key), true);
   const bmem = memoryStorage(); const bapi = backup.createStudyBackup(() => bmem);
@@ -266,7 +269,7 @@ test('页面接线与边界：脚本、tabs、侧栏、视图、Alt+B、存储�
   const homeHtml = WB.renderHome({ problems: [], status: {}, plans: [], templates: [], planProgress: {}, activePlan: 'review8', today: { tasks: [], hiddenReviewCount: 0, estimatedTotal: 0 }, mockHistory: [], focus: { state: 'idle', goal: 60, todayMin: 0 }, acw: { total: 324, done: 3, basic: { done: 2, total: 105 }, improve: { done: 1, total: 219 }, daily: { today: 2, goal: 5, streak: 3 }, next: { id: 787, title: '归并排序', url: 'https://www.acwing.com/problem/content/789/' } } });
   assert.ok(homeHtml.includes('id="wb-acw-home-card"') && homeHtml.includes('3 / 324') && homeHtml.includes('problem/content/789/'));
   assert.ok(homeHtml.includes('data-tab="acwing"'));
-  assert.ok(homeHtml.includes('今日目标 <b>2 / 5</b>') && homeHtml.includes('连续 <b>3</b> 天'));
+  assert.ok(homeHtml.includes('今日目标 <b>2 / 5</b>') && homeHtml.includes('连续刷题 <b>3</b> 天'));
   assert.ok(!bankSrc.includes('题解内容') && !bankSrc.includes('视频内容'));
 });
 

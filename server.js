@@ -1000,7 +1000,7 @@ const server = http.createServer((req, res) => {
   try { route(req, res); }
   catch (e) {
     logErr('请求处理异常 ' + req.method + ' ' + req.url, e);
-    try { sendJson(res, 500, { error: '服务内部错误：' + e.message }); } catch {}
+    try { sendJson(res, 500, { error: '服务内部错误，请稍后重试；详情已记录到本机日志。' }); } catch {}
   }
 });
 
@@ -1641,7 +1641,7 @@ function route(req, res) {
         sendJson(res, 200, result);
       } catch (e) {
         logErr('导入完整学习档案失败', e);
-        sendJson(res, 500, { ok: false, error: '导入提交记录失败：' + e.message });
+        sendJson(res, 500, { ok: false, error: '导入提交记录失败，请稍后重试；详情已记录到本机日志。' });
       }
     }, '档案文件过大（上限 64 MB），请确认选择的是工作台导出的完整学习档案。');
     return;
@@ -1796,7 +1796,8 @@ function route(req, res) {
         const study = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'data', 'study.json'), 'utf8'));
         sendJson(res, 200, study);
       } catch (e) {
-        sendJson(res, 500, { error: '学习计划数据读取失败：' + e.message });
+        logErr('读取学习计划数据失败', e);
+        sendJson(res, 500, { error: '学习计划数据读取失败，请稍后重试；详情已记录到本机日志。' });
       }
       return;
     }

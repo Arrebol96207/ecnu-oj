@@ -329,7 +329,14 @@ class EcncLauncher
         string cDir = DefaultCDir();
         string dDir = DefaultDDir();
         bool dOk = false;
-        try { if (Directory.Exists("D:\\")) dOk = EnsureWritable(dDir); } catch { dOk = false; }
+        bool dProbeCreated = false;
+        try {
+            if (Directory.Exists("D:\\")) {
+                bool existedBefore = Directory.Exists(dDir);
+                dOk = EnsureWritable(dDir);
+                if (dOk && !existedBefore && Directory.Exists(dDir)) dProbeCreated = true;
+            }
+        } catch { dOk = false; }
         InstallMeta meta = ReadInstallMeta();
         bool existingD = meta.Dir.Length > 0 && String.Equals(Path.GetFullPath(meta.Dir), Path.GetFullPath(dDir), StringComparison.OrdinalIgnoreCase);
         bool useD = dOk && existingD;
@@ -454,6 +461,10 @@ class EcncLauncher
             {
                 result.Mode = "portable";
             }
+        }
+        if (dProbeCreated && !(result.Mode == "install" && String.Equals(result.Directory, dDir, StringComparison.OrdinalIgnoreCase)))
+        {
+            try { if (Directory.Exists(dDir) && Directory.GetFileSystemEntries(dDir).Length == 0) Directory.Delete(dDir, false); } catch { }
         }
         return result;
     }

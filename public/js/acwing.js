@@ -326,12 +326,14 @@
     } catch { return false; }
   }
 
-  function dailyStats(doneAt, goal, now = Date.now()) {
+  function dailyStats(doneAt, goal, now = Date.now(), doneSet = null) {
     const map = parseDoneAt(doneAt);
+    const active = doneSet instanceof Set ? doneSet : Array.isArray(doneSet) ? new Set(doneSet.map(Number)) : null;
     const todayIndex = localDayIndex(now);
     const days = new Set();
     let today = 0;
     for (const [key, value] of Object.entries(map)) {
+      if (active && !active.has(Number(key))) continue;
       const t = Number(value);
       if (!Number.isFinite(t) || t <= 0) continue;
       const idx = localDayIndex(t);
@@ -470,7 +472,7 @@
     const options = DAILY_GOALS.map(n => '<option value="' + n + '"' + (n === goal ? ' selected' : '') + '>' + n + ' 题</option>').join('');
     return '<section class="wb-acw-daily" id="wb-acw-daily" aria-label="今日刷题目标"><div class="wb-acw-daily-copy">' +
       '<span class="wb-acw-daily-kicker">今日刷题</span><div class="wb-acw-daily-count"><b>' + today + '</b><span>/ ' + goal + ' 题</span></div>' +
-      '<span class="wb-acw-daily-note">' + (done ? '今日目标已完成 ✓' : '再刷 ' + (goal - today) + ' 题达成今日目标') + ' · 连续 ' + streak + ' 天</span></div>' +
+      '<span class="wb-acw-daily-note">' + (done ? '今日目标已完成 ✓' : '再刷 ' + (goal - today) + ' 题达成今日目标') + ' · 连续刷题 ' + streak + ' 天</span></div>' +
       '<div class="wb-acw-daily-side"><div class="wb-acw-daily-bar' + (done ? ' is-done' : '') + '" role="progressbar" aria-label="今日刷题目标进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
       '<label class="wb-acw-daily-goal" for="wb-acw-goal">每日目标<select id="wb-acw-goal" aria-label="每日刷题目标" onchange="wbAcwSetGoal(this.value)">' + options + '</select></label></div></section>';
   }

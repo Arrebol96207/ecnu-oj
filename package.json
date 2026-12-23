@@ -1,6 +1,6 @@
 {
   "name": "ecnu-exam-workbench",
-  "version": "6.3.0",
+  "version": "6.3.1",
   "private": true,
   "description": "华师机考一体化备考工作台：本地 C++ 判题 OJ + 学习计划 + 模板速查 + 错题本 + 模考 + 统计，零 npm 依赖。",
   "license": "MIT",

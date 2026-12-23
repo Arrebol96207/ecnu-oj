@@ -1193,15 +1193,31 @@ function renderTab(t){
   renderRunReceipt();
 }
 document.addEventListener('click', function(event){
-  const more = document.getElementById('nav-more');
-  if (!more || !more.open) return;
-  if (event.target.closest('.nav-more-menu button') || event.target.closest('.nav-more-toggle')) return;
-  if (!more.contains(event.target)) more.open = false;
+  const navMore = document.getElementById('nav-more');
+  if (navMore && navMore.open && !navMore.contains(event.target)) navMore.open = false;
+  document.querySelectorAll('details.wb-report-more[open], details.wb-acw-links[open]').forEach(function(menu){
+    if (!menu.contains(event.target) || event.target.closest('button, a')) menu.open = false;
+  });
 });
+document.addEventListener('toggle', function(event){
+  const menu = event.target;
+  if (!menu || menu.tagName !== 'DETAILS' || !menu.open) return;
+  if (!(menu.classList.contains('wb-report-more') || menu.classList.contains('wb-acw-links') || menu.id === 'nav-more')) return;
+  document.querySelectorAll('details.wb-report-more[open], details.wb-acw-links[open]').forEach(function(other){ if (other !== menu) other.open = false; });
+  const navMore = document.getElementById('nav-more');
+  if (navMore && navMore !== menu) navMore.open = false;
+}, true);
 document.addEventListener('keydown', function(event){
   if (event.key !== 'Escape') return;
-  const more = document.getElementById('nav-more');
-  if (more && more.open){ event.preventDefault(); more.open = false; const s = more.querySelector('summary'); if (s) s.focus(); }
+  // 只关最上层可见的浮层；报告只读弹窗存在时交给它自己的 Esc 处理器。
+  if (document.getElementById('wb-report-fallback')) return;
+  const navMore = document.getElementById('nav-more');
+  if (navMore && navMore.open){ event.preventDefault(); navMore.open = false; const s = navMore.querySelector('summary'); if (s) s.focus(); return; }
+  const menus = Array.from(document.querySelectorAll('details.wb-report-more[open], details.wb-acw-links[open]'));
+  if (!menus.length) return;
+  event.preventDefault();
+  const menu = menus[menus.length - 1]; menu.open = false;
+  const s = menu.querySelector('summary'); if (s) s.focus();
 });
 
 function mockScoreReference({sessionId, set, start}){
@@ -5422,7 +5438,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.3.0';
+const APP_VERSION = '6.3.1';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -5746,9 +5762,10 @@ async function wbJournalBuildContext(){
   const known = new Set(PROBS.map(p => p.id));
   for (const ev of events) if (typeof ev.id === 'string' && known.has(ev.id)) ids.add(ev.id);
   const histories = {};
+  const needCode = wbJournalReportMode === 'full' && wbJournalIncludeCode;
   for (const id of ids){
     try {
-      const h = await apiGet('/api/history/' + encodeURIComponent(id));
+      const h = await apiGet('/api/history/' + encodeURIComponent(id) + (needCode ? '' : '?brief=1'));
       if (Array.isArray(h)) histories[id] = h;
     } catch {}
   }
@@ -6147,7 +6164,28 @@ let wbAcwQuery = '';
 let wbAcwStatus = 'all';
 function wbReadAcwDone(){ try { return OJAcwing.readDone(wbSafeStorage('local')); } catch { return new Set(); } }
 function wbReadAcwDoneAt(){ try { return OJAcwing.readDoneAt(wbSafeStorage('local')); } catch { return {}; } }
-function wbAcwDaily(){ try { return OJAcwing.dailyStats(wbReadAcwDoneAt(), OJAcwing.readGoal(wbSafeStorage('local')), Date.now()); } catch { return { today: 0, goal: OJAcwing.DEFAULT_GOAL, pct: 0, streak: 0, activeDays: 0 }; } }
+function wbAcwDaily(){ try { return OJAcwing.dailyStats(wbReadAcwDoneAt(), OJAcwing.readGoal(wbSafeStorage('local')), Date.now(), wbReadAcwDone()); } catch { return { today: 0, goal: OJAcwing.DEFAULT_GOAL, pct: 0, streak: 0, activeDays: 0 }; } }
+let wbDayGuardKey = '';
+let wbDayGuardTimer = null;
+function wbLocalDayKey(now){ const d = new Date(now == null ? Date.now() : now); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function wbDelayToNextMidnight(now){ const t = now == null ? Date.now() : now; const d = new Date(t); const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 1); return Math.max(1000, next.getTime() - t); }
+function wbRefreshIfDayChanged(){
+  const key = wbLocalDayKey();
+  if (!wbDayGuardKey){ wbDayGuardKey = key; return false; }
+  if (key === wbDayGuardKey) return false;
+  wbDayGuardKey = key;
+  if (problemNavigation.tab === 'home') wbRenderHome();
+  else if (problemNavigation.tab === 'acwing') wbRenderAcwingPlan();
+  return true;
+}
+function wbScheduleDayRollover(){
+  if (wbDayGuardTimer) clearTimeout(wbDayGuardTimer);
+  wbDayGuardTimer = setTimeout(function(){ wbRefreshIfDayChanged(); wbScheduleDayRollover(); }, wbDelayToNextMidnight(Date.now()));
+}
+wbDayGuardKey = wbLocalDayKey();
+wbScheduleDayRollover();
+window.addEventListener('focus', wbRefreshIfDayChanged);
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) wbRefreshIfDayChanged(); });
 function wbRenderAcwingPlan(){
   const box = document.getElementById('acwingbox');
   if (!box) return;
@@ -6578,18 +6616,19 @@ fetch('/api/instance').then(r => r.ok ? r.json() : null).then(info => {
 
 /* 帮助面板（快捷键与使用要点）：顶栏 ?、Alt+H 或 ? 键打开 */
 let helpOpen = false;
-const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 9","总览 / 学习计划 / 模板速查 / 学习日志"],["Alt + 0","能力地图（技能树 / 弱项 / AcWing 加练）"],["Alt + B","AcWing 刷题路线（基础课 / 提高课）"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开当前题单，模考中显示答题卡"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
+const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 9","总览 / 学习计划 / 模板速查 / 学习报告"],["Alt + 0","能力地图（技能树 / 弱项 / AcWing 加练）"],["Alt + B","AcWing 刷题路线（基础课 / 提高课）"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开当前题单，模考中显示答题卡"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
 /* 「功能在哪」——新加的功能如果没人知道就等于没做，这里集中列一下入口 */
 const HELP_WHERE = [
-  ["看总览", "左侧栏「总览」：整体完成率、继续上次练习、三条学习路线的打卡进度、最该补的考点、错题与最近模考，一屏掌握下一步做什么"],
+  ["看总览", "左侧栏「总览」：顶部焦点条继续上次练习 / 开始第一题，主区是今日任务与专注训练、AcWing 刷题；三条学习路线、模板、薄弱考点、错题与模考在下方折叠的「学习路线、模板与积累」"],
   ["选题", "按套卷、难度、状态和考点筛选。搜索可输入多个关键词，按 Enter 打开第一题。随机练习和补弱项沿用当前范围。"],
   ["筛选跳转", "统计页「考点掌握」里每一项都能点，直接跳到题库并只看那个考点"],
   ["写笔记", "解题页左栏「笔记」页签：每题独立，输入即存，有笔记时页签带 ✓"],
-  ["排计划", "「学习计划」页：8 周复习计划 / 56 天详细日程 / 28 天重启计划三条路线，按阶段展开每日安排并打卡；「链接」页仍可给 6 周外链题勾「做完」"],
-  ["查模板", "「模板速查」页：13 个考点模板 + 工程坑 + 考场检查清单，可展开看代码、一键复制，或直接去编辑器插入；模考中锁定"],
-  ["模拟考", "模考页：选套卷 + 时长；成绩会累计保存（最多 20 场）并给出趋势对比；模考中题解是锁住的"],
+  ["排计划", "「更多」→ 学习计划：8 周复习计划 / 56 天详细日程 / 28 天重启计划三条路线，按阶段展开每日安排并打卡；「链接」页仍可给 6 周外链题勾「做完」"],
+  ["查模板", "「更多」→ 模板速查：13 个考点模板 + 工程坑 + 考场检查清单，可展开看代码、一键复制，或直接去编辑器插入；模考中锁定"],
+  ["模拟考", "「更多」→ 模考：选套卷 + 时长；成绩会累计保存（最多 20 场）并给出趋势对比；模考中题解是锁住的"],
   ["看结果", "点击编译错误的行号查看对应代码。练习时可以用当前代码复测失败的一组，完整提交后才计入记录。"],
   ["AcWing 刷题", "侧栏「AcWing 刷题」或 Alt+B：按 AcWing 基础课 + 提高课章节直接刷题，本地标记已刷；不读取账号/Cookie/提交记录"],
+  ["更多入口", "侧栏 6 个主入口：总览 / 题库 / AcWing 刷题 / 能力地图 / 错题本 / 学习报告；学习计划 / 模板速查 / 模考 / 统计 / 链接收在「更多」，当前页在更多里时侧栏会高亮并显示页名"],
   ["备份数据", "统计页底部「学习数据备份」：笔记/草稿/计划勾选/模考成绩只在这台浏览器里，可导出成 .json 留底、换浏览器时导入"],
   ["看能力地图", "左侧栏「能力地图」：4 领域 / 12 节点掌握度与弱项推荐；节点可一键去题库做专项练习、进模板默写；首页「最该补的考点」也有入口"],
   ["专注计时", "首页「专注训练」卡：选 15 / 25 / 45 / 60 分钟，开始后可暂停 / 继续 / 结束并记录；完成记录进入日志、周报与热力图，每日目标可调并随备份保存"],

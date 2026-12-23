@@ -1226,3 +1226,7 @@ input,select,textarea{border-color:var(--line)}
   .wb-acw-daily-side{justify-content:flex-start}
   .wb-acw-daily-bar{max-width:none}
 }
+
+/* ── v6.3.1 小细节：进度轨道对比度 ── */
+.wb-home-meter .wb-progress{background:color-mix(in srgb,var(--wb-line) 72%,transparent)}
+.wb-acw-daily-bar{background:color-mix(in srgb,var(--wb-line) 62%,transparent)}
