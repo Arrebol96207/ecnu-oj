@@ -114,7 +114,7 @@ const csc = cscCandidates.find(p => fs.existsSync(p));
 if (!csc) throw new Error('找不到 csc.exe（.NET Framework 4 C# 编译器）；可通过 CSC_PATH 指定');
 const icon = path.join(desktop, 'build', 'icon.ico');
 const outExe = path.join(dist, `ecnu-oj-${version}-portable.exe`);
-run(csc, ['/nologo', '/target:winexe', '/optimize+', '/platform:x64', '/codepage:65001', '/r:System.dll',
+run(csc, ['/nologo', '/target:winexe', '/optimize+', '/platform:x64', '/codepage:65001', '/r:System.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
   '/win32icon:' + icon, '/resource:' + gzPath + ',ecnu-oj.engine.gz', '/out:' + outExe, launcherCs], { cwd: desktop });
 
 // 6) 结果与校验和
