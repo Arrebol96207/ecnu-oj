@@ -993,6 +993,7 @@ int main(){
 <script src="js/journal.js"></script>
 <script src="js/acwing-bank.js"></script>
 <script src="js/acwing.js"></script>
+<script src="js/route-acw.js"></script>
 <script src="js/skills.js"></script>
 <script src="js/focus.js"></script>
 <script>
@@ -1113,6 +1114,11 @@ window.addEventListener("storage", function(e){
       if (problemNavigation.tab === 'acwing') wbRenderAcwingPlan();
       else if (problemNavigation.tab === 'skills') wbRenderSkills();
       else if (problemNavigation.tab === 'home') wbRenderHome();
+      else if (problemNavigation.tab === 'plan') wbRenderPlan();
+    } else if (k === OJReview.TEMPLATE_DRILLS_KEY) {
+      if (problemNavigation.tab === 'templates') wbRenderTemplates();
+      else if (problemNavigation.tab === 'home') wbRenderHome();
+      else if (problemNavigation.tab === 'plan') wbRenderPlan();
     } else if (k === 'studyLog' || k === 'focusGoal') {
       if (problemNavigation.tab === 'home') wbRenderHome();
       else if (problemNavigation.tab === 'journal') wbRenderJournal();
@@ -5444,7 +5450,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.3.2';
+const APP_VERSION = '6.4.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -5605,6 +5611,19 @@ function wbRemoveReview(id){
   else if (problemNavigation.tab === 'home') wbRenderHome();
   else wbRenderActive();
 }
+function wbRouteState(){
+  try {
+    const titles = {};
+    for (const p of PROBS) titles[p.id] = p.title;
+    return {
+      acwDone: wbReadAcwDone(),
+      status: STATUS,
+      drills: OJReview.readTemplateDrills(wbSafeStorage('local')),
+      mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
+      titles
+    };
+  } catch { return {}; }
+}
 function wbTodayTasks(){
   try {
     const plans = STUDY?.plans || [];
@@ -5615,9 +5634,13 @@ function wbTodayTasks(){
     if (activePlan){
       const next = OJWorkbench.findNextDay(activePlan, progress);
       if (next && next.day){
-        const focus = next.day.fields && next.day.fields[0] ? next.day.fields[0].text : (next.day.label || '');
-        nextPlan = { planId: activePlan.id, planName: activePlan.name, code: next.day.code || next.day.label,
-          focus, done: OJWorkbench.doneCount(progress, activePlan), total: OJWorkbench.totalOf(activePlan) };
+        const code = next.day.code || next.day.label;
+        const defaultFocus = next.day.fields && next.day.fields[0] ? next.day.fields[0].text : (next.day.label || '');
+        const route = typeof OJRouteAcw !== 'undefined' ? OJRouteAcw : null;
+        const focus = route ? route.focusOf(activePlan.id, code, defaultFocus) : defaultFocus;
+        const acw = route ? route.nextUnfinishedAcw(activePlan.id, code, wbReadAcwDone(), 2) : [];
+        nextPlan = { planId: activePlan.id, planName: activePlan.name, code,
+          focus, acw, done: OJWorkbench.doneCount(progress, activePlan), total: OJWorkbench.totalOf(activePlan) };
       }
     }
     return OJCoach.buildTodayTasks({
@@ -6447,7 +6470,8 @@ function wbRenderHome(){
     today: wbTodayTasks(),
   streak: OJJournal.streakDays(OJJournal.read(wbSafeStorage('local')), Date.now()),
   focus: wbFocusSnapshot(),
-  acw: wbAcwHomeData()
+  acw: wbAcwHomeData(),
+  routeState: wbRouteState()
 });
   } catch (error) {
     box.innerHTML = '<div class="wb-state"><b>总览暂时无法渲染</b>' + esc(error && error.message ? error.message : '未知错误') +
@@ -6468,7 +6492,9 @@ function wbRenderPlan(){
     if (stored !== wbActivePlan){ wbActivePlan = stored; wbOpenDays = new Set(); }
   }
   const active = document.activeElement;
-  const focusKey = box.contains(active) ? active.dataset.plan + ':' + (active.dataset.code || '') : null;
+  const activeInBox = box.contains(active);
+  const focusKey = activeInBox && active.dataset && active.dataset.plan ? active.dataset.plan + ':' + (active.dataset.code || '') : null;
+  const focusAcw = activeInBox && active.dataset ? (active.dataset.acwId || '') : '';
   if (!STUDY){
     if (!box.dataset.loading){
       box.dataset.loading = '1';
@@ -6485,22 +6511,30 @@ function wbRenderPlan(){
   const progress = OJWorkbench.readPlanProgress(wbSafeStorage('local'));
   const plan = wbPlanById(wbActivePlan) || STUDY.plans[0];
   if (!plan){ box.innerHTML = '<div class="wb-state">暂时没有可用的学习计划。</div>'; return; }
-  const body = OJWorkbench.renderPlanBody(plan, progress, wbOpenDays);
+  const routeState = wbRouteState();
+  const body = OJWorkbench.renderPlanBody(plan, progress, wbOpenDays, routeState);
   const done = OJWorkbench.doneCount(progress, plan);
   const pct = body.total ? Math.round(done / body.total * 100) : 0;
+  const routeSummary = typeof OJRouteAcw !== 'undefined' ? OJRouteAcw.planAcwSummary(plan.id, wbReadAcwDone()) : { done: 0, total: 0 };
   box.innerHTML = '<div class="wb-page-head"><div><span class="eyebrow">学习计划</span><h1>把长计划拆成今天的一步</h1>' +
-    '<p>三份原版复习资料已整理进工作台：按阶段展开每日安排，点右侧方框即可打卡。进度自动保存在本机，并随「统计 → 学习数据备份」一起导出。</p></div></div>' +
+    '<p>三份原版复习资料已整理进工作台：每天配好 <b>AcWing 配套题</b>（勾选与 AcWing 刷题页、每日目标同步）、本站真题、模板默写与套卷模考；点开某一天直接做，原版文字安排折叠保留。进度随「统计 → 学习数据备份」一起导出。</p></div></div>' +
     '<div class="wb-plan-switch" role="group" aria-label="选择学习路线">' + OJWorkbench.renderPlanSwitch(STUDY.plans, progress, plan.id) + '</div>' +
     '<section class="wb-plan-detail"><div class="wb-plan-detail-head"><div><div class="pd-title">' + esc(plan.title) + '</div>' +
-    '<div class="pd-sub">' + esc(plan.audience) + '</div></div>' +
+    '<div class="pd-sub">' + esc(plan.audience) + (routeSummary.total ? ' · 本路线配套 AcWing 已刷 <b>' + routeSummary.done + ' / ' + routeSummary.total + '</b> 题' : '') + '</div></div>' +
     '<div class="pd-progress"><div class="pd-num"><span>已打卡</span><span><b>' + done + '</b> / ' + body.total + ' 项</span></div>' +
     '<span class="wb-bar' + (body.total && done >= body.total ? ' ok' : '') + '"><i style="width:' + pct + '%"></i></span></div></div>' +
     '<div class="wb-plan-toolbar"><button type="button" class="tchip" onclick="wbPlanExpandAll(true)">展开全部阶段</button>' +
     '<button type="button" class="tchip" onclick="wbPlanExpandAll(false)">全部收起</button>' +
     '<button type="button" class="tchip danger" onclick="wbClearPlan()"' + (done ? '' : ' disabled') + '>清空本路线打卡</button>' +
-    '<span class="toolbar-note">点击某一天可查看当天全部安排</span></div>' +
+    '<button type="button" class="tchip" onclick="switchTab(\'acwing\')">去 AcWing 完整题单 →</button>' +
+    '<span class="toolbar-note">点开某一天：做 AcWing 配套题 / 真题 / 模板 / 模考</span></div>' +
     '<div class="wb-plan-body">' + body.html + '</div></section>';
-  if (focusKey){
+  let focusRestored = false;
+  if (focusAcw){
+    const t = box.querySelector('.wb-racw-row[data-racw-row="' + CSS.escape(focusAcw) + '"] .wb-acw-check');
+    if (t){ t.focus({preventScroll:true}); focusRestored = true; }
+  }
+  if (!focusRestored && focusKey){
     const [planId, code] = focusKey.split(':');
     const target = code ? box.querySelector('.plan-check[data-plan="' + CSS.escape(planId) + '"][data-code="' + CSS.escape(code) + '"]') : null;
     if (target) target.focus({preventScroll:true});
@@ -6562,6 +6596,53 @@ function wbTogglePlanItem(planId, code){
   if (row) row.classList.toggle('done', result.done);
   wbRenderActive();
   wbUpdateRailStatus();
+}
+
+function wbPlanDayToggle(el){
+  if (!el || !el.dataset || !el.dataset.code) return;
+  if (el.open) wbOpenDays.add(el.dataset.code); else wbOpenDays.delete(el.dataset.code);
+}
+
+function wbPlanToggleAcw(id, planId, code){
+  const result = OJAcwing.toggleDone(wbReadAcwDone(), id);
+  if (!result.ok) return;
+  const storage = wbSafeStorage('local');
+  if (!OJAcwing.writeDone(storage, result.done)){
+    alert('本地存储不可用，标记未保存。');
+    return;
+  }
+  OJAcwing.writeDoneAt(storage, OJAcwing.markDoneAt(wbReadAcwDoneAt(), id, result.isDone, Date.now()));
+  if (planId && code) wbOpenDays.add(code);
+  wbRenderActive();
+  wbUpdateRailStatus();
+}
+
+function wbOpenPlanDay(planId, code){
+  if (!OJWorkbench.PLAN_IDS.includes(planId) || !wbPlanById(planId)) return;
+  wbActivePlan = planId;
+  wbOpenDays = new Set(code ? [code] : []);
+  OJWorkbench.setActivePlan(wbSafeStorage('local'), planId);
+  if (problemNavigation.tab !== 'plan') switchTab('plan'); else wbRenderPlan();
+  wbUpdateRailStatus();
+  const box = document.getElementById('planbox');
+  const day = box && code ? box.querySelector('.wb-day[data-code="' + CSS.escape(code) + '"]') : null;
+  if (day){
+    day.open = true;
+    try { day.scrollIntoView({block:'start'}); } catch {}
+    const s = day.querySelector('summary');
+    if (s) { try { s.focus({preventScroll:true}); } catch {} }
+  }
+}
+
+function wbPlanOpenMock(set){
+  if (!set) return;
+  switchTab('mock');
+  if (getMock()) return;
+  if (typeof chooseMockSet === 'function' && (!Array.isArray(mockSets) || !mockSets.length || mockSets.some(x => x && x.set === set))) chooseMockSet(set);
+}
+
+function wbRouteOpenAcw(url){
+  if (typeof OJAcwing !== 'undefined' && OJAcwing.safeUrl(url)) window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 function wbPlanExpandAll(open){
@@ -6645,11 +6726,11 @@ const HELP_WHERE = [
   ["选题", "按套卷、难度、状态和考点筛选。搜索可输入多个关键词，按 Enter 打开第一题。随机练习和补弱项沿用当前范围。"],
   ["筛选跳转", "统计页「考点掌握」里每一项都能点，直接跳到题库并只看那个考点"],
   ["写笔记", "解题页左栏「笔记」页签：每题独立，输入即存，有笔记时页签带 ✓"],
-  ["排计划", "「更多」→ 学习计划：8 周复习计划 / 56 天详细日程 / 28 天重启计划三条路线，按阶段展开每日安排并打卡；「链接」页仍可给 6 周外链题勾「做完」"],
+  ["排计划", "「更多」→ 学习计划：8 周复习计划 / 56 天详细日程 / 28 天重启计划三条路线。每天配好 AcWing 配套题（与 AcWing 刷题页、每日目标同步）、本站真题、模板默写与套卷模考，点开某一天直接做并自动统计配套进度；原版文字安排折叠保留"],
   ["查模板", "「更多」→ 模板速查：13 个考点模板 + 工程坑 + 考场检查清单，可展开看代码、一键复制，或直接去编辑器插入；模考中锁定"],
   ["模拟考", "「更多」→ 模考：选套卷 + 时长；成绩会累计保存（最多 20 场）并给出趋势对比；模考中题解是锁住的"],
   ["看结果", "点击编译错误的行号查看对应代码。练习时可以用当前代码复测失败的一组，完整提交后才计入记录。"],
-  ["AcWing 刷题", "侧栏「AcWing 刷题」或 Alt+B：按 AcWing 基础课 + 提高课章节直接刷题，本地标记已刷；不读取账号/Cookie/提交记录"],
+  ["AcWing 刷题", "侧栏「AcWing 刷题」或 Alt+B：按 AcWing 基础课 + 提高课章节直接刷题，本地标记已刷；学习计划每天的 AcWing 配套题共用同一份已刷标记；不读取账号/Cookie/提交记录"],
   ["更多入口", "侧栏 6 个主入口：总览 / 题库 / AcWing 刷题 / 能力地图 / 错题本 / 学习报告；学习计划 / 模板速查 / 模考 / 统计 / 链接收在「更多」，当前页在更多里时侧栏会高亮并显示页名"],
   ["备份数据", "统计页底部「学习数据备份」：笔记/草稿/计划勾选/模考成绩只在这台浏览器里，可导出成 .json 留底、换浏览器时导入"],
   ["看能力地图", "左侧栏「能力地图」：4 领域 / 12 节点掌握度与弱项推荐；节点可一键去题库做专项练习、进模板默写；首页「最该补的考点」也有入口"],

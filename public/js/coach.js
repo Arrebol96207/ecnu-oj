@@ -112,7 +112,23 @@
       if (weakPicked.length >= MAX_WEAK_TASKS) break;
     }
 
-    // 4) 当前学习计划的下一项
+    // 4) 当前学习计划的下一项：优先列出该单元还没刷的 AcWing 配套题（最多 2 道）
+    let acwPicked = 0;
+    if (nextPlan && typeof nextPlan.code === 'string' && nextPlan.code && Array.isArray(nextPlan.acw)) {
+      const planName = typeof nextPlan.planName === 'string' && nextPlan.planName ? nextPlan.planName : '当前路线';
+      for (const item of nextPlan.acw) {
+        if (acwPicked >= 2) break;
+        if (!item || !Number.isInteger(Number(item.id)) || Number(item.id) <= 0) continue;
+        acwPicked++;
+        tasks.push({
+          id: 'plan-acw:' + Number(item.id), kind: 'acw', priority: 75,
+          title: 'AcWing ' + Number(item.id) + (item.title ? ' · ' + String(item.title) : ''),
+          reason: planName + ' ' + nextPlan.code + ' 配套题',
+          estimateMin: 20,
+          action: { type: 'acw', id: Number(item.id) }
+        });
+      }
+    }
     if (nextPlan && typeof nextPlan.code === 'string' && nextPlan.code) {
       const planName = typeof nextPlan.planName === 'string' && nextPlan.planName ? nextPlan.planName : '当前路线';
       const done = Number.isFinite(nextPlan.done) ? nextPlan.done : 0;
@@ -123,19 +139,22 @@
         title: '继续学习计划 · ' + planName + ' ' + nextPlan.code,
         reason: (focus ? focus + ' · ' : '') + '已打卡 ' + done + '/' + total,
         estimateMin: ESTIMATE_MIN.plan,
+        planId: nextPlan.planId || '', planCode: nextPlan.code,
         action: { type: 'plan' }
       });
     }
 
     tasks.sort((a, b) => b.priority - a.priority);
+    const counts = {
+      review: Math.min(dueReviews.length, MAX_REVIEW_TASKS), template: Math.min(dueTemplates.length, MAX_TEMPLATE_TASKS),
+      weak: weakPicked.length, plan: nextPlan && typeof nextPlan.code === 'string' && nextPlan.code ? 1 : 0
+    };
+    if (acwPicked > 0) counts.acw = acwPicked;
     return {
       generatedAt: now, dateKey: dateKey(now), tasks,
       hiddenReviewCount: Math.max(0, dueReviews.length - MAX_REVIEW_TASKS),
       estimatedTotal: tasks.reduce((sum, t) => sum + t.estimateMin, 0),
-      counts: {
-        review: Math.min(dueReviews.length, MAX_REVIEW_TASKS), template: Math.min(dueTemplates.length, MAX_TEMPLATE_TASKS),
-        weak: weakPicked.length, plan: nextPlan && typeof nextPlan.code === 'string' && nextPlan.code ? 1 : 0
-      }
+      counts
     };
   }
 

@@ -28,6 +28,14 @@
     return String(label || '').replace(/（[^）]*）/g, '').replace(/\([^)]*\)/g, '').trim() || '内容';
   }
 
+  function routeModule() {
+    if (globalThis.OJRouteAcw) return globalThis.OJRouteAcw;
+    if (typeof module === 'object' && module.exports) {
+      try { return require('./route-acw.js'); } catch { return null; }
+    }
+    return null;
+  }
+
   // 把一份计划拆成「阶段（含每日/每周任务）」与「参考资料（规则、表格、清单）」。
   function parsePlan(plan) {
     const sections = [];
@@ -351,14 +359,26 @@
       const next = findNextDay(active, progress);
       const p = totalItems ? Math.round(done / totalItems * 100) : 0;
       if (next) {
-        const focus = next.day.fields[0] ? next.day.fields[0].text : next.day.label;
+        const RM = routeModule();
+        const defaultFocus = next.day.fields[0] ? next.day.fields[0].text : next.day.label;
+        const focus = RM ? RM.focusOf(active.id, next.day.code, defaultFocus) : defaultFocus;
+        const st = data.routeState || {};
+        const pInfo = RM ? RM.progressFor(active.id, next.day.code, st) : { done: 0, total: 0 };
+        const nextAcw = RM ? RM.nextUnfinishedAcw(active.id, next.day.code, st.acwDone, 3) : [];
+        const acwMini = nextAcw.length
+          ? '<div class="wb-next-acw">' + nextAcw.map(x => RM.acwUrl(x.id)
+            ? '<a class="wb-next-acw-link" href="' + esc(RM.acwUrl(x.id)) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">AcWing ' + x.id + ' ' + esc(x.title) + ' ↗</a>'
+            : '').join('') + '</div>'
+          : '';
         today = '<section class="wb-card" id="wb-today"><div class="wb-card-head"><h2>今日路线</h2>' +
           '<span class="np-pill">' + esc(active.name) + '</span></div>' +
           '<div class="wb-next-plan"><div class="np-top"><span class="np-code">' + esc(next.day.label) + '</span>' +
           '<span class="wb-muted">' + esc(next.stage.title) + '</span></div>' +
           '<div class="np-text">' + esc(focus) + '</div>' +
+          acwMini +
+          (pInfo.total ? '<div class="wb-muted" style="font-size:12px;margin-top:4px">本单元配套已完成 ' + pInfo.done + ' / ' + pInfo.total + '</div>' : '') +
           '<div class="np-progress"><span>已完成 ' + done + ' / ' + totalItems + '</span><span class="wb-bar"><i style="width:' + p + '%"></i></span></div>' +
-          '<div><button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="plan">去计划页打卡这一项 →</button></div></div></section>';
+          '<div><button type="button" class="wb-btn-arrow" onclick="wbOpenPlanDay(this.dataset.plan,this.dataset.code)" data-plan="' + esc(active.id) + '" data-code="' + esc(next.day.code) + '">去计划页做这一项 →</button></div></div></section>';
       } else {
         today = '<section class="wb-card" id="wb-today"><div class="wb-card-head"><h2>今日路线</h2>' +
           '<span class="np-pill">' + esc(active.name) + '</span></div>' +
@@ -418,12 +438,22 @@
     const todayPlan = data.today || { tasks: [], hiddenReviewCount: 0, estimatedTotal: 0 };
     const tasks = Array.isArray(todayPlan.tasks) ? todayPlan.tasks : [];
     const streak = Number(data.streak) || 0;
-    const kindMeta = { review: ['复习', 'review'], template: ['模板', 'template'], weak: ['薄弱', 'weak'], plan: ['计划', 'plan'] };
+    const kindMeta = { review: ['复习', 'review'], template: ['模板', 'template'], weak: ['薄弱', 'weak'], plan: ['计划', 'plan'], acw: ['AcWing', 'acw'] };
     const taskRows = tasks.map(item => {
       const meta = kindMeta[item.kind] || ['任务', 'other'];
       let attrs = '', click = '';
       if (item.action && item.action.type === 'problem') { attrs = ' data-id="' + esc(item.action.id) + '"'; click = 'wbOpenProblem(this.dataset.id)'; }
       else if (item.action && item.action.type === 'template') { attrs = ' data-name="' + esc(item.action.name) + '"'; click = 'wbOpenDrillCard(this.dataset.name)'; }
+      else if (item.action && item.action.type === 'acw') {
+        const RM = routeModule();
+        const url = RM ? RM.acwUrl(item.action.id) : '';
+        if (url) { attrs = ' data-url="' + esc(url) + '"'; click = 'wbRouteOpenAcw(this.dataset.url)'; }
+        else click = "switchTab('plan')";
+      }
+      else if (item.action && item.action.type === 'plan' && item.planCode) {
+        attrs = ' data-plan="' + esc(item.planId || '') + '" data-code="' + esc(item.planCode) + '"';
+        click = 'wbOpenPlanDay(this.dataset.plan,this.dataset.code)';
+      }
       else { click = "switchTab('plan')"; }
       return '<button type="button" class="wb-task-item kind-' + meta[1] + '"' + attrs + ' onclick="' + click + '" title="' + esc(item.title + ' · ' + item.reason) + '">' +
         '<span class="wb-task-kind">' + meta[0] + '</span>' +
@@ -480,10 +510,12 @@
     return html;
   }
 
-  function renderPlanBody(plan, progress, openSet) {
+  function renderPlanBody(plan, progress, openSet, routeState) {
     const parsed = parsePlan(plan);
     const bucket = (progress && progress[plan.id]) || {};
     const open = openSet && typeof openSet.has === 'function' ? openSet : new Set();
+    const RM = routeModule();
+    const route = routeState || {};
     const days = parsed.stages.flatMap(s => s.days);
     let html = '';
     if (!parsed.stages.length) {
@@ -496,14 +528,23 @@
       for (const day of stage.days) {
         const done = !!bucket[day.code];
         const isWeek = day.code.startsWith('W');
-        const focus = day.fields[0] ? day.fields[0].text : day.label;
-        const body = day.fields.map(f => '<div class="wb-day-field"><div class="field-label">' + esc(f.label) + '</div>' +
+        const defaultFocus = day.fields[0] ? day.fields[0].text : day.label;
+        const hasRoute = !!(RM && RM.specFor(plan.id, day.code));
+        const focus = hasRoute ? RM.focusOf(plan.id, day.code, defaultFocus) : defaultFocus;
+        const rp = hasRoute ? RM.progressFor(plan.id, day.code, route) : { done: 0, total: 0 };
+        const fieldsBody = day.fields.map(f => '<div class="wb-day-field"><div class="field-label">' + esc(f.label) + '</div>' +
           '<div class="field-text">' + esc(f.text) + '</div></div>').join('');
-        html += '<details class="wb-day' + (done ? ' done' : '') + '" data-code="' + esc(day.code) + '"' + (open.has(day.code) ? ' open' : '') + '>' +
+        const routeHtml = hasRoute ? RM.renderDayRoute(plan.id, day.code, route) : '';
+        const gridHtml = '<div class="wb-day-grid' + (isWeek ? ' week-grid' : '') + '">' + fieldsBody + '</div>';
+        const body = hasRoute
+          ? routeHtml + '<details class="wb-day-orig"><summary>原版文字安排（含 LC / 详细时段）</summary>' + gridHtml + '</details>'
+          : gridHtml;
+        html += '<details class="wb-day' + (done ? ' done' : '') + '" data-code="' + esc(day.code) + '" ontoggle="wbPlanDayToggle(this)"' + (open.has(day.code) ? ' open' : '') + '>' +
           '<summary><span class="day-code">' + esc(day.label) + '</span><span class="day-focus">' + esc(focus) + '</span>' +
+          (rp.total ? '<span class="day-route-progress" title="本单元配套题 / 模板 / 模考自动统计">配套 ' + rp.done + ' / ' + rp.total + '</span>' : '') +
           '<button type="button" class="plan-check" role="checkbox" aria-checked="' + done + '" aria-label="' + esc((done ? '取消打卡 ' : '标记完成 ') + day.label) + '" ' +
           'data-plan="' + esc(plan.id) + '" data-code="' + esc(day.code) + '" onclick="event.preventDefault();event.stopPropagation();wbTogglePlanItem(this.dataset.plan,this.dataset.code)">' + (done ? '✓' : '') + '</button></summary>' +
-          '<div class="wb-day-body"><div class="wb-day-grid' + (isWeek ? ' week-grid' : '') + '">' + body + '</div></div></details>';
+          '<div class="wb-day-body">' + body + '</div></details>';
       }
       html += '</div></section>';
     }

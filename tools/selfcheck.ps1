@@ -131,6 +131,11 @@ Write-Output "════════ 1.516/7 AcWing 课程与加练外链接�
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-acwing.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
+Write-Output ""
+Write-Output "════════ 1.517/7 学习路线 × AcWing 配套 ════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-route-acw.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
 if (-not $Quick) {
 Write-Output ""
 Write-Output "════════ 1.6/7 自检隔离回归 ════════"

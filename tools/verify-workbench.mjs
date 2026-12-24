@@ -166,7 +166,7 @@ test('学习计划渲染：打开/关闭状态、打卡按钮状态、转义都�
   const { html, total } = WB.renderPlanBody(plan, { days56: { D1: true } }, new Set(['D2']));
   assert.equal(total, 56);
   assert.match(html, /class="wb-day done" data-code="D1"/);
-  assert.match(html, /class="wb-day" data-code="D2" open>/);
+  assert.match(html, /class="wb-day" data-code="D2"[^>]* open>/);
   assert.match(html, /aria-checked="true"/);
   assert.match(html, /已完成 1 \/ 7/);
   assert.ok(!html.includes('<img'));
