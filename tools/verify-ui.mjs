@@ -240,6 +240,89 @@ async function checkEditorKeyboard(send) {
   return check;
 }
 
+async function checkEditorFeel(send) {
+  const check = { name:'编辑手感：智能缩进/括号/查找替换/快捷编辑', pass:false, detail:'' };
+  const evaluate = (expression, awaitPromise) => evaluatePage(send, expression, awaitPromise);
+  const state = () => evaluate("document.getElementById('code').value");
+  const seed = (text, start, end = start) => evaluate(
+    "(() => {const editor = document.getElementById('code'); editor.value = " + JSON.stringify(text) +
+    "; editor.dispatchEvent(new Event('input', {bubbles:true})); editor.focus(); editor.setSelectionRange(" + start + "," + end + "); syncEditor();})()");
+  const key = (key, code, keyCode, modifiers = 0) => pressKey(send, key, code, keyCode, modifiers);
+  const initialProblem = await evaluate("lsGet('lastProblem')");
+  const originalSize = await evaluate("lsGet('codeSize')");
+  const draftKeys = await evaluate(
+    "OJEditVersions.storageKeys(localStorage).filter(k => k === 'draft-2020a1' || OJEditVersions.versionBase(k) === 'draft-2020a1')" +
+    ".map(k => [k, localStorage.getItem(k)])");
+  try {
+    if (!await evaluate("openProblem('2020a1')", true)) throw new Error('题目没有打开');
+    const braceBody = 'int main(){}';
+    await seed(braceBody, braceBody.indexOf('{') + 1);
+    await key('Enter', 'Enter', 13);
+    const braceOk = await state() === 'int main(){\n    \n}';
+    const halfIndent = 'int main(){\n        ';
+    await seed(halfIndent, halfIndent.length);
+    await key('}', 'BracketRight', 221);
+    const dedentOk = await state() === 'int main(){\n    }';
+    await seed('int x = ();', 'int x = ('.length);
+    await key('Backspace', 'Backspace', 8);
+    const pairDeleteOk = await state() === 'int x = ;';
+    const twoLines = 'int a;\nint b;';
+    await seed(twoLines, 0, twoLines.length);
+    await key('/', 'Slash', 191, 2);
+    const commented = await state() === '// int a;\n// int b;';
+    await key('/', 'Slash', 191, 2);
+    const uncommented = await state() === twoLines;
+    await seed(twoLines, 'int a;\n'.length);
+    await key('ArrowUp', 'ArrowUp', 38, 1);
+    const movedUp = await state() === 'int b;\nint a;';
+    await seed('int a;', 6);
+    await key('d', 'KeyD', 68, 2);
+    const duplicated = await state() === 'int a;\nint a;';
+    const numbers = 'int a = 1;\nint b = 1;\nint c = 1;';
+    await seed(numbers, 0);
+    await key('f', 'KeyF', 70, 2);
+    const findOpen = await evaluate("document.activeElement.id === 'code-find-input' && !document.getElementById('code-findbar').classList.contains('hidden')");
+    await evaluate("(() => {const i = document.getElementById('code-find-input'); i.value = '1'; i.dispatchEvent(new Event('input', {bubbles:true}));})()");
+    const count1 = await evaluate("document.getElementById('code-find-count').textContent");
+    await key('Enter', 'Enter', 13);
+    const count2 = await evaluate("document.getElementById('code-find-count').textContent");
+    await evaluate("document.getElementById('code-find-replace-toggle').click(); const r = document.getElementById('code-replace-input'); r.value = '2';");
+    await evaluate("document.getElementById('code-replace-all').click()");
+    const replaced = await state() === 'int a = 2;\nint b = 2;\nint c = 2;';
+    const replaceStatus = await evaluate("document.getElementById('code-find-count').textContent");
+    await evaluate("document.getElementById('code').focus()");
+    await key('z', 'KeyZ', 90, 2);
+    const undone = await state() === numbers;
+    await key('Escape', 'Escape', 27);
+    const closed = await evaluate("document.getElementById('code-findbar').classList.contains('hidden') && document.activeElement.id === 'code'");
+    await seed('    int a;', 10);
+    await key('Home', 'Home', 36);
+    const homeFirst = await evaluate("document.getElementById('code').selectionStart") === 4;
+    await key('Home', 'Home', 36);
+    const homeStart = await evaluate("document.getElementById('code').selectionStart") === 0;
+    await key('=', 'Equal', 187, 2);
+    const fontUp = await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--code-size').trim()") === '15px';
+    await key('0', 'Digit0', 48, 2);
+    const fontReset = await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--code-size').trim()") === '14px';
+    check.pass = braceOk && dedentOk && pairDeleteOk && commented && uncommented && movedUp && duplicated &&
+      findOpen && count1 === '1 / 3' && count2 === '2 / 3' && replaced && replaceStatus === '已替换 3 处' && undone && closed &&
+      homeFirst && homeStart && fontUp && fontReset;
+    check.detail = '自动缩进' + braceOk + ' 退格缩进' + dedentOk + ' 成对删除' + pairDeleteOk + ' 注释' + (commented && uncommented) +
+      ' 移动行' + movedUp + ' 复制行' + duplicated + ' 查找' + (findOpen && count1 === '1 / 3' && count2 === '2 / 3') +
+      ' 替换全部' + replaced + ' 一次撤销' + undone + ' 关闭' + closed + ' Home' + (homeFirst && homeStart) + ' 字号' + (fontUp && fontReset);
+  } catch (error) { check.detail = error.message; }
+  finally {
+    await evaluate("(() => {closeCodeFind(); backToList();" +
+      "for (const k of OJEditVersions.storageKeys(localStorage)) {" +
+      "if (k === 'draft-2020a1' || OJEditVersions.versionBase(k) === 'draft-2020a1') lsDel(k);}" +
+      "for (const [k, v] of " + JSON.stringify(draftKeys) + ") lsSet(k, v);" +
+      (initialProblem === null ? "lsDel('lastProblem');" : "lsSet('lastProblem', " + JSON.stringify(initialProblem) + ");") +
+      (originalSize === null ? "lsDel('codeSize');" : "lsSet('codeSize', " + JSON.stringify(originalSize) + ");") +
+      "restoreCodeSize(); renderSidebar();})()");
+  }
+  return check;
+}
+
 async function checkNarrowRunFeedback(send, viewport) {
   const check = {name:'窄屏快捷键自测可见进度并能定位结果', pass:false, detail:''};
   const evaluate = (expression, wait) => evaluatePage(send, expression, wait);
@@ -381,6 +464,7 @@ async function runChecks() {
 
   const keyboardImport = await checkKeyboardImport(send);
   const editorKeyboard = await checkEditorKeyboard(send);
+  const editorFeel = await checkEditorFeel(send);
   const narrowRunFeedback = await checkNarrowRunFeedback(send, {width:VW,height:VH});
 
   // 注意：工作目录含中文时 new URL(...).pathname 是百分号编码的，必须用 fileURLToPath
@@ -418,9 +502,9 @@ async function runChecks() {
 
   // 防「套件自己被悄悄削弱」：检查项被误删/改名时，套件会少跑几条却照样退出 0。
   // 这里把期望条数写死，少一条就报错（加检查时必须同步改这个数）。
-  const EXPECTED_CHECKS = Number(process.env.VUI_EXPECT || 148);
+  const EXPECTED_CHECKS = Number(process.env.VUI_EXPECT || 149);
   if (!out || !Array.isArray(out.checks)) { console.log("探针没有返回 checks，套件可能被改坏"); return 2; }
-  out.checks.push(keyboardImport, editorKeyboard, narrowRunFeedback);
+  out.checks.push(keyboardImport, editorKeyboard, editorFeel, narrowRunFeedback);
   if (out.checks.length < EXPECTED_CHECKS) {
     console.log("✗ 检查项少了：只跑了 " + out.checks.length + " 条，预期至少 " + EXPECTED_CHECKS + " 条（有检查被删掉或提前中断？）");
     return 1;

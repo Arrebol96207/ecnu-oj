@@ -856,8 +856,9 @@ header :focus-visible{outline-color:#fff}
           <button class="tchip" id="starterbtn" onclick="insertTemplate()" title="只插入万能开头">万能开头</button>
           <button class="tchip" id="clear-code" onclick="clearCode()">清空</button>
           <button class="tchip" id="line-open" type="button" onclick="openLineDialog()" title="跳转到指定行（Ctrl+G）">跳行</button>
-          <button class="tchip" onclick="fontStep(-1)" aria-label="缩小代码字号">A−</button>
-          <button class="tchip" onclick="fontStep(1)" aria-label="放大代码字号">A+</button>
+          <button class="tchip" id="find-open" type="button" onclick="openCodeFind(false)" title="在代码中查找 / 替换（Ctrl+F）">查找</button>
+          <button class="tchip" id="font-minus" onclick="fontStep(-1)" aria-label="缩小代码字号">A−</button>
+          <button class="tchip" id="font-plus" onclick="fontStep(1)" aria-label="放大代码字号">A+</button>
           <button class="tchip" onclick="downloadCode()" title="把当前代码存成 {题号}.cpp">下载代码</button>
         </div>
         <div id="tplpanel"></div>
@@ -882,12 +883,28 @@ int main(){
     return 0;
 }"></textarea>
         </div>
+        <div class="code-findbar hidden" id="code-findbar" role="search" aria-label="在代码中查找替换">
+          <div class="code-find-row">
+            <input id="code-find-input" class="code-find-input" type="text" placeholder="查找代码…（Enter 下一个，Esc 关闭）" aria-label="查找代码" autocomplete="off" spellcheck="false">
+            <span class="code-find-count" id="code-find-count" role="status" aria-live="polite">0 / 0</span>
+            <button type="button" class="tchip" id="code-find-prev" onclick="codeFindStep(-1)" title="上一个（Shift+Enter）" aria-label="上一个匹配">↑</button>
+            <button type="button" class="tchip" id="code-find-next" onclick="codeFindStep(1)" title="下一个（Enter）" aria-label="下一个匹配">↓</button>
+            <button type="button" class="tchip code-find-toggle" id="code-find-case" onclick="codeFindToggleCase()" title="区分大小写" aria-pressed="false">Aa</button>
+            <button type="button" class="tchip code-find-toggle" id="code-find-replace-toggle" onclick="codeFindToggleReplace()" title="显示 / 隐藏替换" aria-pressed="false">替换</button>
+            <button type="button" class="tchip code-find-close" id="code-find-close" onclick="closeCodeFind()" aria-label="关闭查找" title="关闭（Esc）">×</button>
+          </div>
+          <div class="code-find-row code-replace-row hidden" id="code-replace-row">
+            <input id="code-replace-input" class="code-find-input" type="text" placeholder="替换为…（留空即删除）" aria-label="替换为" autocomplete="off" spellcheck="false">
+            <button type="button" class="tchip" id="code-replace-one" onclick="codeReplaceOne()" title="替换当前匹配">替换</button>
+            <button type="button" class="tchip" id="code-replace-all" onclick="codeReplaceAll()" title="替换全部匹配（可一次撤销）">全部替换</button>
+          </div>
+        </div>
         <div class="row">
           <button class="primary" id="submitbtn" onclick="submitCode()">提交判题</button>
           <span class="progress" id="submitprog" role="status" aria-live="polite"></span>
           <span class="progress" id="editorstatus" style="margin-left:auto" role="status" aria-live="polite"></span>
         </div>
-        <div class="hint" id="editorkeys" style="margin-top:4px;font-size:12px"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 提交 · <kbd>Tab</kbd> 缩进 · <kbd>Esc</kbd> 后按 <kbd>Tab</kbd> 离开编辑器</div>
+        <div class="hint" id="editorkeys" style="margin-top:4px;font-size:12px"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 提交 · <kbd>Tab</kbd> 缩进 · <kbd>Ctrl</kbd>+<kbd>F</kbd> 查找 · <kbd>Ctrl</kbd>+<kbd>/</kbd> 注释 · <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 移动行 · <kbd>Esc</kbd> 后按 <kbd>Tab</kbd> 离开编辑器</div>
       </div>
       <details class="card runcard" id="runcard">
         <summary class="phead runsumb">
@@ -4081,11 +4098,194 @@ function changeEditorIndent(ta, outdent){
   editorReplace(ta, from, to, after, Math.max(from, start + firstDelta),
     Math.max(lastLine, end + after.length - before.length));
 }
+/* ── v6.6.0 编码手感：注释 / 移动行 / 查找替换 / 智能缩进辅助 ── */
+function editorLineBounds(value, start, end){
+  const from = editorLineStart(value, start);
+  const last = end > start && value[end - 1] === '\n' ? end - 1 : end;
+  const lineEndIndex = value.indexOf('\n', last);
+  return { from, to: lineEndIndex < 0 ? value.length : lineEndIndex };
+}
+function commentEditorLines(ta){
+  if (ta.readOnly) return;
+  const v = ta.value, start = ta.selectionStart, end = ta.selectionEnd;
+  const {from, to} = editorLineBounds(v, start, end);
+  const lines = v.slice(from, to).split('\n');
+  const nonEmpty = lines.filter(l => l.trim());
+  if (!nonEmpty.length) return;
+  const allCommented = nonEmpty.every(l => /^\s*\/\//.test(l));
+  const changed = lines.map(l => {
+    if (!l.trim()) return l;
+    return allCommented ? l.replace(/^(\s*)\/\/ ?/, '$1') : l.replace(/^(\s*)/, '$1// ');
+  });
+  const after = changed.join('\n');
+  if (after === v.slice(from, to)) return;
+  const firstDelta = changed[0].length - lines[0].length;
+  editorReplace(ta, from, to, after, Math.max(from, start + firstDelta), Math.max(start, end + after.length - (to - from)));
+  ta.focus();
+}
+function moveEditorLines(ta, dir){
+  if (ta.readOnly || !dir) return;
+  const v = ta.value, start = ta.selectionStart, end = ta.selectionEnd;
+  const {from, to} = editorLineBounds(v, start, end);
+  const block = v.slice(from, to);
+  if (dir < 0){
+    if (from <= 0) return;
+    const prevStart = editorLineStart(v, from - 1), prev = v.slice(prevStart, from - 1);
+    const shift = prev.length + 1;
+    editorReplace(ta, prevStart, to, block + '\n' + prev, Math.max(prevStart, start - shift), Math.max(prevStart, end - shift));
+  } else {
+    if (to >= v.length) return;
+    const nextEndRaw = v.indexOf('\n', to + 1), nextEnd = nextEndRaw < 0 ? v.length : nextEndRaw;
+    const next = v.slice(to + 1, nextEnd), shift = next.length + 1;
+    editorReplace(ta, from, nextEnd, next + '\n' + block, start + shift, end + shift);
+  }
+  ta.focus();
+}
+function duplicateEditorLine(ta){
+  if (ta.readOnly) return;
+  const v = ta.value, start = ta.selectionStart, end = ta.selectionEnd;
+  const {from, to} = editorLineBounds(v, start, end);
+  const block = v.slice(from, to), shift = block.length + 1;
+  editorReplace(ta, to, to, '\n' + block, start + shift, end + shift);
+  ta.focus();
+}
+let codeFindMatches = [], codeFindIndex = -1, codeFindCase = false;
+function codeFindSelect(index){
+  const n = codeFindMatches.length, ta = document.getElementById('code');
+  const count = document.getElementById('code-find-count');
+  if (!n || !ta) return;
+  codeFindIndex = ((index % n) + n) % n;
+  const m = codeFindMatches[codeFindIndex];
+  ta.setSelectionRange(m.start, m.end);
+  const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 23;
+  const line = ta.value.slice(0, m.start).split('\n').length - 1;
+  const top = line * lineHeight;
+  if (top < ta.scrollTop - 2 || top + lineHeight > ta.scrollTop + ta.clientHeight - 2) ta.scrollTop = Math.max(0, top - ta.clientHeight / 3);
+  if (count) count.textContent = (codeFindIndex + 1) + ' / ' + n;
+}
+function codeFindRefresh(select){
+  const ta = document.getElementById('code'), bar = document.getElementById('code-findbar');
+  if (!ta || !bar || bar.classList.contains('hidden')) return;
+  const input = document.getElementById('code-find-input'), count = document.getElementById('code-find-count');
+  const query = input.value, value = ta.value;
+  const hay = codeFindCase ? value : value.toLowerCase();
+  const needle = codeFindCase ? query : query.toLowerCase();
+  const oldMatch = codeFindIndex >= 0 ? codeFindMatches[codeFindIndex] : null;
+  const found = [];
+  if (query){
+    let from = 0;
+    while (from <= hay.length){
+      const idx = hay.indexOf(needle, from);
+      if (idx < 0) break;
+      found.push({ start: idx, end: idx + query.length });
+      from = idx + Math.max(1, query.length);
+    }
+  }
+  codeFindMatches = found;
+  if (!found.length){ codeFindIndex = -1; if (count) count.textContent = '0 / 0'; return; }
+  if (select){
+    let idx = found.findIndex(m => m.start >= ta.selectionEnd);
+    if (idx < 0) idx = 0;
+    codeFindSelect(idx);
+  } else {
+    if (oldMatch) codeFindIndex = found.findIndex(m => m.start === oldMatch.start);
+    if (codeFindIndex < 0) codeFindIndex = found.findIndex(m => m.start >= ta.selectionStart);
+    if (codeFindIndex < 0) codeFindIndex = 0;
+    if (count) count.textContent = (codeFindIndex + 1) + ' / ' + found.length;
+  }
+}
+function codeFindOnInput(){
+  const bar = document.getElementById('code-findbar');
+  if (bar && !bar.classList.contains('hidden')) codeFindRefresh(false);
+}
+function codeFindStep(dir){
+  if (!codeFindMatches.length){ codeFindRefresh(true); return; }
+  codeFindSelect(codeFindIndex + (dir || 1));
+}
+function codeFindToggleCase(){
+  codeFindCase = !codeFindCase;
+  const btn = document.getElementById('code-find-case');
+  if (btn) btn.setAttribute('aria-pressed', String(codeFindCase));
+  codeFindRefresh(true);
+}
+function codeFindToggleReplace(force){
+  const row = document.getElementById('code-replace-row'), btn = document.getElementById('code-find-replace-toggle');
+  if (!row) return;
+  const show = force === undefined ? row.classList.contains('hidden') : !!force;
+  row.classList.toggle('hidden', !show);
+  if (btn) btn.setAttribute('aria-pressed', String(show));
+  if (show){ const r = document.getElementById('code-replace-input'); if (r){ r.focus(); r.select(); } }
+}
+function openCodeFind(replaceMode){
+  const ta = document.getElementById('code'), bar = document.getElementById('code-findbar');
+  if (!ta || !bar) return;
+  bar.classList.remove('hidden');
+  codeFindToggleReplace(!!replaceMode);
+  const input = document.getElementById('code-find-input');
+  const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+  if (sel && !sel.includes('\n') && sel.length <= 160) input.value = sel;
+  input.focus();
+  input.select();
+  codeFindRefresh(true);
+}
+function closeCodeFind(){
+  const bar = document.getElementById('code-findbar'), ta = document.getElementById('code');
+  if (bar) bar.classList.add('hidden');
+  if (ta) ta.focus();
+}
+function codeReplaceOne(){
+  const ta = document.getElementById('code');
+  if (!ta || ta.readOnly) return;
+  if (!codeFindMatches.length) codeFindRefresh(true);
+  const m = codeFindMatches[codeFindIndex];
+  if (!m) return;
+  const repl = document.getElementById('code-replace-input').value;
+  editorReplace(ta, m.start, m.end, repl, m.start + repl.length, m.start + repl.length);
+  const ri = document.getElementById('code-replace-input');
+  ri.focus(); ri.select();
+  codeFindRefresh(true);
+}
+function codeReplaceAll(){
+  const ta = document.getElementById('code');
+  if (!ta || ta.readOnly) return;
+  const q = document.getElementById('code-find-input').value;
+  if (!q) return;
+  codeFindRefresh(false);
+  const count = document.getElementById('code-find-count');
+  if (!codeFindMatches.length || !count) return;
+  const matches = codeFindMatches.slice();
+  const repl = document.getElementById('code-replace-input').value;
+  let out = '', last = 0;
+  for (const m of matches){ out += ta.value.slice(last, m.start) + repl; last = m.end; }
+  out += ta.value.slice(last);
+  const oldLen = ta.value.length;
+  const caret = Math.min(out.length, matches[0].start + repl.length);
+  editorReplace(ta, 0, oldLen, out, caret, caret);
+  const ri = document.getElementById('code-replace-input');
+  ri.focus(); ri.select();
+  codeFindRefresh(true);
+  count.textContent = '已替换 ' + matches.length + ' 处';
+}
+function setupCodeFind(){
+  const input = document.getElementById('code-find-input'), ri = document.getElementById('code-replace-input');
+  if (!input || input.dataset.ready) return;
+  input.dataset.ready = '1';
+  input.addEventListener('input', () => codeFindRefresh(true));
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); codeFindStep(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeCodeFind(); }
+  });
+  ri.addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); if (e.shiftKey) codeReplaceAll(); else codeReplaceOne(); }
+    else if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeCodeFind(); }
+  });
+}
+
 function setupEditor(){
   const ta = document.getElementById('code');
   if (ta.dataset.ready) return;
   ta.dataset.ready = '1';
-  ta.addEventListener('input', () => { journalCodeEdit(); syncEditor(); if (typeof wbCaseSyncStale === 'function') wbCaseSyncStale(); });
+  ta.addEventListener('input', () => { journalCodeEdit(); syncEditor(); codeFindOnInput(); if (typeof wbCaseSyncStale === 'function') wbCaseSyncStale(); });
   ta.addEventListener('click', syncEditor);
   ta.addEventListener('keyup', syncEditor);
   ta.addEventListener('selectionchange', syncEditor);
@@ -4096,17 +4296,25 @@ function setupEditor(){
   });
   ta.addEventListener('keydown', e => {
     if (e.isComposing) return;
+    const lower = String(e.key || '').toLowerCase();
+    const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape' && !helpOpen){
+      const bar = document.getElementById('code-findbar');
+      if (bar && !bar.classList.contains('hidden')){ e.preventDefault(); closeCodeFind(); return; }
       e.preventDefault();
       editorTabCanLeave = true;
       syncEditor();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g'){
-      e.preventDefault();
-      openLineDialog();
-      return;
-    }
+    if (mod && lower === 'g'){ e.preventDefault(); openLineDialog(); return; }
+    if (mod && !e.altKey && lower === 'f'){ e.preventDefault(); openCodeFind(false); return; }
+    if (mod && !e.altKey && lower === 'h'){ e.preventDefault(); openCodeFind(true); return; }
+    if (mod && !e.altKey && (e.key === '/' || e.code === 'Slash')){ e.preventDefault(); commentEditorLines(ta); return; }
+    if (mod && !e.altKey && lower === 'd' && !e.shiftKey){ e.preventDefault(); duplicateEditorLine(ta); return; }
+    if (mod && !e.altKey && (e.key === '=' || e.key === '+')){ e.preventDefault(); fontStep(1); return; }
+    if (mod && !e.altKey && (e.key === '-' || e.key === '_')){ e.preventDefault(); fontStep(-1); return; }
+    if (mod && !e.altKey && e.key === '0'){ e.preventDefault(); fontStepReset(); return; }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')){ e.preventDefault(); moveEditorLines(ta, e.key === 'ArrowUp' ? -1 : 1); return; }
     if (ta.readOnly) return;
     const leaveOnTab = editorTabCanLeave;
     if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) editorTabCanLeave = false;
@@ -4119,14 +4327,38 @@ function setupEditor(){
       return;
     }
     const v = ta.value, s = ta.selectionStart, e2 = ta.selectionEnd;
+    if (e.key === 'Home' && !e.shiftKey && s === e2){
+      const ls = editorLineStart(v, s), before = v.slice(ls, s);
+      const lead = (before.match(/^[ \t]*/) || [''])[0].length;
+      if (lead > 0 && s !== ls + lead){ e.preventDefault(); ta.setSelectionRange(ls + lead, ls + lead); syncEditor(); return; }
+    }
+    if (e.key === 'Backspace' && s === e2 && s > 0){
+      const prev = v[s-1], next = v[s];
+      const pair = (prev === '(' && next === ')') || (prev === '[' && next === ']') || (prev === '{' && next === '}') || (prev === '"' && next === '"') || (prev === "'" && next === "'");
+      if (pair){ e.preventDefault(); editorReplace(ta, s-1, s+1, '', s-1); return; }
+      const ls = editorLineStart(v, s), before = v.slice(ls, s);
+      if (/^ +$/.test(before) && before.length % 4 !== 0){ const remove = before.length % 4; e.preventDefault(); editorReplace(ta, s-remove, s, '', s-remove); return; }
+    }
     if (e.key === 'Enter'){
       e.preventDefault();
-      const indent = v.slice(editorLineStart(v, s), s).match(/^[ \t]*/)[0];
-      const extra = v[s-1] === '{' ? '    ' : '';
+      const ls = editorLineStart(v, s);
+      const beforeLine = v.slice(ls, s);
+      const indent = beforeLine.match(/^[ \t]*/)[0];
+      const trimmed = beforeLine.trimEnd();
+      const extra = v[s-1] === '{' ? '    ' : (/^(?:case\b.*|default)\s*:$/.test(trimmed) ? '    ' : '');
       const line = '\n' + indent + extra;
-      if (extra && v[s] === '}') editorReplace(ta, s, e2, line + '\n' + indent, s + line.length);
+      if (v[s-1] === '{' && v[s] === '}') editorReplace(ta, s, e2, line + '\n' + indent, s + line.length);
       else editorInsert(line);
       return;
+    }
+    if (e.key === '}' && s === e2 && v[s] !== '}'){
+      const ls = editorLineStart(v, s), before = v.slice(ls, s);
+      if (/^(?: {4}|\t)+$/.test(before)){
+        e.preventDefault();
+        const remove = before.endsWith('\t') ? 1 : 4;
+        editorReplace(ta, s - remove, s, '}', s - remove + 1);
+        return;
+      }
     }
     if (PAIRS[e.key] && s === e2){
       const closer = PAIRS[e.key];
@@ -4142,6 +4374,7 @@ function setupEditor(){
     }
     if (')]}'.includes(e.key) && s === e2 && v[s] === e.key){ e.preventDefault(); ta.selectionStart = ta.selectionEnd = s + 1; }
   });
+  setupCodeFind();
 }
 const editorGutter = OJEditorLines.attachGutter(document.getElementById('code'), document.getElementById('gutter'));
 
@@ -4198,10 +4431,13 @@ function fontStep(d){
   lsSet('codeSize', nxt);
   applyCodeSize(nxt);
 }
+function fontStepReset(){ lsSet('codeSize', '14'); applyCodeSize(14); }
 function applyCodeSize(size){
   const style = document.documentElement.style;
   style.setProperty('--code-size', size + 'px');
-  style.setProperty('--code-step', Math.round(size * 1.55) + 'px');
+  style.setProperty('--code-step', Math.round(size * 1.62) + 'px');
+  const cur = String(size) + 'px';
+  for (const btn of document.querySelectorAll('#pane-right .sidetools button[onclick^="fontStep"]')) btn.title = '当前字号 ' + cur + '（Ctrl+= / Ctrl+- 调整，Ctrl+0 重置）';
   editorGutter.resize();
 }
 function restoreCodeSize(){
@@ -5461,7 +5697,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.5.0';
+const APP_VERSION = '6.6.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -6737,7 +6973,7 @@ fetch('/api/instance').then(r => r.ok ? r.json() : null).then(info => {
 
 /* 帮助面板（快捷键与使用要点）：顶栏 ?、Alt+H 或 ? 键打开 */
 let helpOpen = false;
-const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 9","总览 / 学习计划 / 模板速查 / 学习报告"],["Alt + 0","能力地图（技能树 / 弱项 / AcWing 加练）"],["Alt + B","AcWing 刷题路线（基础课 / 提高课）"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开当前题单，模考中显示答题卡"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
+const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 9","总览 / 学习计划 / 模板速查 / 学习报告"],["Alt + 0","能力地图（技能树 / 弱项 / AcWing 加练）"],["Alt + B","AcWing 刷题路线（基础课 / 提高课）"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开当前题单，模考中显示答题卡"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + F / Ctrl + H","编辑器内查找 / 查找替换（Enter 下一个，Shift+Enter 上一个，Esc 关闭）"],["Ctrl + /","注释 / 取消注释选中行"],["Alt + ↑ / ↓","上移 / 下移当前行或多行选区"],["Ctrl + D","复制当前行"],["Ctrl + = / − / 0","放大 / 缩小 / 重置代码字号"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
 /* 「功能在哪」——新加的功能如果没人知道就等于没做，这里集中列一下入口 */
 const HELP_WHERE = [
   ["看总览", "左侧栏「总览」：顶部焦点条继续上次练习 / 开始第一题，主区是今日任务与专注训练、AcWing 刷题；三条学习路线、模板、薄弱考点、错题与模考在下方折叠的「学习路线、模板与积累」"],
