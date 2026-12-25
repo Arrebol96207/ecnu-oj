@@ -4322,6 +4322,35 @@
       '计数和记录同步' + visible + ' 保留本页编辑与页签' + same + ' ' + error);
   }
 
+  {
+    const before = snapshotStorage();
+    let ok = false, detail = '', error = '';
+    try {
+      switchTab('journal');
+      await waitUntil(() => document.getElementById('wb-snapshot-panel'));
+      await waitUntil(() => typeof wbSnapshotLoaded !== 'undefined' && wbSnapshotLoaded);
+      const initialCount = wbSnapshots.length;
+      byId('wb-snapshot-create').click();
+      const created = await waitUntil(() => !wbSnapshotCreating && !wbSnapshotBusy &&
+        document.querySelectorAll('.wb-snapshot-item').length > initialCount && /已创建快照/.test(byId('wb-snapshot-status').textContent), 10000);
+      const list = await fetch('/api/snapshots').then(r => r.json());
+      const serverCount = list.snapshots.length;
+      window.__snapConfirm = window.confirm; window.confirm = () => false;
+      byId('wb-snapshot-panel').querySelector('.wb-snapshot-restore')?.click();
+      const canceled = await waitUntil(() => /已取消恢复/.test(byId('wb-snapshot-status').textContent));
+      window.confirm = window.__snapConfirm;
+      const healthText = byId('wb-snapshot-health')?.textContent || '';
+      ok = created && canceled && serverCount >= initialCount + 1 && /备份正常|超过 24 小时/.test(healthText);
+      detail = '创建' + created + ' 取消恢复' + canceled + ' 服务端数量' + serverCount + ' 健康度' + healthText;
+    } catch (e) { error = e.message; }
+    finally {
+      try { if (window.__snapConfirm) window.confirm = window.__snapConfirm; } catch {}
+      switchTab('home');
+      restoreStorage(before);
+    }
+    ck('自动快照面板：创建、健康度与取消恢复', ok, detail + ' ' + error);
+  }
+
   // ⑫ localStorage 不可用仍能打开题目（放最后：它会永久破坏本页的 localStorage）
   try {
     Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new Error('denied'); } });

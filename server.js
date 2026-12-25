@@ -27,7 +27,7 @@ const UPDATE_API_BASE = (process.env.OJ_UPDATE_API_BASE || 'https://api.github.c
 // 桌面版（Electron/EXE）把可写数据放到 userData/data；普通 node server.js 默认仍是项目根目录。
 const DATA_DIR = process.env.OJ_DATA_DIR ? path.resolve(process.env.OJ_DATA_DIR) : ROOT;
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
-const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'testcases.js', 'editor-lines.js', 'code-highlight.js', 'code-complete.js', 'output-compare.js', 'workbench.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js', 'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js', 'route-acw.js']
+const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'testcases.js', 'editor-lines.js', 'code-highlight.js', 'code-complete.js', 'snapshot-client.js', 'output-compare.js', 'workbench.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js', 'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js', 'route-acw.js']
   .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
 const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
 // 判题以当前 Windows 用户权限运行。服务固定在回环地址，不能开放到其他设备。
@@ -1601,6 +1601,143 @@ function importSubmissionsArchive(files) {
     throw e;
   }
 }
+/* ── v6.10.0 自动本地快照：DATA_DIR/snapshots 下的完整学习档案（浏览器数据 + submissions） ── */
+const SNAPSHOT_DIR = path.join(DATA_DIR, 'snapshots');
+const SNAPSHOT_INDEX = path.join(SNAPSHOT_DIR, 'index.json');
+const SNAPSHOT_MAX = 20;
+const SNAPSHOT_LOCAL_MAX = 8 * 1024 * 1024;
+const SNAPSHOT_ID_RE = /^snap-\d{14}-[a-f0-9]{4}$/;
+function snapshotReason(value){
+  const clean = String(value == null ? 'manual' : value).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+  return clean || 'manual';
+}
+function validSnapshotLocal(local){
+  return !!local && typeof local === 'object' && !Array.isArray(local) && local.app === 'ecnu-oj' && local.version === 1 &&
+    !!local.data && typeof local.data === 'object' && !Array.isArray(local.data);
+}
+function validSnapshotArchive(obj){
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  if (obj.app !== 'ecnu-oj' || obj.kind !== 'learning-archive' || obj.archiveVersion !== 1) return false;
+  if (!validSnapshotLocal(obj.local)) return false;
+  const s = obj.server;
+  return !!s && typeof s === 'object' && !Array.isArray(s) && s.kind === ARCHIVE_SUBMISSIONS_KIND && s.version === 1 && Array.isArray(s.files);
+}
+function snapshotFiles(){
+  try { return fs.readdirSync(SNAPSHOT_DIR).filter(name => SNAPSHOT_ID_RE.test(name.slice(0, -5)) && name.endsWith('.json')); }
+  catch { return []; }
+}
+function snapshotLocalItems(data){ try { return Object.keys(data || {}).length; } catch { return 0; } }
+function snapshotMeta(archive, id, bytes){
+  const createdAt = archive.snapshot && typeof archive.snapshot.createdAt === 'string' ? archive.snapshot.createdAt :
+    (typeof archive.exportedAt === 'string' ? archive.exportedAt : new Date().toISOString());
+  return { id, createdAt, appVersion: typeof archive.appVersion === 'string' ? archive.appVersion : '',
+    reason: snapshotReason(archive.snapshot && archive.snapshot.reason), bytes: Number(bytes) || 0,
+    localItems: snapshotLocalItems(archive.local.data), submissionFiles: archive.server.files.length };
+}
+function readSnapshotIndex(){
+  try {
+    const obj = JSON.parse(fs.readFileSync(SNAPSHOT_INDEX, 'utf8'));
+    if (!obj || obj.version !== 1 || !Array.isArray(obj.snapshots)) return null;
+    const list = obj.snapshots.filter(m => m && typeof m.id === 'string' && SNAPSHOT_ID_RE.test(m.id) && typeof m.createdAt === 'string' && Number.isFinite(m.bytes));
+    return list.length === obj.snapshots.length ? list : null;
+  } catch { return null; }
+}
+function writeSnapshotIndex(list){
+  fs.mkdirSync(SNAPSHOT_DIR, { recursive: true });
+  const temp = SNAPSHOT_INDEX + '.tmp-' + process.pid + '-' + Date.now();
+  fs.writeFileSync(temp, JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), snapshots: list }), 'utf8');
+  fs.renameSync(temp, SNAPSHOT_INDEX);
+}
+function rebuildSnapshotIndex(){
+  const list = [];
+  for (const name of snapshotFiles()){
+    try {
+      const full = path.join(SNAPSHOT_DIR, name);
+      const st = fs.statSync(full);
+      const obj = JSON.parse(fs.readFileSync(full, 'utf8'));
+      if (!validSnapshotArchive(obj)) continue;
+      list.push(snapshotMeta(obj, name.slice(0, -5), st.size));
+    } catch {}
+  }
+  list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || String(b.id).localeCompare(String(a.id)));
+  try { writeSnapshotIndex(list); } catch (e) { logErr('重建快照索引失败', e); }
+  return list;
+}
+function listSnapshots(){
+  const indexed = readSnapshotIndex();
+  if (!indexed) return rebuildSnapshotIndex();
+  const files = new Set(snapshotFiles());
+  const ids = new Set(indexed.map(m => m.id + '.json'));
+  if (indexed.some(m => !files.has(m.id + '.json')) || [...files].some(name => !ids.has(name))) return rebuildSnapshotIndex();
+  return indexed.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || String(b.id).localeCompare(String(a.id)));
+}
+function createSnapshot(local, reason){
+  if (!validSnapshotLocal(local)){ const e = new Error('浏览器学习数据格式无效，无法创建快照。'); e.status = 400; throw e; }
+  if (reason != null && typeof reason !== 'string'){ const e = new Error('快照原因格式无效。'); e.status = 400; throw e; }
+  const server = buildSubmissionsArchive();
+  if (!server.ok){ const e = new Error(server.error || '读取提交记录失败，无法创建快照。'); e.status = server.status || 413; throw e; }
+  const now = new Date();
+  const createdAt = now.toISOString();
+  const stamp = createdAt.replace(/[-:TZ.]/g, '').slice(0, 14);
+  let id = '';
+  do { id = 'snap-' + stamp + '-' + crypto.randomBytes(2).toString('hex'); } while (fs.existsSync(path.join(SNAPSHOT_DIR, id + '.json')));
+  const safeReason = snapshotReason(reason);
+  const cleanLocal = { app: 'ecnu-oj', version: 1, exportedAt: typeof local.exportedAt === 'string' ? local.exportedAt : createdAt, data: local.data };
+  const archive = {
+    app: 'ecnu-oj', kind: 'learning-archive', archiveVersion: 1, exportedAt: createdAt, appVersion: VERSION,
+    local: cleanLocal,
+    server: { kind: server.kind, version: 1, files: server.files },
+    snapshot: { reason: safeReason, createdAt }
+  };
+  const text = JSON.stringify(archive);
+  const bytes = Buffer.byteLength(text, 'utf8');
+  try {
+    fs.mkdirSync(SNAPSHOT_DIR, { recursive: true });
+    const tmp = path.join(SNAPSHOT_DIR, '.' + id + '.tmp');
+    fs.writeFileSync(tmp, text, 'utf8');
+    fs.renameSync(tmp, path.join(SNAPSHOT_DIR, id + '.json'));
+  } catch (e) {
+    const err = new Error('写入本地快照失败：' + (e && e.code ? e.code : '磁盘不可写'));
+    err.status = 503; throw err;
+  }
+  const meta = { id, createdAt, appVersion: VERSION, reason: safeReason, bytes, localItems: snapshotLocalItems(local.data), submissionFiles: server.files.length };
+  let list = listSnapshots().filter(m => m.id !== id);
+  list.unshift(meta);
+  list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || String(b.id).localeCompare(String(a.id)));
+  const keep = list.slice(0, SNAPSHOT_MAX);
+  for (const old of list.slice(SNAPSHOT_MAX)) { try { fs.unlinkSync(path.join(SNAPSHOT_DIR, old.id + '.json')); } catch {} }
+  try { writeSnapshotIndex(keep); } catch (e) { logErr('写入快照索引失败（快照文件已保存）', e); }
+  return meta;
+}
+function readSnapshot(id){
+  if (typeof id !== 'string' || !SNAPSHOT_ID_RE.test(id)) return { ok: false, status: 400, error: '快照编号无效。' };
+  const file = path.join(SNAPSHOT_DIR, id + '.json');
+  let st;
+  try { st = fs.statSync(file); } catch { return { ok: false, status: 404, error: '快照不存在，可能已被轮转清理。' }; }
+  try {
+    const archive = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!validSnapshotArchive(archive)) return { ok: false, status: 422, error: '快照文件已损坏，无法恢复。' };
+    return { ok: true, archive, meta: snapshotMeta(archive, id, st.size) };
+  } catch { return { ok: false, status: 422, error: '快照文件已损坏，无法恢复。' }; }
+}
+function restoreSnapshot(id, currentLocal){
+  const target = readSnapshot(id);
+  if (!target.ok) return target;
+  if (!validSnapshotLocal(currentLocal)) return { ok: false, status: 400, error: '缺少当前学习数据，无法创建恢复前安全快照，已中止恢复。' };
+  const checked = validateSubmissionsArchive(target.archive.server);
+  if (!checked.ok) return { ok: false, status: 422, error: '快照里的提交记录无效：' + checked.error };
+  let safety;
+  try { safety = createSnapshot(currentLocal, 'pre-restore'); }
+  catch (e) { return { ok: false, status: e.status || 503, error: '无法创建恢复前安全快照，已中止恢复：' + (e.message || '磁盘不可写') }; }
+  try {
+    const out = importSubmissionsArchive(checked.files);
+    return { ok: true, local: target.archive.local, importedFiles: out.importedFiles, backupName: out.backupName, safetySnapshotId: safety.id };
+  } catch (e) {
+    logErr('从快照恢复提交记录失败', e);
+    return { ok: false, status: 500, error: '恢复提交记录失败；恢复前的完整状态已保存在安全快照 ' + safety.id + ' 中。', safetySnapshotId: safety.id };
+  }
+}
+
 function route(req, res) {
   const host = req.headers.host;
   if (req.socket.remoteAddress !== HOST || !localHosts.has(host)) {
@@ -1630,6 +1767,26 @@ function route(req, res) {
       startSelfUpdate();
       sendJson(res, 200, selfUpdatePublic());
     }, '请求体过大。');
+    return;
+  }
+  if (req.method === 'POST' && p === '/api/snapshots') {
+    readJsonBody(req, res, SNAPSHOT_LOCAL_MAX, obj => {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { sendJson(res, 400, { ok: false, error: '快照请求格式无效。' }); return; }
+      try { const snapshot = createSnapshot(obj.local, obj.reason); sendJson(res, 200, { ok: true, snapshot }); }
+      catch (e) {
+        if (e && e.status) sendJson(res, e.status, { ok: false, error: e.message });
+        else { logErr('创建本地快照失败', e); sendJson(res, 500, { ok: false, error: '创建快照失败，请稍后重试；详情已记录到本机日志。' }); }
+      }
+    }, '学习数据过大（上限 8 MB），无法创建自动快照。');
+    return;
+  }
+  if (req.method === 'POST' && p === '/api/snapshots/restore') {
+    readJsonBody(req, res, SNAPSHOT_LOCAL_MAX, obj => {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { sendJson(res, 400, { ok: false, error: '恢复请求格式无效。' }); return; }
+      const result = restoreSnapshot(obj.id, obj.currentLocal);
+      if (!result.ok) { sendJson(res, result.status || 400, { ok: false, error: result.error, safetySnapshotId: result.safetySnapshotId }); return; }
+      sendJson(res, 200, result);
+    }, '当前学习数据过大（上限 8 MB），无法创建恢复前安全快照。');
     return;
   }
   if (req.method === 'POST' && p === '/api/archive/submissions') {
@@ -1808,6 +1965,11 @@ function route(req, res) {
           if (!error.status) logErr('读取模考进度失败', error);
           sendJson(res, error.status || 503, { error: error.status ? error.message : '暂时无法读取本场进度，请重试。' });
         });
+      return;
+    }
+    if (p === '/api/snapshots') {
+      try { sendJson(res, 200, { ok: true, snapshots: listSnapshots(), policy: { max: SNAPSHOT_MAX, intervalMinutes: 5, maxAgeMinutes: 30 } }); }
+      catch (e) { logErr('读取本地快照列表失败', e); sendJson(res, 500, { ok: false, error: '读取本地快照列表失败，请稍后重试。' }); }
       return;
     }
     if (p === '/api/problems') {

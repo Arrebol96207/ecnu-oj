@@ -1021,6 +1021,7 @@ int main(){
 <script src="js/focus.js"></script>
 <script src="js/code-highlight.js"></script>
 <script src="js/code-complete.js"></script>
+<script src="js/snapshot-client.js"></script>
 <script>
 
 let statusFilter = 'all', diffFilter = 'all', tagsExpanded = false;
@@ -3100,6 +3101,7 @@ async function submitCode(){
     let localRecordIssue = '';
     try { if (journalRecordSubmit(d, id, mock ? 'mock' : reviewPractice ? 'review' : 'practice', Date.now() - t0) === false) localRecordIssue = '学习日志'; } catch { localRecordIssue = '学习日志'; }
     try { wbReviewAfterSubmit(id, d, mock); } catch { localRecordIssue = localRecordIssue ? localRecordIssue + ' / 复习队列' : '复习队列'; }
+    if (typeof wbSnapshotAfterSubmit === 'function') wbSnapshotAfterSubmit();
     if (!isCurrent()) return;
     prog.textContent = '';
     renderVerdict(d, ((Date.now()-t0)/1000).toFixed(1), code);
@@ -5945,7 +5947,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.9.0';
+const APP_VERSION = '6.10.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -6183,6 +6185,121 @@ function wbPlanSummary(){
   };
 }
 
+/* ── v6.10.0 自动本地快照：调度、备份健康度面板与恢复 ── */
+let wbSnapshots = [];
+let wbSnapshotBusy = false, wbSnapshotCreating = false, wbSnapshotLoaded = false;
+let wbSnapshotStatus = '', wbSnapshotError = '';
+let wbSnapshotLastAt = 0, wbSnapshotLastFingerprint = '';
+let wbSnapshotTimer = null, wbSnapshotSubmitTimer = 0;
+function wbSnapshotFingerprint(){
+  try { return OJSnapshotClient.fingerprint(studyBackup.collect(), typeof STATUS !== 'undefined' ? STATUS : null); } catch { return ''; }
+}
+function wbSnapshotPaint(){
+  const host = document.getElementById('wb-snapshot-panel');
+  if (!host || !window.OJSnapshotClient) return;
+  host.outerHTML = OJSnapshotClient.renderPanel({ snapshots: wbSnapshots, busy: wbSnapshotBusy || wbSnapshotCreating, status: wbSnapshotStatus, error: wbSnapshotError, now: Date.now() });
+}
+async function wbSnapshotRefresh(opts){
+  const silent = !!(opts && opts.silent);
+  if (wbSnapshotBusy || wbSnapshotCreating) return false;
+  if (!silent){ wbSnapshotStatus = '正在读取快照列表…'; wbSnapshotError = ''; wbSnapshotPaint(); }
+  try {
+    const r = await fetch('/api/snapshots');
+    let out = null; try { out = await r.json(); } catch {}
+    if (!r.ok || !out || !out.ok) throw new Error((out && out.error) || '读取快照列表失败。');
+    wbSnapshots = Array.isArray(out.snapshots) ? out.snapshots.filter(s => s && typeof s.id === 'string') : [];
+    wbSnapshotLoaded = true;
+    wbSnapshotError = '';
+    if (!wbSnapshotLastAt && wbSnapshots[0]){
+      const latestAt = Date.parse(wbSnapshots[0].createdAt);
+      if (Number.isFinite(latestAt) && Date.now() - latestAt >= 0 && Date.now() - latestAt < OJSnapshotClient.POLICY.maxAgeMs){
+        wbSnapshotLastAt = latestAt; wbSnapshotLastFingerprint = wbSnapshotFingerprint();
+      }
+    }
+    if (!silent) wbSnapshotStatus = '';
+    wbSnapshotPaint();
+    return true;
+  } catch (e) {
+    wbSnapshotError = e.message || '读取快照列表失败。';
+    if (!silent) wbSnapshotStatus = '';
+    wbSnapshotPaint();
+    return false;
+  }
+}
+async function wbSnapshotCreate(reason, opts){
+  const silent = !!(opts && opts.silent);
+  if (wbSnapshotCreating || wbSnapshotBusy){
+    if (!silent){ wbSnapshotStatus = '已有快照任务正在进行，请稍候…'; wbSnapshotPaint(); }
+    return false;
+  }
+  const local = studyBackup.collect();
+  if (!local){ wbSnapshotError = '浏览器存储不可用，无法创建快照。'; wbSnapshotStatus = ''; wbSnapshotPaint(); return false; }
+  wbSnapshotCreating = true; wbSnapshotError = '';
+  if (!silent){ wbSnapshotStatus = '正在收集学习数据与提交记录…'; wbSnapshotPaint(); }
+  try {
+    const r = await fetch('/api/snapshots', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ local, reason: reason || 'manual' }) });
+    let out = null; try { out = await r.json(); } catch {}
+    if (!r.ok || !out || !out.ok) throw new Error((out && out.error) || '创建快照失败。');
+    const meta = out.snapshot;
+    if (meta && meta.id) wbSnapshots = [meta, ...wbSnapshots.filter(s => s.id !== meta.id)];
+    wbSnapshotLoaded = true;
+    wbSnapshotLastAt = meta && meta.createdAt ? Date.parse(meta.createdAt) : Date.now();
+    wbSnapshotLastFingerprint = OJSnapshotClient.fingerprint(local, typeof STATUS !== 'undefined' ? STATUS : null);
+    wbSnapshotStatus = silent ? '' : '已创建快照：' + OJSnapshotClient.formatBytes(meta.bytes) + ' · ' + meta.submissionFiles + ' 个提交文件 / ' + meta.localItems + ' 项学习数据。';
+    return true;
+  } catch (e) {
+    wbSnapshotError = e.message || '创建快照失败。';
+    if (!silent) wbSnapshotStatus = '';
+    return false;
+  } finally { wbSnapshotCreating = false; wbSnapshotPaint(); }
+}
+async function wbSnapshotTick(reason){
+  if (wbSnapshotCreating || wbSnapshotBusy) return;
+  if (document.hidden && reason !== 'visibility') return;
+  if (!wbSnapshotLoaded && !await wbSnapshotRefresh({ silent: true })) return;
+  const local = studyBackup.collect();
+  if (!local) return;
+  const fp = OJSnapshotClient.fingerprint(local, typeof STATUS !== 'undefined' ? STATUS : null);
+  const latestAt = wbSnapshots[0] ? Date.parse(wbSnapshots[0].createdAt) : 0;
+  const lastAt = wbSnapshotLastAt || (Number.isFinite(latestAt) ? latestAt : 0);
+  const decision = OJSnapshotClient.shouldSnapshot({ lastAt, lastFingerprint: wbSnapshotLastFingerprint, now: Date.now(), fingerprint: fp, reason: reason || 'interval' });
+  if (!decision.ok) return;
+  await wbSnapshotCreate(reason || 'interval', { silent: true });
+}
+function wbSnapshotAfterSubmit(){
+  clearTimeout(wbSnapshotSubmitTimer);
+  wbSnapshotSubmitTimer = setTimeout(() => { wbSnapshotTick('after-submit'); }, 60000);
+}
+async function wbSnapshotRestore(id){
+  if (wbSnapshotBusy || wbSnapshotCreating) return;
+  const meta = wbSnapshots.find(s => s.id === id);
+  if (!meta) return;
+  const currentLocal = studyBackup.collect();
+  if (!currentLocal){ wbSnapshotError = '浏览器存储不可用，无法创建恢复前安全快照。'; wbSnapshotStatus = ''; wbSnapshotPaint(); return; }
+  if (!confirm('恢复快照 ' + OJSnapshotClient.formatLocal(meta.createdAt) + '？\n\n将覆盖当前学习数据与提交记录；恢复前会自动保存一份当前状态的「恢复前」安全快照。\n\n继续恢复？')){
+    wbSnapshotStatus = '已取消恢复，数据未改动。'; wbSnapshotPaint(); return;
+  }
+  wbSnapshotBusy = true; wbSnapshotError = ''; wbSnapshotStatus = '正在创建恢复前安全快照并恢复…'; wbSnapshotPaint();
+  try {
+    const r = await fetch('/api/snapshots/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, currentLocal }) });
+    let out = null; try { out = await r.json(); } catch {}
+    if (!r.ok || !out || !out.ok) throw new Error((out && out.error) || '恢复快照失败。');
+    wbSnapshotStatus = '提交记录已恢复，正在写回学习数据…'; wbSnapshotPaint();
+    let localOk = false; try { localOk = !!studyBackup.importText(JSON.stringify(out.local), () => true); } catch {}
+    if (!localOk) throw new Error('提交记录已恢复（恢复前安全快照：' + (out.safetySnapshotId || '无') + '），但学习数据写入失败，请检查浏览器存储后重试。');
+    wbSnapshotStatus = '恢复完成，正在刷新页面…'; wbSnapshotPaint();
+    location.reload();
+  } catch (e) {
+    wbSnapshotError = e.message || '恢复快照失败。'; wbSnapshotStatus = ''; wbSnapshotBusy = false; wbSnapshotPaint();
+  }
+}
+function wbSnapshotInit(){
+  if (wbSnapshotTimer) return;
+  wbSnapshotTimer = setInterval(() => { wbSnapshotTick('interval'); }, 120000);
+  setTimeout(() => { wbSnapshotTick('startup'); }, 10000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) wbSnapshotTick('visibility'); else wbSnapshotTick('interval'); });
+}
+
 let wbArchiveStatus = '还没有导出或导入完整档案。';
 let wbArchiveBusy = false;
 function wbArchiveSetStatus(msg){
@@ -6270,7 +6387,7 @@ function wbRenderJournal(){
     problems: PROBS,
     status: STATUS,
     mistakes: OJReview.readMistakes(wbSafeStorage('local')),
-    archiveHtml: OJArchive.renderCard({ status: wbArchiveStatus }),
+    archiveHtml: OJArchive.renderCard({ status: wbArchiveStatus }) + OJSnapshotClient.renderPanel({ snapshots: wbSnapshots, busy: wbSnapshotBusy || wbSnapshotCreating, status: wbSnapshotStatus, error: wbSnapshotError, now: Date.now() }),
     planSummary: ps.plans,
     activePlan: ps.active,
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
@@ -6279,6 +6396,7 @@ function wbRenderJournal(){
     reportMode: wbJournalReportMode,
     appVersion: APP_VERSION
   });
+  if (!wbSnapshotLoaded && typeof wbSnapshotRefresh === 'function') wbSnapshotRefresh({ silent: true });
 }
 
 async function wbJournalBuildContext(){
@@ -7348,6 +7466,7 @@ document.addEventListener('keydown', e => {
     return;
   }
 });
+wbSnapshotInit();
 </script>
 </body>
 </html>

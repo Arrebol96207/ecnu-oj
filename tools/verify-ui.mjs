@@ -579,7 +579,7 @@ async function runChecks() {
 
   // 防「套件自己被悄悄削弱」：检查项被误删/改名时，套件会少跑几条却照样退出 0。
   // 这里把期望条数写死，少一条就报错（加检查时必须同步改这个数）。
-  const EXPECTED_CHECKS = Number(process.env.VUI_EXPECT || 152);
+  const EXPECTED_CHECKS = Number(process.env.VUI_EXPECT || 153);
   if (!out || !Array.isArray(out.checks)) { console.log("探针没有返回 checks，套件可能被改坏"); return 2; }
   out.checks.push(keyboardImport, editorKeyboard, editorFeel, editorIntelligence, narrowRunFeedback);
   if (out.checks.length < EXPECTED_CHECKS) {

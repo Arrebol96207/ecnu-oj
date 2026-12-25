@@ -1,6 +1,6 @@
 {
   "name": "ecnu-oj-desktop-build",
-  "version": "6.9.0",
+  "version": "6.10.0",
   "private": true,
   "type": "module",
   "description": "把华师机考工作台打包为单文件 Windows 便携 EXE：Node SEA 引擎 + C# 启动器",

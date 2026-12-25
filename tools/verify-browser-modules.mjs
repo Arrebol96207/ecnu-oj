@@ -8,6 +8,7 @@ import editorLines from '../public/js/editor-lines.js';
 import outputCompare from '../public/js/output-compare.js';
 import codeHighlight from '../public/js/code-highlight.js';
 import codeComplete from '../public/js/code-complete.js';
+import snapshotClient from '../public/js/snapshot-client.js';
 
 describe('输出比对', () => {
   const {outputMismatch} = outputCompare;
@@ -824,5 +825,37 @@ describe('编辑器智能模块', () => {
     assert.equal(codeHighlight.findMatchingBracket(src, src.indexOf('{') + 1).matched, true);
     assert.equal(codeComplete.collectCandidates('fo')[0].label, 'for');
     assert.equal(codeComplete.applyCompletion('fo', 0, 2, codeComplete.collectCandidates('fo')[0]).caret > 2, true);
+  });
+});
+
+describe('自动快照客户端纯函数', () => {
+  test('指纹稳定、策略判断、年龄/大小格式化', () => {
+    const local = { data: { b: 1, a: 'x' } };
+    const localReordered = { data: { a: 'x', b: 1 } };
+    assert.equal(snapshotClient.fingerprint(local, { p: 1 }), snapshotClient.fingerprint(localReordered, { p: 1 }));
+    assert.notEqual(snapshotClient.fingerprint(local, { p: 1 }), snapshotClient.fingerprint(local, { p: 2 }));
+    const now = 1000000000000;
+    assert.equal(snapshotClient.shouldSnapshot({ now, fingerprint: 'a', lastAt: 0 }).why, 'first');
+    assert.equal(snapshotClient.shouldSnapshot({ now, fingerprint: 'b', lastFingerprint: 'a', lastAt: now - 6 * 60000 }).why, 'changed');
+    assert.equal(snapshotClient.shouldSnapshot({ now, fingerprint: 'b', lastFingerprint: 'a', lastAt: now - 2 * 60000 }).ok, false);
+    assert.equal(snapshotClient.shouldSnapshot({ now, fingerprint: 'a', lastFingerprint: 'a', lastAt: now - 31 * 60000 }).why, 'refresh');
+    assert.equal(snapshotClient.shouldSnapshot({ now, fingerprint: 'a', lastFingerprint: 'a', lastAt: now, reason: 'manual' }).why, 'explicit');
+    assert.equal(snapshotClient.formatAge(30000), '刚刚');
+    assert.equal(snapshotClient.formatAge(3 * 60000), '3 分钟前');
+    assert.equal(snapshotClient.formatAge(2 * 3600000), '2 小时前');
+    assert.equal(snapshotClient.formatBytes(1536), '1.5 KB');
+  });
+  test('快照面板 HTML：转义、健康度与恢复按钮 data 属性', () => {
+    const snap = { id: 'snap-20261225120000-abcd', createdAt: '2026-12-25T04:00:00.000Z', reason: 'pre-restore', bytes: 2048, localItems: 3, submissionFiles: 2 };
+    const html = snapshotClient.renderPanel({ snapshots: [snap], now: Date.parse('2026-12-25T04:02:00.000Z'), status: '<img>' });
+    assert.ok(html.includes('id="wb-snapshot-panel"'));
+    assert.ok(html.includes('data-snapshot-id="snap-20261225120000-abcd"'));
+    assert.ok(html.includes('恢复前'));
+    assert.ok(html.includes('备份正常'));
+    assert.ok(html.includes('&lt;img&gt;'));
+    assert.ok(!html.includes('<img>'));
+    const stale = snapshotClient.renderPanel({ snapshots: [snap], now: Date.parse('2026-12-27T04:00:00.000Z') });
+    assert.ok(stale.includes('超过 24 小时未快照'));
+    assert.ok(snapshotClient.renderPanel({ snapshots: [] }).includes('还没有自动快照'));
   });
 });

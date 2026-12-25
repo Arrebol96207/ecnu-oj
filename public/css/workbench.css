@@ -1771,3 +1771,43 @@ html[data-theme="dark"] .code-complete-item.on .cc-label{color:var(--accent)}
   .code-complete{min-width:220px;max-width:calc(100vw - 16px);max-height:190px}
   .cc-detail{font-size:10.5px}
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   v6.10.0 · 数据安全：自动快照面板 / 备份健康度
+   ══════════════════════════════════════════════════════════════════ */
+.wb-snapshot-panel{margin-top:14px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(135deg,var(--card) 0%,color-mix(in srgb,var(--accent) 3%,var(--card)) 100%);box-shadow:var(--wb-shadow-soft)}
+.wb-snapshot-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.wb-snapshot-head>div{min-width:0;flex:1 1 320px}
+.wb-snapshot-head h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 4px;font-size:15px;font-weight:700;color:var(--ink);letter-spacing:-.01em}
+.wb-snapshot-tag{font-size:10.5px;font-weight:600;color:var(--accent-deep);background:var(--accent-soft);border-radius:999px;padding:2px 8px;letter-spacing:0}
+html[data-theme="dark"] .wb-snapshot-tag{color:var(--accent)}
+.wb-snapshot-sub{margin:0;font-size:12px;line-height:1.75;color:var(--sub)}
+.wb-snapshot-health{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650;border-radius:999px;padding:4px 11px;white-space:nowrap;border:1px solid transparent}
+.wb-snapshot-health::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.8}
+.wb-snapshot-health.good{color:var(--ok);background:var(--ok-soft)}
+.wb-snapshot-health.warn{color:var(--tle);background:var(--tle-soft,var(--wa-soft))}
+.wb-snapshot-health.none{color:var(--sub);background:var(--muted)}
+.wb-snapshot-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 10px}
+.wb-snapshot-actions .primary{min-height:34px;padding:6px 14px;font-size:13px;border-radius:9px}
+.wb-snapshot-status{font-size:12px;line-height:1.65;color:var(--sub);flex:1 1 220px;min-width:0}
+.wb-snapshot-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:260px;overflow-y:auto;scrollbar-width:thin}
+.wb-snapshot-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--bg) 36%,var(--card));transition:border-color .15s var(--wb-ease),background .15s var(--wb-ease)}
+.wb-snapshot-item:hover{border-color:color-mix(in srgb,var(--accent) 32%,var(--line));background:var(--card)}
+.wb-snapshot-main{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;font-size:12px}
+.wb-snapshot-main strong{font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+.wb-snapshot-reason{font-size:10.5px;font-weight:650;border-radius:999px;padding:1px 7px;background:var(--muted);color:var(--sub);line-height:1.7}
+.wb-snapshot-reason.r-manual,.wb-snapshot-reason.r-auto,.wb-snapshot-reason.r-startup,.wb-snapshot-reason.r-interval{background:var(--accent-soft);color:var(--accent-deep)}
+.wb-snapshot-reason.r-pre-restore{background:var(--wa-soft);color:var(--wa)}
+.wb-snapshot-reason.r-after-submit,.wb-snapshot-reason.r-import{background:var(--ok-soft);color:var(--ok)}
+html[data-theme="dark"] .wb-snapshot-reason.r-manual,html[data-theme="dark"] .wb-snapshot-reason.r-auto,html[data-theme="dark"] .wb-snapshot-reason.r-startup,html[data-theme="dark"] .wb-snapshot-reason.r-interval{color:var(--accent)}
+.wb-snapshot-age{color:var(--sub);font-size:11px}
+.wb-snapshot-meta{color:var(--sub);font-size:11px;white-space:nowrap}
+.wb-snapshot-restore{flex:none;font-size:11.5px;min-height:27px;padding:3px 8px;border-radius:7px}
+.wb-snapshot-empty{font-size:12px;color:var(--sub);padding:12px;text-align:center;border:1px dashed var(--line);border-radius:9px;line-height:1.7}
+@media (max-width:620px){
+  .wb-snapshot-panel{padding:14px 12px;border-radius:12px}
+  .wb-snapshot-head h3{font-size:14px}
+  .wb-snapshot-item{align-items:flex-start;flex-direction:column;gap:6px;padding:8px}
+  .wb-snapshot-restore{align-self:flex-end}
+  .wb-snapshot-meta{white-space:normal}
+}
