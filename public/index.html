@@ -687,7 +687,7 @@ header :focus-visible{outline-color:#fff}
   </nav>
   <span id="mockBadge"></span>
   <div class="rail-foot">
-  <button class="quick-key" id="jump-open" type="button" aria-label="快速跳题" title="快速跳题（Ctrl+K）" onclick="openJumpDialog()">
+  <button class="quick-key" id="jump-open" type="button" aria-label="快速跳题" title="快速跳题（Ctrl+K）· 命令面板（Ctrl+Shift+P）" onclick="openJumpDialog()">
     <span class="magnifier" aria-hidden="true"></span><span>快速跳题</span><kbd>Ctrl K</kbd>
   </button>
   <div class="rail-tools">
@@ -793,7 +793,7 @@ header :focus-visible{outline-color:#fff}
       <span class="sb-cd" id="solvecount" title="模考剩余时间"></span>
       <button type="button" id="mock-settle" class="tchip hidden" onclick="goToMockSettlement()">结算成绩</button>
       <span class="navactions">
-        <button class="tchip" id="problem-jump" type="button" onclick="openJumpDialog()" title="快速跳题（Ctrl+K）">跳题</button>
+        <button class="tchip" id="problem-jump" type="button" onclick="openJumpDialog()" title="快速跳题（Ctrl+K）· 命令面板（Ctrl+Shift+P）">跳题</button>
         <button class="tchip" id="problem-prev" onclick="navProblem(-1)" disabled>← 上一题</button>
         <button class="tchip" id="problem-next" onclick="navProblem(1)" disabled>下一题 →</button>
       </span>
@@ -974,9 +974,9 @@ int main(){
     <form method="dialog"><button class="text-action" aria-label="关闭跳题面板">关闭</button></form>
   </div>
   <label class="list-search"><span class="magnifier" aria-hidden="true"></span>
-    <input type="search" id="jump-search" aria-label="在当前题单搜索" placeholder="输入题号、题名、考点" autocomplete="off" autofocus>
+    <input type="search" id="jump-search" aria-label="在当前题单搜索" placeholder="输入题号、题名、考点；输入 > 使用命令" autocomplete="off" autofocus>
   </label>
-  <div class="jump-info"><span id="jump-count" role="status"></span><span>↑ ↓ 选择　Enter 打开</span></div>
+  <div class="jump-info"><span id="jump-count" role="status"></span><span id="jump-hint">↑ ↓ 选择　Enter 打开　输入 &gt; 使用命令</span></div>
   <div id="jump-list"></div>
 </dialog>
 <dialog class="history-code" id="line-dialog" aria-labelledby="line-dialog-title" style="max-width:360px">
@@ -2085,6 +2085,7 @@ function openProblemEditors(id, mock, isCurrent){
   const previous = saved && mock && !mock.scopedDrafts && !saved.id && !saved.text
     ? editStore.read(draftKeyFor(id, null)).current.text : '';
   ta.value = pending?.text ?? (saved.text || previous);
+  ta.scrollTop = 0; ta.scrollLeft = 0;
   if (pending || previous) saveDraft(id, draftKey, ta.value);
   else {
     renderDraftStatus(draftKey);
@@ -2504,6 +2505,8 @@ function nextProblemInView(problems, id, direction){
 const jumpSheet = document.getElementById('question-jump');
 const jumpSearch = document.getElementById('jump-search');
 const jumpList = document.getElementById('jump-list');
+const jumpTitle = document.getElementById('jump-title');
+const jumpCount = document.getElementById('jump-count');
 
 function jumpQuestions(){
   const mock = getMock(), archive = currentArchive();
@@ -2528,15 +2531,61 @@ function chooseJump(id){
   else openProblem(id);
 }
 
+const JUMP_COMMANDS = [
+  { id:'cmd-home', icon:'⌂', title:'总览', hint:'今日任务 · 学习路线', keywords:'home zonglan 首页 总览', run:()=>switchTab('home') },
+  { id:'cmd-oj', icon:'▤', title:'题库', hint:'35 道华师真题', keywords:'oj tiku 题 真题 题库', run:()=>switchTab('oj') },
+  { id:'cmd-acwing', icon:'A', title:'AcWing 刷题', hint:'324 题路线 · 每日目标', keywords:'acwing 刷题 每日目标', run:()=>switchTab('acwing') },
+  { id:'cmd-skills', icon:'✦', title:'能力地图', hint:'技能树 · 弱项推荐', keywords:'skills 能力 地图 技能 弱项', run:()=>switchTab('skills') },
+  { id:'cmd-wrong', icon:'✕', title:'错题本与复习', hint:'错因标签 · 间隔复习', keywords:'wrong 错题 复习 错因 复盘', run:()=>switchTab('wrong') },
+  { id:'cmd-journal', icon:'✎', title:'学习报告', hint:'复制给 AI · 完整档案', keywords:'journal report 日志 报告 ai 档案', run:()=>switchTab('journal') },
+  { id:'cmd-plan', icon:'☰', title:'学习计划', hint:'三条路线 · AcWing 配套', keywords:'plan 计划 路线 打卡', run:()=>switchTab('plan') },
+  { id:'cmd-templates', icon:'❖', title:'模板速查', hint:'13 个考点模板 · 默写', keywords:'templates 模板 默写 速查', run:()=>switchTab('templates') },
+  { id:'cmd-mock', icon:'◷', title:'模考', hint:'限时全真模考 · 成绩单', keywords:'mock 模考 考试 套卷', run:()=>switchTab('mock') },
+  { id:'cmd-stats', icon:'◔', title:'学习统计', hint:'套卷进度 · 考点掌握', keywords:'stats 统计 进度 数据', run:()=>switchTab('stats') },
+  { id:'cmd-links', icon:'↗', title:'外链题单', hint:'6 周外链 · 考前速查', keywords:'links 链接 外链 题单 速查', run:()=>switchTab('links') },
+  { id:'cmd-theme', icon:'◐', title:'切换主题', hint:'浅色 / 深色一键切换', keywords:'theme 主题 深色 暗色 浅色 夜间', run:()=>toggleTheme() },
+  { id:'cmd-help', icon:'?', title:'使用说明与快捷键', hint:'打开帮助面板', keywords:'help 帮助 快捷键 说明', run:()=>toggleHelp(true) },
+  { id:'cmd-update', icon:'↻', title:'检查更新', hint:'检查 GitHub 最新版本', keywords:'update 更新 检查版本 升级', run:()=>onUpdateEntryClick() }
+];
+function runJumpCommand(id){
+  if (!jumpSheet.open || endedMockEditor()) return;
+  const cmd = JUMP_COMMANDS.find(c => c.id === id);
+  if (!cmd) return;
+  jumpSheet.close();
+  try { cmd.run(); } catch (e) { console.error(e); }
+}
 function renderJumpList(){
-  const active = jumpList.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  const active = jumpList.contains(document.activeElement) ? (document.activeElement.dataset.id || document.activeElement.dataset.command) : null;
   const mock = getMock(), archive = currentArchive();
-  const questions = OJProblemNavigation.searchProblems(jumpQuestions(),jumpSearch.value);
+  const raw = jumpSearch.value.trim();
+  const canCommand = !mock && !archive && !reviewPractice;
+  const commandMode = canCommand && (raw.startsWith('>') || raw.startsWith('＞'));
+  if (commandMode){
+    const term = raw.slice(1).trim().toLowerCase();
+    const commands = JUMP_COMMANDS.filter(c => !term || (c.title + ' ' + c.hint + ' ' + c.keywords).toLowerCase().includes(term));
+    jumpTitle.textContent = '命令面板';
+    jumpCount.textContent = '共 ' + commands.length + ' 个命令 · 输入 > 可筛选，如 >计划、>主题';
+    document.getElementById('jump-hint').textContent = '↑ ↓ 选择　Enter 执行　Esc 关闭';
+    jumpList.replaceChildren(...commands.map(c => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.command = c.id;
+      button.innerHTML = '<span class="pid">' + esc(c.icon) + '</span><strong>' + esc(c.title) + '</strong><span class="cmd-hint">' + esc(c.hint) + '</span>';
+      button.onclick = () => runJumpCommand(c.id);
+      return button;
+    }));
+    if (!commands.length) jumpList.textContent = '没有匹配的命令。试试 >计划、>报告、>主题、>帮助。';
+    if (active) ([...jumpList.children].find(button => button.dataset.command === active) || jumpSearch).focus();
+    else jumpList.scrollTop = 0;
+    return;
+  }
+  const questions = OJProblemNavigation.searchProblems(jumpQuestions(), raw);
   const rows = mock ? mockProgressFor(mock)?.rows : archive
     ? new Map(archive.score.rows.map(row => [reviewQuestionId(row, archive.score.set),row])) : null;
   const scope = mock ? '本场模考' : archive ? '本场复盘' : reviewPractice ? '本场补做' : '当前题单';
-  document.getElementById('jump-title').textContent = mock ? '模考答题卡' : '快速跳题';
-  document.getElementById('jump-count').textContent = scope + ' · ' + questions.length + ' 题';
+  jumpTitle.textContent = mock ? '模考答题卡' : '快速跳题';
+  jumpCount.textContent = scope + ' · ' + questions.length + ' 题';
+  document.getElementById('jump-hint').textContent = canCommand ? '↑ ↓ 选择　Enter 打开　输入 > 使用命令' : '↑ ↓ 选择　Enter 打开';
   jumpList.replaceChildren(...questions.map(p => {
     const row = rows?.get(p.id);
     const state = mock || archive ? !row ? 'pending' : row.ac ? 'ac' : row.attempts ? 'at' : 'no' : statusOf(p.id);
@@ -2555,9 +2604,10 @@ function renderJumpList(){
   else jumpList.scrollTop = 0;
 }
 
-function openJumpDialog(){
+function openJumpDialog(commandMode){
   if (endedMockEditor() || helpOpen || jumpSheet.open) return;
-  jumpSearch.value = '';
+  const canCommand = !getMock() && !currentArchive() && !reviewPractice;
+  jumpSearch.value = commandMode && canCommand ? '>' : '';
   renderJumpList();
   jumpSheet.showModal();
   jumpSearch.focus();
@@ -4438,7 +4488,9 @@ function clearCode(){
   const ta = document.getElementById('code');
   if (ta.readOnly) return;
   if (ta.value && !confirm('清空当前代码？（草稿会一起清掉）')) return;
-  ta.value = ''; ta.dispatchEvent(new Event('input')); ta.focus();
+  if (!ta.value){ ta.focus(); return; }
+  editorReplace(ta, 0, ta.value.length, '', 0, 0);
+  ta.focus();
 }
 function fontStep(d){
   const cur = parseInt(lsGet('codeSize', '14') || '14', 10);
@@ -5715,7 +5767,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.7.0';
+const APP_VERSION = '6.8.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -6991,7 +7043,7 @@ fetch('/api/instance').then(r => r.ok ? r.json() : null).then(info => {
 
 /* 帮助面板（快捷键与使用要点）：顶栏 ?、Alt+H 或 ? 键打开 */
 let helpOpen = false;
-const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 9","总览 / 学习计划 / 模板速查 / 学习报告"],["Alt + 0","能力地图（技能树 / 弱项 / AcWing 加练）"],["Alt + B","AcWing 刷题路线（基础课 / 提高课）"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开当前题单，模考中显示答题卡"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + F / Ctrl + H","编辑器内查找 / 查找替换（Enter 下一个，Shift+Enter 上一个，Esc 关闭）"],["Ctrl + /","注释 / 取消注释选中行"],["Alt + ↑ / ↓","上移 / 下移当前行或多行选区"],["Ctrl + D","复制当前行"],["Ctrl + = / − / 0","放大 / 缩小 / 重置代码字号"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
+const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 9","总览 / 学习计划 / 模板速查 / 学习报告"],["Alt + 0","能力地图（技能树 / 弱项 / AcWing 加练）"],["Alt + B","AcWing 刷题路线（基础课 / 提高课）"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开快速跳题；输入 > 进入命令面板（总览 / 计划 / 报告 / 主题 / 帮助等 14 个快捷命令）；模考中只显示答题卡"],["Ctrl + Shift + P","直接打开命令面板（等同于 Ctrl+K 后输入 >）"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + F / Ctrl + H","编辑器内查找 / 查找替换（Enter 下一个，Shift+Enter 上一个，Esc 关闭）"],["Ctrl + /","注释 / 取消注释选中行"],["Alt + ↑ / ↓","上移 / 下移当前行或多行选区"],["Ctrl + D","复制当前行"],["Ctrl + = / − / 0","放大 / 缩小 / 重置代码字号"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
 /* 「功能在哪」——新加的功能如果没人知道就等于没做，这里集中列一下入口 */
 const HELP_WHERE = [
   ["看总览", "左侧栏「总览」：顶部焦点条继续上次练习 / 开始第一题，主区是今日任务与专注训练、AcWing 刷题；三条学习路线、模板、薄弱考点、错题与模考在下方折叠的「学习路线、模板与积累」"],
@@ -7077,6 +7129,11 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k'){
     e.preventDefault();
     openJumpDialog();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && e.key.toLowerCase() === 'p'){
+    e.preventDefault();
+    openJumpDialog(true);
     return;
   }
   if (problemNavigation.problemId && e.altKey && e.key === 'ArrowLeft'){ e.preventDefault(); navProblem(-1); return; }

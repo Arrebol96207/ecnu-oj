@@ -311,12 +311,17 @@ async function checkEditorFeel(send) {
     const fontUp = await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--code-size').trim()") === '15px';
     await key('0', 'Digit0', 48, 2);
     const fontReset = await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--code-size').trim()") === '14px';
+    await seed('int keep = 1;', 13);
+    await evaluate("(() => {window.__confirmOrig = window.confirm; window.confirm = () => true; clearCode(); window.confirm = window.__confirmOrig;})()");
+    const clearedUndoable = await state() === '';
+    await key('z', 'KeyZ', 90, 2);
+    const clearUndone = await state() === 'int keep = 1;';
     check.pass = braceOk && dedentOk && pairDeleteOk && commented && uncommented && movedUp && movedDown && duplicated &&
       findOpen && count1 === '1 / 3' && count2 === '2 / 3' && replaced && replaceStatus === '已替换 3 处' && undone && closed && selectionFindOk &&
-      homeFirst && homeStart && fontUp && fontReset;
+      homeFirst && homeStart && fontUp && fontReset && clearedUndoable && clearUndone;
     check.detail = '自动缩进' + braceOk + ' 退格缩进' + dedentOk + ' 成对删除' + pairDeleteOk + ' 注释' + (commented && uncommented) +
       ' 移动行' + (movedUp && movedDown) + ' 复制行' + duplicated + ' 查找' + (findOpen && count1 === '1 / 3' && count2 === '2 / 3') +
-      ' 替换全部' + replaced + ' 一次撤销' + undone + ' 关闭' + closed + ' 选词查找' + selectionFindOk + ' Home' + (homeFirst && homeStart) + ' 字号' + (fontUp && fontReset);
+      ' 替换全部' + replaced + ' 一次撤销' + undone + ' 关闭' + closed + ' 选词查找' + selectionFindOk + ' Home' + (homeFirst && homeStart) + ' 字号' + (fontUp && fontReset) + ' 清空可撤销' + (clearedUndoable && clearUndone);
   } catch (error) { check.detail = error.message; }
   finally {
     await evaluate("(() => {closeCodeFind(); backToList();" +
@@ -509,7 +514,7 @@ async function runChecks() {
 
   // 防「套件自己被悄悄削弱」：检查项被误删/改名时，套件会少跑几条却照样退出 0。
   // 这里把期望条数写死，少一条就报错（加检查时必须同步改这个数）。
-  const EXPECTED_CHECKS = Number(process.env.VUI_EXPECT || 149);
+  const EXPECTED_CHECKS = Number(process.env.VUI_EXPECT || 150);
   if (!out || !Array.isArray(out.checks)) { console.log("探针没有返回 checks，套件可能被改坏"); return 2; }
   out.checks.push(keyboardImport, editorKeyboard, editorFeel, narrowRunFeedback);
   if (out.checks.length < EXPECTED_CHECKS) {

@@ -4098,6 +4098,43 @@
 
   {
     const before = snapshotStorage();
+    let ok = false, error = '';
+    try {
+      switchTab('home');
+      byId('jump-open').click();
+      const sheet = byId('question-jump');
+      const commands = () => [...byId('jump-list').querySelectorAll('button')].map(b => b.dataset.command).filter(Boolean);
+      editValue('jump-search','>');
+      const all = commands();
+      const allShown = sheet.open && all.length === 14 && all.includes('cmd-plan') && all.includes('cmd-theme') && byId('jump-title').textContent === '命令面板';
+      editValue('jump-search','>计划');
+      const filtered = commands();
+      const onlyPlan = filtered.length === 1 && filtered[0] === 'cmd-plan';
+      byId('jump-search').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      const navigated = await waitUntil(() => problemNavigation.tab === 'plan') && !sheet.open;
+      byId('jump-open').click();
+      editValue('jump-search','>帮助');
+      const onlyHelp = commands().length === 1 && commands()[0] === 'cmd-help';
+      byId('jump-search').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      const helpOpened = await waitUntil(() => helpOpen) && !sheet.open;
+      if (helpOpen) toggleHelp(false);
+      document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'P',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}));
+      const directCommand = await waitUntil(() => sheet.open) && byId('jump-title').textContent === '命令面板' && byId('jump-search').value === '>';
+      if (sheet.open) sheet.close();
+      ok = allShown && onlyPlan && navigated && onlyHelp && helpOpened && directCommand;
+      error = 'all=' + all.length + ' plan=' + onlyPlan + ' nav=' + navigated + ' help=' + helpOpened + ' direct=' + directCommand;
+    } catch (e) { error = e.message; }
+    finally {
+      if (byId('question-jump').open) byId('question-jump').close();
+      if (helpOpen) toggleHelp(false);
+      switchTab('home');
+      restoreStorage(before);
+    }
+    ck('命令面板 > 跳转与操作', ok, error);
+  }
+
+  {
+    const before = snapshotStorage();
     const id = '2020b4';
     let lazy = false, retained = false, error = '';
     try {
