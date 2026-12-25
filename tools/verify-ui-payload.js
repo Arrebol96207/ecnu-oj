@@ -4310,5 +4310,25 @@
   } catch (e) { mdDetail = 'ERR ' + e.message; }
   ck('题面 Markdown 转义', mdSafe, mdDetail);
 
+  // ⑯ 窄屏顶栏：双行网格（品牌 + 工具 / 可横滑标签），不能换行溢出把页面标题裁掉；当前页在「更多」时要滚进可视区。
+  let headerOk = true, headerDetail = '宽屏跳过';
+  if (window.matchMedia('(max-width:620px)').matches) {
+    switchTab('plan');
+    const header = document.querySelector('header');
+    const nav = header.querySelector('nav.tabs');
+    const brand = header.querySelector('.brand');
+    const foot = header.querySelector('.rail-foot');
+    const more = document.getElementById('nav-more-toggle');
+    const hr = header.getBoundingClientRect(), nr = nav.getBoundingClientRect();
+    const br = brand.getBoundingClientRect(), fr = foot.getBoundingClientRect(), mr = more.getBoundingClientRect();
+    const inBounds = r => r.left >= hr.left - 1 && r.right <= hr.right + 1 && r.top >= hr.top - 1 && r.bottom <= hr.bottom + 1;
+    headerOk = hr.height <= 130 && inBounds(br) && inBounds(fr) && nr.bottom <= hr.bottom + 1 &&
+      nr.width >= hr.width - 30 && mr.left >= nr.left - 1 && mr.right <= nr.right + 1;
+    headerDetail = '高' + Math.round(hr.height) + ' 导航宽' + Math.round(nr.width) +
+      (nav.scrollWidth > nav.clientWidth + 2 ? ' 可横滑' : ' 全部可见') +
+      ' 更多可见' + (mr.left >= nr.left - 1 && mr.right <= nr.right + 1);
+  }
+  ck('窄屏顶栏不溢出', headerOk, headerDetail);
+
   return JSON.stringify({ checks, uncaught });
 })

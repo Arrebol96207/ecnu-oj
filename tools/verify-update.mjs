@@ -150,8 +150,8 @@ test('页面接线：更新入口、提示条、帮助里的自动检查开关�
     'function wbUpdateCheck', 'function wbUpdateAutoCheck', 'function manualUpdateCheck', 'function setUpdateAuto', 'function ignoreUpdateVersion', 'function hideUpdateToast', 'function onUpdateEntryClick', 'function wbUpdateRenderEntry', 'function startSelfUpdate', 'function wbSelfUpdatePoll', 'let wbSelfUpdateActive = false', 'wbSelfUpdateStatus = status', 'setTimeout(wbUpdateAutoCheck, 900)', '版本与更新', '启动时自动检查 GitHub 更新']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
-  assert.ok(indexHtml.includes("const APP_VERSION = '6.4.0'"));
-  assert.equal(pkg.version, '6.4.0');
+  assert.ok(indexHtml.includes("const APP_VERSION = '6.5.0'"));
+  assert.equal(pkg.version, '6.5.0');
   for (const marker of ['/api/update', 'currentVersion: VERSION', 'version:VERSION', 'releases/latest', "redirect: 'error'", 'UPDATE_CACHE_TTL_MS']) assert.ok(serverJs.includes(marker), 'server.js 缺少：' + marker);
   for (const sel of ['.rail-update', '.update-toast', '.update-toast-box', '.help-update']) assert.ok(css.includes(sel), 'CSS 缺少 ' + sel);
 });

@@ -667,6 +667,7 @@ header :focus-visible{outline-color:#fff}
 <link rel="stylesheet" href="/css/workbench.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">跳到主要内容</a>
 <header>
   <button type="button" class="brand" onclick="switchTab('home')" title="回到工作台首页" aria-label="华师机考工作台 · 回到首页" style="background:none;border:none;color:inherit;padding:0;text-align:left;cursor:pointer"><span class="logo" aria-hidden="true">师</span><span class="htitle">华师机考 <b>工作台</b></span></button>
   <nav class="tabs" aria-label="主要功能">
@@ -698,6 +699,7 @@ header :focus-visible{outline-color:#fff}
   </div>
 </header>
 
+<div id="main-content" tabindex="-1"></div>
 <div class="update-toast hidden" id="update-toast" role="status" aria-live="polite"></div>
 
 <div class="submitreceipt hidden" id="submitreceipt">
@@ -1197,6 +1199,15 @@ function renderTab(t){
   if (t==='links') loadLinks();
   renderSubmitReceipt();
   renderRunReceipt();
+  // 窄屏标签可横滑：切页后把当前标签（或「更多」里的当前页）滚进可视区。
+  if (window.matchMedia && window.matchMedia('(max-width:1179px)').matches){
+    const nav = document.querySelector('header nav.tabs');
+    if (nav && nav.scrollWidth > nav.clientWidth + 2){
+      const inMore = WB_NAV_MORE_TABS.includes(t);
+      const target = inMore ? document.getElementById('nav-more-toggle') : document.getElementById('tab-'+t);
+      if (target && target.scrollIntoView){ try { target.scrollIntoView({block:'nearest', inline:'nearest'}); } catch {} }
+    }
+  }
 }
 document.addEventListener('click', function(event){
   const navMore = document.getElementById('nav-more');
@@ -5450,7 +5461,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.4.0';
+const APP_VERSION = '6.5.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
@@ -6530,6 +6541,13 @@ function wbRenderPlan(){
     '<span class="toolbar-note">点开某一天：做 AcWing 配套题 / 真题 / 模板 / 模考</span></div>' +
     '<div class="wb-plan-body">' + body.html + '</div></section>';
   let focusRestored = false;
+  // 窄屏路线卡片是横向滚动条：默认把当前路线滚到最左，避免选中项藏在屏幕外。
+  const planSwitch = box.querySelector('.wb-plan-switch');
+  const activeRoute = planSwitch && planSwitch.querySelector('.wb-plan-option.on');
+  if (planSwitch && activeRoute && planSwitch.scrollWidth > planSwitch.clientWidth + 2){
+    const delta = activeRoute.getBoundingClientRect().left - planSwitch.getBoundingClientRect().left - 4;
+    if (Math.abs(delta) > 4) planSwitch.scrollLeft += delta;
+  }
   if (focusAcw){
     const t = box.querySelector('.wb-racw-row[data-racw-row="' + CSS.escape(focusAcw) + '"] .wb-acw-check');
     if (t){ t.focus({preventScroll:true}); focusRestored = true; }
