@@ -335,6 +335,70 @@ async function checkEditorFeel(send) {
   return check;
 }
 
+async function checkEditorIntelligence(send) {
+  const check = { name:'编辑器智能：语法高亮、括号匹配与 C++ 补全', pass:false, detail:'' };
+  const evaluate = (expression, awaitPromise) => evaluatePage(send, expression, awaitPromise);
+  const state = () => evaluate("document.getElementById('code').value");
+  const seed = (text, start, end = start) => evaluate(
+    "(() => {const editor = document.getElementById('code'); editor.value = " + JSON.stringify(text) +
+    "; editor.dispatchEvent(new Event('input', {bubbles:true})); editor.focus(); editor.setSelectionRange(" + start + "," + end + "); syncEditor();})()");
+  const key = (key, code, keyCode, modifiers = 0) => pressKey(send, key, code, keyCode, modifiers);
+  const insert = text => send('Input.insertText', {text});
+  const popupOpen = () => evaluate("!document.getElementById('code-complete').classList.contains('hidden')");
+  const items = () => evaluate("[...document.querySelectorAll('#code-complete .code-complete-item')].map(x => x.querySelector('.cc-label').textContent)");
+  const waitUntil = async (fn, timeout = 4000) => { const deadline = Date.now() + timeout; while (Date.now() < deadline) { if (await fn()) return true; await new Promise(resolve => setTimeout(resolve, 50)); } return false; };
+  const initialProblem = await evaluate("lsGet('lastProblem')");
+  const draftKeys = await evaluate(
+    "OJEditVersions.storageKeys(localStorage).filter(k => k === 'draft-2020a1' || OJEditVersions.versionBase(k) === 'draft-2020a1')" +
+    ".map(k => [k, localStorage.getItem(k)])");
+  try {
+    if (!await evaluate("openProblem('2020a1')", true)) throw new Error('题目没有打开');
+    await seed('', 0);
+    await insert('fo');
+    const opened = await waitUntil(() => popupOpen()) && JSON.stringify(await items()) === JSON.stringify(['for','forj']);
+    await key('ArrowDown', 'ArrowDown', 40);
+    await key('ArrowUp', 'ArrowUp', 38);
+    await key('Enter', 'Enter', 13);
+    const forSnippet = await state();
+    const accepted = forSnippet === 'for (int i = 0; i < n; ++i) {\n    \n}' && await evaluate("document.getElementById('code').selectionStart") === 34 && !await popupOpen();
+    await key('z', 'KeyZ', 90, 2);
+    const undone = await state() === 'fo';
+    await key('Escape', 'Escape', 27);
+    await seed('', 0); await insert('whi');
+    const whileOpened = await waitUntil(() => popupOpen());
+    await key('ArrowDown', 'ArrowDown', 40);
+    await key('Tab', 'Tab', 9);
+    const tabSnippet = await state();
+    const tabAccepted = whileOpened && tabSnippet === 'while (cin >> n) {\n    \n}' && !await popupOpen();
+    await key('z', 'KeyZ', 90, 2); await key('Escape', 'Escape', 27);
+    await seed('', 0); await insert('re');
+    const reOpened = await waitUntil(() => popupOpen());
+    await key('Escape', 'Escape', 27);
+    const escClosed = !await popupOpen() && await state() === 're';
+    await key('Tab', 'Tab', 9);
+    const escDoesNotAccept = await state() === 're    ';
+    await seed('// ', 3); await insert('fo');
+    await new Promise(resolve => setTimeout(resolve, 120));
+    const commentSuppressed = !await popupOpen() && await state() === '// fo';
+    await seed('', 0);
+    await key(' ', 'Space', 32, 2);
+    const manualOpen = await waitUntil(() => popupOpen()) && (await items()).length > 0;
+    await key('Escape', 'Escape', 27);
+    check.pass = opened && accepted && undone && tabAccepted && reOpened && escClosed && escDoesNotAccept && commentSuppressed && manualOpen;
+    check.detail = '输入 fo 弹出' + opened + ' Enter 接受片段' + accepted + ' Ctrl+Z 撤销' + undone + ' Tab 接受 whilecin' + tabAccepted +
+      ' Esc 关闭' + (reOpened && escClosed) + ' Esc 后 Tab 仍缩进' + escDoesNotAccept + ' 注释内不补全' + commentSuppressed + ' Ctrl+Space' + manualOpen;
+  } catch (error) { check.detail = error.message; }
+  finally {
+    await evaluate("(() => {closeCodeComplete(); backToList();" +
+      "for (const k of OJEditVersions.storageKeys(localStorage)) {" +
+      "if (k === 'draft-2020a1' || OJEditVersions.versionBase(k) === 'draft-2020a1') lsDel(k);}" +
+      "for (const [k, v] of " + JSON.stringify(draftKeys) + ") lsSet(k, v);" +
+      (initialProblem === null ? "lsDel('lastProblem');" : "lsSet('lastProblem', " + JSON.stringify(initialProblem) + ");") +
+      "renderSidebar();})()");
+  }
+  return check;
+}
+
 async function checkNarrowRunFeedback(send, viewport) {
   const check = {name:'窄屏快捷键自测可见进度并能定位结果', pass:false, detail:''};
   const evaluate = (expression, wait) => evaluatePage(send, expression, wait);
@@ -477,6 +541,7 @@ async function runChecks() {
   const keyboardImport = await checkKeyboardImport(send);
   const editorKeyboard = await checkEditorKeyboard(send);
   const editorFeel = await checkEditorFeel(send);
+  const editorIntelligence = await checkEditorIntelligence(send);
   const narrowRunFeedback = await checkNarrowRunFeedback(send, {width:VW,height:VH});
 
   // 注意：工作目录含中文时 new URL(...).pathname 是百分号编码的，必须用 fileURLToPath
@@ -514,9 +579,9 @@ async function runChecks() {
 
   // 防「套件自己被悄悄削弱」：检查项被误删/改名时，套件会少跑几条却照样退出 0。
   // 这里把期望条数写死，少一条就报错（加检查时必须同步改这个数）。
-  const EXPECTED_CHECKS = Number(process.env.VUI_EXPECT || 150);
+  const EXPECTED_CHECKS = Number(process.env.VUI_EXPECT || 152);
   if (!out || !Array.isArray(out.checks)) { console.log("探针没有返回 checks，套件可能被改坏"); return 2; }
-  out.checks.push(keyboardImport, editorKeyboard, editorFeel, narrowRunFeedback);
+  out.checks.push(keyboardImport, editorKeyboard, editorFeel, editorIntelligence, narrowRunFeedback);
   if (out.checks.length < EXPECTED_CHECKS) {
     console.log("✗ 检查项少了：只跑了 " + out.checks.length + " 条，预期至少 " + EXPECTED_CHECKS + " 条（有检查被删掉或提前中断？）");
     return 1;

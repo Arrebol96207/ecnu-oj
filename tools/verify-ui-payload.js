@@ -3995,6 +3995,52 @@
 
   {
     const before = snapshotStorage();
+    let highlightOk = false, alignOk = false, bracketOk = false, scrollOk = false, largeOk = false, fontOk = false, error = '';
+    try {
+      await openProblem('2020b1');
+      const ed = byId('code'), ov = byId('code-highlight');
+      const src = '#include <bits/stdc++.h>\nint main(){\n    // note\n    string s = "hi";\n    return 42;\n}\n';
+      editValue('code', src);
+      ed.focus(); ed.setSelectionRange(src.indexOf('int main'), src.indexOf('int main'));
+      syncEditor();
+      await waitUntil(() => ov.querySelector('.hc-k') && ov.querySelector('.hc-s') && ov.querySelector('.hc-n'));
+      highlightOk = ed.classList.contains('code-highlight-on') && ov.querySelector('.hc-k')?.textContent.includes('int') &&
+        ov.querySelector('.hc-s')?.textContent.includes('"hi"') && ov.querySelector('.hc-n')?.textContent === '42' &&
+        !ov.innerHTML.includes('<img');
+      const cs = getComputedStyle(ed), er = ed.getBoundingClientRect(), or = ov.getBoundingClientRect();
+      alignOk = Math.abs(or.left - (er.left + parseFloat(cs.paddingLeft) - ed.scrollLeft)) < 1.5 &&
+        Math.abs(or.top - (er.top + parseFloat(cs.paddingTop) - ed.scrollTop)) < 1.5;
+      const brace = src.indexOf('{');
+      ed.focus(); ed.setSelectionRange(brace + 1, brace + 1); syncEditor();
+      await waitUntil(() => ov.querySelectorAll('.hc-match').length === 2);
+      bracketOk = [...ov.querySelectorAll('.hc-match')].map(e => e.textContent).join('') === '{}';
+      const big = Array.from({length:300}, (_, i) => 'int v' + i + ' = ' + i + ';').join('\n');
+      editValue('code', big); ed.focus(); ed.setSelectionRange(big.length, big.length); syncEditor();
+      ed.scrollTop = ed.scrollHeight; ed.dispatchEvent(new Event('scroll', {bubbles:true}));
+      await waitUntil(() => ov.textContent.includes('v299'));
+      const cs2 = getComputedStyle(ed), r2 = ed.getBoundingClientRect(), o2 = ov.getBoundingClientRect();
+      const lh2 = parseFloat(cs2.lineHeight) || 23, firstVisible = Math.floor(ed.scrollTop / lh2) + 1;
+      scrollOk = ed.scrollTop > 0 && ov.textContent.includes('v299') && !ov.textContent.includes('int v0 =') &&
+        Math.abs(o2.top - (r2.top + parseFloat(cs2.paddingTop) + (firstVisible - 1) * lh2 - ed.scrollTop)) < 2;
+      const huge = Array.from({length:5000}, (_, i) => 'int variable' + i + ';').join('\n');
+      editValue('code', huge); ed.scrollTop = 0; ed.dispatchEvent(new Event('scroll', {bubbles:true}));
+      ed.focus(); ed.setSelectionRange(0,0); syncEditor();
+      await waitUntil(() => ov.textContent.includes('variable0'));
+      const renderedLines = (ov.textContent.match(/\n/g) || []).length + 1;
+      largeOk = renderedLines > 0 && renderedLines < 80 && ov.querySelectorAll('span').length < 600 && !ov.textContent.includes('variable4999');
+      editValue('code', src); ed.focus(); ed.setSelectionRange(0,0); syncEditor();
+      await waitUntil(() => ov.querySelector('.hc-p'));
+      fontStep(1);
+      fontOk = await waitUntil(() => { const c = getComputedStyle(ed), r = ed.getBoundingClientRect(), o = ov.getBoundingClientRect(); return Math.abs(o.top - (r.top + parseFloat(c.paddingTop))) < 1.5 && Math.abs(o.left - (r.left + parseFloat(c.paddingLeft))) < 1.5; });
+      fontStep(-1);
+    } catch (e) { error = e.message; }
+    finally { closeCodeComplete(); restoreStorage(before); restoreCodeSize(); backToList(); }
+    ck('编辑器语法高亮、括号配对与大文件滚动对齐', highlightOk && alignOk && bracketOk && scrollOk && largeOk && fontOk,
+      '着色' + highlightOk + ' 对齐' + alignOk + ' 括号' + bracketOk + ' 滚动' + scrollOk + ' 大文件有界' + largeOk + ' 字号' + fontOk + ' ' + error);
+  }
+
+  {
+    const before = snapshotStorage();
     const originalFetch = window.fetch;
     const pending = deferred(), question = '2020a1';
     let requests = 0, retry = false, archived = false, changed = false, stale = false, error = '';

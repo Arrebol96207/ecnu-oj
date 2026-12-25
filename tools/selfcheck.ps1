@@ -49,7 +49,7 @@ $ErrorActionPreference = "Continue"
 Set-Location -LiteralPath $oj
 $fail = 0
 $base = $context.base
-$webModules = @("problem-navigation.js", "problem-notes.js", "edit-versions.js", "study-backup.js", "editor-lines.js", "output-compare.js")
+$webModules = @("problem-navigation.js", "problem-notes.js", "edit-versions.js", "study-backup.js", "editor-lines.js", "code-highlight.js", "code-complete.js", "output-compare.js")
 
 function Invoke-CheckNode {
     # Node 输出 UTF-8，按同样编码读取浏览器和接口检查的结果。
@@ -69,6 +69,9 @@ if ($LASTEXITCODE -ne 0) { $fail++ }
 Write-Output ""
 Write-Output "════════ 1.5/7 页面模块回归（独立运行）════════"
 Invoke-CheckNode --test --test-reporter=spec (Join-Path $PSScriptRoot "verify-browser-modules.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-code-intelligence.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
 Write-Output ""

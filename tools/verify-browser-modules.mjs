@@ -6,6 +6,8 @@ import editVersions from '../public/js/edit-versions.js';
 import studyBackup from '../public/js/study-backup.js';
 import editorLines from '../public/js/editor-lines.js';
 import outputCompare from '../public/js/output-compare.js';
+import codeHighlight from '../public/js/code-highlight.js';
+import codeComplete from '../public/js/code-complete.js';
 
 describe('输出比对', () => {
   const {outputMismatch} = outputCompare;
@@ -813,3 +815,14 @@ describe('笔记与草稿的保存版本', () => {
   });
 });
 
+
+describe('编辑器智能模块', () => {
+  test('浏览器模块导出高亮/括号匹配/补全纯函数', () => {
+    assert.equal(typeof codeHighlight.createRenderer, 'function');
+    assert.equal(typeof codeHighlight.findMatchingBracket, 'function');
+    const src = 'int main(){\n  return (1);\n}';
+    assert.equal(codeHighlight.findMatchingBracket(src, src.indexOf('{') + 1).matched, true);
+    assert.equal(codeComplete.collectCandidates('fo')[0].label, 'for');
+    assert.equal(codeComplete.applyCompletion('fo', 0, 2, codeComplete.collectCandidates('fo')[0]).caret > 2, true);
+  });
+});
