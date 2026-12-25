@@ -4992,9 +4992,10 @@ function mockScoreHtml(sum, reviewable){
 function renderMock(){
   const box = document.getElementById('mockbox');
   const mock = getMock();
+  const mockHead = '<div class="wb-page-head"><div><span class="eyebrow">模考</span><h1>限时全真模考</h1><p>按套卷限时作答，到点自动结算；模考期间题解与模板暂时锁定。</p></div></div>';
   if (mock){
     const score = pendingMockScoreFor(mock);
-    box.innerHTML =
+    box.innerHTML = mockHead +
       '<div class="card" style="text-align:center">'+
       '<h3 class="sec" id="mock-active-title"></h3>'+
       '<div class="countdown" id="mockcd"></div>'+
@@ -5047,8 +5048,8 @@ function renderMock(){
       '</div>';
   }
   const disabled = !mockSel || startMockBusy;
-  box.innerHTML = sumHtml + trendHtml +
-    '<div class="card"><h3 class="sec">开始一场模考</h3>'+
+  box.innerHTML = mockHead + sumHtml + trendHtml +
+    '<div class="card mock-start-card"><h3 class="sec">开始一场模考</h3>'+
     '<div class="note" style="margin-bottom:6px">① 选择套卷</div>'+
     '<div class="setgrid">'+mockSets.map(({set, total})=>
       '<button class="setbtn'+(mockSel===set?' sel':'')+'" data-set="'+esc(set)+'" '+
@@ -5364,7 +5365,8 @@ async function renderStats({ refresh = false } = {}){
       '<strong>' + esc(label) + '</strong><span class="bar"><span class="bar-fill" style="width:' + w + '%"></span></span>' +
       '<span>' + ac + ' / ' + total + '</span><span class="percent">' + w + '%</span></button>';
   };
-  const html = '<div class="statcards">'+
+  const statsHead = '<div class="wb-page-head"><div><span class="eyebrow">学习统计</span><h1>进度一目了然</h1><p>按套卷和考点看掌握情况，找到下一步最值得补的短板；数据只保存在本机。</p></div></div>';
+  const html = statsHead + '<div class="statcards">'+
     '<div class="scard"><div class="num">'+d.ac+'<span style="font-size:15px;color:var(--sub)">/'+d.total_problems+'</span></div><div class="lab">已通过题目</div></div>'+
     '<div class="scard"><div class="num">'+pct+'%</div><div class="lab">完成率</div></div>'+
     '<div class="scard"><div class="num" id="stats-submissions">'+d.total_subs+'</div><div class="lab">累计提交<span style="font-size:11px;color:var(--sub)"> · 历史总次数</span></div></div>'+
@@ -5594,7 +5596,8 @@ async function loadLinks(){
   }
   if (!isCurrent()) return;
   const box = document.getElementById('linksbox');
-  let content = cheatsheetHtml() + '<div class="note" style="margin-bottom:18px">按《56 天详细日程》6 周结构整理的 LeetCode / 洛谷直达链接（《28 天重启计划》沿用其中的考点练习）。带「会员」标记的题需要 LeetCode 会员，已配好洛谷替代题。</div>';
+  const linksHead = '<div class="wb-page-head"><div><span class="eyebrow">外链题单</span><h1>按 6 周节奏，配合真题练习</h1><p>按《56 天详细日程》6 周结构整理的 LeetCode / 洛谷直达链接（《28 天重启计划》沿用其中的考点练习）。带「会员」标记的题需要 LeetCode 会员，已配好洛谷替代题。</p></div></div>';
+  let content = linksHead + cheatsheetHtml();
   for (const g of groups){
     // 这一周对应的本地真题考点进度：把「外链练完」和「真题掌握」接起来
     let planLine = "";
@@ -5712,7 +5715,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.6.1';
+const APP_VERSION = '6.7.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;

@@ -1630,3 +1630,90 @@ textarea#code:focus-visible{outline:none}
   .code-find-count{min-width:46px}
   .row #editorstatus{white-space:normal;border-radius:9px;font-size:11px}
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   v6.7.0 · UI 打磨：模考中心 / 外链题单 / 统计卡片统一设计语言
+   ══════════════════════════════════════════════════════════════════ */
+.mock-start-card{position:relative;overflow:hidden;padding:24px 26px;border-radius:18px;border-color:var(--line);background:linear-gradient(135deg,var(--card) 0%,color-mix(in srgb,var(--accent) 4%,var(--card)) 100%);box-shadow:var(--wb-shadow-soft)}
+.mock-start-card>h3.sec{display:flex;align-items:center;gap:9px;font-size:20px;font-weight:750;letter-spacing:-.02em;margin-bottom:18px}
+.mock-start-card>h3.sec::before{content:"模考";font-size:11px;font-weight:650;color:var(--accent-deep);background:var(--accent-soft);border-radius:999px;padding:2px 10px;letter-spacing:.02em}
+html[data-theme="dark"] .mock-start-card>h3.sec::before{color:var(--accent)}
+.mock-start-card>.note{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--sub);margin:2px 0 8px !important}
+.mock-start-card .setgrid{gap:12px;margin:0 0 20px}
+.mock-start-card .setbtn{position:relative;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--bg) 55%,var(--card)));padding:20px 14px 15px;font-size:15px;font-weight:700;color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.03);transition:transform .16s var(--wb-ease),border-color .16s var(--wb-ease),box-shadow .16s var(--wb-ease),background .16s var(--wb-ease)}
+.mock-start-card .setbtn:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:linear-gradient(180deg,var(--accent-soft),color-mix(in srgb,var(--accent-soft) 55%,var(--card)));transform:translateY(-2px);box-shadow:0 14px 26px -20px rgba(37,99,235,.5)}
+.mock-start-card .setbtn.sel{border-color:var(--accent);background:linear-gradient(180deg,color-mix(in srgb,var(--accent-soft) 88%,var(--card)),var(--card));color:var(--accent-deep);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 14%,transparent),0 14px 26px -20px rgba(37,99,235,.45)}
+html[data-theme="dark"] .mock-start-card .setbtn.sel{color:var(--accent)}
+.mock-start-card .setbtn.sel::after{content:"✓";position:absolute;top:9px;right:10px;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--action-ink);font-size:12px;font-weight:700;display:grid;place-items:center;box-shadow:0 4px 10px -4px rgba(37,99,235,.6)}
+.mock-start-card .setbtn small{display:inline-block;margin-top:8px;padding:1px 9px;border-radius:999px;background:var(--muted);color:var(--sub);font-size:11.5px;font-weight:500}
+.mock-start-card .setbtn.sel small{background:var(--accent-soft);color:var(--accent-deep)}
+html[data-theme="dark"] .mock-start-card .setbtn.sel small{color:var(--accent)}
+.mock-start-card #mockdur{height:38px;border-radius:10px;padding:0 12px !important;font-weight:600;color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.mock-start-card .row{align-items:center;gap:12px;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)}
+.mock-start-card .row .primary{min-width:120px}
+#mockbox .wb-page-head+.card[style*="text-align:center"]{border-radius:18px;box-shadow:var(--wb-shadow-soft);padding:28px 24px}
+#mockbox .countdown{font-size:56px;letter-spacing:.04em;background:linear-gradient(180deg,var(--ink),color-mix(in srgb,var(--ink) 70%,var(--accent)));-webkit-background-clip:text;background-clip:text;color:transparent;margin:14px 0}
+
+#linksbox.links{max-width:1180px;padding:4px 4px 40px}
+#linksbox>.wb-page-head{margin-bottom:18px}
+#linksbox>.card.practice-only{border-radius:16px;border-color:var(--line);background:linear-gradient(135deg,var(--card) 0%,color-mix(in srgb,var(--accent) 3%,var(--card)) 100%);padding:20px 22px;box-shadow:var(--wb-shadow-soft);margin-bottom:16px}
+#linksbox>.card.practice-only>h3.sec{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:700;letter-spacing:-.01em;margin-bottom:6px}
+#linksbox>.card.practice-only>h3.sec::before{content:"速查";font-size:10.5px;font-weight:650;color:var(--accent-deep);background:var(--accent-soft);border-radius:999px;padding:2px 9px}
+html[data-theme="dark"] #linksbox>.card.practice-only>h3.sec::before{color:var(--accent)}
+.cskill{border-radius:10px;border-color:var(--line);padding:0;background:color-mix(in srgb,var(--bg) 44%,var(--card));margin-bottom:6px;overflow:hidden;transition:border-color .15s var(--wb-ease),background .15s var(--wb-ease)}
+.cskill summary{padding:10px 12px;font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer}
+.cskill summary::-webkit-details-marker{display:none}
+.cskill summary::before{content:"▸";font-size:10px;color:var(--sub);transition:transform .15s var(--wb-ease)}
+.cskill[open] summary::before{transform:rotate(90deg)}
+.cskill summary .note{margin-left:4px;font-weight:400}
+.cskill .tchip{margin:0 12px 8px !important}
+.cskill pre{margin:0 12px 12px !important;max-height:300px}
+.cskill[open]{border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:var(--card)}
+.lgroup{border:1px solid var(--line);border-radius:15px;background:var(--card);padding:18px 20px 14px;margin-bottom:14px;box-shadow:var(--wb-shadow-soft)}
+.lgroup h3{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:15px;font-weight:700;letter-spacing:-.01em;margin:0 0 10px;color:var(--ink)}
+.lgroup .day{display:inline-flex;align-items:center;font-size:11px;font-weight:650;color:var(--accent-deep);background:var(--accent-soft);border-radius:999px;padding:2px 9px;margin:0;line-height:1.6}
+html[data-theme="dark"] .lgroup .day{color:var(--accent)}
+.lprog{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--sub);background:var(--muted);border-radius:999px;padding:1px 9px;line-height:1.7}
+.lprog.done{color:var(--ok);background:var(--ok-soft)}
+.localprog{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;font-size:11.5px;color:var(--sub);background:color-mix(in srgb,var(--bg) 46%,var(--card));border-radius:9px;padding:6px 10px;margin:0 0 12px}
+.localprog b{font-weight:650;color:var(--ink)}
+.localprog a{margin-left:0;font-weight:550}
+.lwrap{margin:0 7px 7px 0;gap:5px}
+.ltick{width:20px;height:20px;border-radius:6px;border-color:var(--line);background:var(--card);font-weight:700;transition:border-color .15s var(--wb-ease),background .15s var(--wb-ease),transform .15s var(--wb-ease)}
+.ltick:hover{border-color:var(--ok);transform:scale(1.05)}
+.lwrap.done .ltick{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.lobj{border-radius:10px;padding:6px 12px;margin:0;font-size:12.5px;line-height:1.55;box-shadow:0 1px 2px rgba(16,24,40,.03);transition:border-color .15s var(--wb-ease),color .15s var(--wb-ease),background .15s var(--wb-ease),transform .15s var(--wb-ease)}
+.lobj:hover{background:var(--accent-soft);transform:translateY(-1px)}
+.lobj .lcid{margin-right:5px}
+#linksbox>.note{margin-top:16px !important;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg) 45%,var(--card));line-height:1.95}
+#linksbox>.note a{font-weight:550}
+#link-total{color:var(--ink)}
+.scard{border-radius:16px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 4%,var(--card)),var(--card));box-shadow:var(--wb-shadow-soft);padding:22px 20px}
+.scard .num{font-size:32px;font-weight:750;letter-spacing:-.02em}
+.tstat{border-radius:10px;background:color-mix(in srgb,var(--bg) 40%,var(--card));transition:border-color .15s var(--wb-ease),background .15s var(--wb-ease),transform .15s var(--wb-ease)}
+.tstat:hover{background:var(--accent-soft);transform:translateY(-1px)}
+@media (max-width:620px){
+  .mock-start-card{padding:18px 14px;border-radius:16px}
+  .mock-start-card>h3.sec{font-size:18px}
+  .mock-start-card .setbtn{padding:15px 8px 12px;border-radius:12px}
+  .mock-start-card .setbtn.sel::after{width:18px;height:18px;top:7px;right:7px;font-size:11px}
+  #linksbox.links{padding:2px 0 32px}
+  .lgroup{padding:14px 13px 10px;border-radius:14px}
+  .lgroup h3{font-size:14px;gap:7px}
+  .localprog{padding:6px 8px}
+  #linksbox>.card.practice-only{padding:16px 13px}
+  .cskill summary{padding:10px}
+  .cskill pre{margin:0 10px 10px !important}
+  .cskill .tchip{margin:0 10px 8px !important}
+  .lobj{font-size:12px;padding:5px 10px}
+}
+@media (prefers-reduced-motion:reduce){
+  .mock-start-card .setbtn,.lobj,.tstat,.ltick{transition:none !important}
+  .mock-start-card .setbtn:hover,.lobj:hover,.tstat:hover,.ltick:hover{transform:none !important}
+}
+/* v6.7.0 细节修正：模考步骤标签各占一行 */
+.mock-start-card>.note{display:flex;width:fit-content}
+
+/* v6.7.0 修正：本地真题进度行保持行内文字（innerText 连续，便于读屏与测试） */
+.localprog{display:block;line-height:1.9}
+.localprog a{white-space:nowrap}
