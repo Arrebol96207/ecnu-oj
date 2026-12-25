@@ -275,6 +275,9 @@ async function checkEditorFeel(send) {
     await seed(twoLines, 'int a;\n'.length);
     await key('ArrowUp', 'ArrowUp', 38, 1);
     const movedUp = await state() === 'int b;\nint a;';
+    await seed(twoLines, 0);
+    await key('ArrowDown', 'ArrowDown', 40, 1);
+    const movedDown = await state() === 'int b;\nint a;';
     await seed('int a;', 6);
     await key('d', 'KeyD', 68, 2);
     const duplicated = await state() === 'int a;\nint a;';
@@ -295,6 +298,10 @@ async function checkEditorFeel(send) {
     const undone = await state() === numbers;
     await key('Escape', 'Escape', 27);
     const closed = await evaluate("document.getElementById('code-findbar').classList.contains('hidden') && document.activeElement.id === 'code'");
+    await seed('foo foo foo', 0, 3);
+    await key('f', 'KeyF', 70, 2);
+    const selectionFindOk = await evaluate("document.getElementById('code-find-count').textContent") === '1 / 3' && await evaluate("document.getElementById('code').selectionStart") === 0;
+    await key('Escape', 'Escape', 27);
     await seed('    int a;', 10);
     await key('Home', 'Home', 36);
     const homeFirst = await evaluate("document.getElementById('code').selectionStart") === 4;
@@ -304,12 +311,12 @@ async function checkEditorFeel(send) {
     const fontUp = await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--code-size').trim()") === '15px';
     await key('0', 'Digit0', 48, 2);
     const fontReset = await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--code-size').trim()") === '14px';
-    check.pass = braceOk && dedentOk && pairDeleteOk && commented && uncommented && movedUp && duplicated &&
-      findOpen && count1 === '1 / 3' && count2 === '2 / 3' && replaced && replaceStatus === '已替换 3 处' && undone && closed &&
+    check.pass = braceOk && dedentOk && pairDeleteOk && commented && uncommented && movedUp && movedDown && duplicated &&
+      findOpen && count1 === '1 / 3' && count2 === '2 / 3' && replaced && replaceStatus === '已替换 3 处' && undone && closed && selectionFindOk &&
       homeFirst && homeStart && fontUp && fontReset;
     check.detail = '自动缩进' + braceOk + ' 退格缩进' + dedentOk + ' 成对删除' + pairDeleteOk + ' 注释' + (commented && uncommented) +
-      ' 移动行' + movedUp + ' 复制行' + duplicated + ' 查找' + (findOpen && count1 === '1 / 3' && count2 === '2 / 3') +
-      ' 替换全部' + replaced + ' 一次撤销' + undone + ' 关闭' + closed + ' Home' + (homeFirst && homeStart) + ' 字号' + (fontUp && fontReset);
+      ' 移动行' + (movedUp && movedDown) + ' 复制行' + duplicated + ' 查找' + (findOpen && count1 === '1 / 3' && count2 === '2 / 3') +
+      ' 替换全部' + replaced + ' 一次撤销' + undone + ' 关闭' + closed + ' 选词查找' + selectionFindOk + ' Home' + (homeFirst && homeStart) + ' 字号' + (fontUp && fontReset);
   } catch (error) { check.detail = error.message; }
   finally {
     await evaluate("(() => {closeCodeFind(); backToList();" +

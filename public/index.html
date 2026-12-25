@@ -2856,6 +2856,8 @@ function renderProblemDetails(d, id, isCurrent){
   resetRunOutput();
   CURSAMPLES = d.samples || [];
   openProblemEditors(id, getMock(), isCurrent);
+  const openFindBar = document.getElementById('code-findbar');
+  if (openFindBar && !openFindBar.classList.contains('hidden')) closeCodeFind();
   setupEditor();
   syncEditor();
   syncTemplateLock();
@@ -4182,6 +4184,9 @@ function codeFindRefresh(select){
     }
   }
   codeFindMatches = found;
+  const prevBtn = document.getElementById('code-find-prev'), nextBtn = document.getElementById('code-find-next');
+  if (prevBtn) prevBtn.disabled = !found.length;
+  if (nextBtn) nextBtn.disabled = !found.length;
   if (!found.length){ codeFindIndex = -1; if (count) count.textContent = '0 / 0'; return; }
   if (select){
     let idx = found.findIndex(m => m.start >= ta.selectionEnd);
@@ -4220,12 +4225,18 @@ function openCodeFind(replaceMode){
   const ta = document.getElementById('code'), bar = document.getElementById('code-findbar');
   if (!ta || !bar) return;
   bar.classList.remove('hidden');
-  codeFindToggleReplace(!!replaceMode);
+  const ro = !!ta.readOnly;
+  for (const id of ['code-replace-one', 'code-replace-all', 'code-find-replace-toggle']) { const b = document.getElementById(id); if (b) b.disabled = ro; }
+  if (ro) codeFindToggleReplace(false); else codeFindToggleReplace(!!replaceMode);
   const input = document.getElementById('code-find-input');
-  const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
-  if (sel && !sel.includes('\n') && sel.length <= 160) input.value = sel;
+  const selStart = ta.selectionStart;
+  const sel = ta.value.slice(selStart, ta.selectionEnd);
+  const prefilled = !!(sel && !sel.includes('\n') && sel.length <= 160);
+  if (prefilled) input.value = sel;
   input.focus();
   input.select();
+  // 选中一个词按 Ctrl+F 时，当前选中的那一处也应算第一个匹配，而不是跳到下一处。
+  if (prefilled) ta.setSelectionRange(selStart, selStart);
   codeFindRefresh(true);
 }
 function closeCodeFind(){
@@ -4272,10 +4283,14 @@ function setupCodeFind(){
   input.dataset.ready = '1';
   input.addEventListener('input', () => codeFindRefresh(true));
   input.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h'){ e.preventDefault(); e.stopPropagation(); codeFindToggleReplace(true); return; }
     if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); codeFindStep(e.shiftKey ? -1 : 1); }
     else if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeCodeFind(); }
   });
   ri.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f'){ e.preventDefault(); e.stopPropagation(); input.focus(); input.select(); return; }
     if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); if (e.shiftKey) codeReplaceAll(); else codeReplaceOne(); }
     else if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeCodeFind(); }
   });
@@ -5697,7 +5712,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.6.0';
+const APP_VERSION = '6.6.1';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = true;
