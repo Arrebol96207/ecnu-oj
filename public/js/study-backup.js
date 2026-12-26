@@ -18,6 +18,10 @@
       edits.versionBase(key) !== null);
   }
 
+  function isBackupStorageKey(key) {
+    return key === 'linkDone' || (typeof key === 'string' && key.startsWith(LINK_MARK_PREFIX)) || isBackupKey(key);
+  }
+
   function isDataObject(value) {
     return !!value && typeof value === 'object' && !Array.isArray(value);
   }
@@ -335,8 +339,10 @@
     return preview;
   }
 
-  function applyBackup(storage, entries, confirmImport) {
+  function applyBackup(storage, entries, confirmImport, options = {}) {
+    const replace = !!(options && options.replace);
     const restoring = new Map(entries);
+    const manifest = new Set(entries.map(([key]) => key));
     const versionsByBase = edits.groupVersionKeys(restoring.keys());
     const baseKeys = new Set([...restoring.keys()].filter(edits.isEditKey));
     for (const base of versionsByBase.keys()) baseKeys.add(base);
@@ -352,10 +358,19 @@
       }
     }
     const keys = edits.storageKeys(storage);
-    const clear = keys.filter(key => !restoring.has(key) &&
-      (redundant.has(key) || (restoring.has('linkDone') && key.startsWith(LINK_MARK_PREFIX)) ||
-        baseKeys.has(edits.versionBase(key)) ||
-        (baseKeys.has(key) && edits.parseVersion(key, storage.getItem(key)))));
+    const keepForReplace = key => {
+      if (key.startsWith(LINK_MARK_PREFIX)) return false;
+      if (key === 'linkDone') return manifest.has('linkDone');
+      // 完整恢复必须严格回到导出时的键集合。旧版本键即使属于同一个
+      // note/draft/runin 基础项，也不能因为 base 相同而继续残留。
+      return manifest.has(key);
+    };
+    const clear = keys.filter(key => replace
+      ? isBackupStorageKey(key) && !keepForReplace(key)
+      : !restoring.has(key) &&
+        (redundant.has(key) || (restoring.has('linkDone') && key.startsWith(LINK_MARK_PREFIX)) ||
+          baseKeys.has(edits.versionBase(key)) ||
+          (baseKeys.has(key) && edits.parseVersion(key, storage.getItem(key)))));
     const changes = clear.map(key => [key, null]).concat(Array.from(restoring));
     const preview = previewBackup(storage, keys, changes, restoring);
     const total = preview.added + preview.replaced + preview.unchanged;
@@ -425,9 +440,14 @@
       };
     }
 
-    function importText(text, confirmImport, lockEdits = action => action()) {
+    function importText(text, confirmImport, lockEdits = action => action(), options = {}) {
+      // 兼容旧调用方，同时允许第三个参数直接传入 {replace:true}。
+      if (lockEdits && typeof lockEdits === 'object') {
+        options = lockEdits;
+        lockEdits = action => action();
+      }
       const entries = parseBackup(text);
-      return lockEdits(() => applyBackup(getStorage(), entries, confirmImport));
+      return lockEdits(() => applyBackup(getStorage(), entries, confirmImport, options));
     }
 
     function readLinkDone() {
@@ -452,7 +472,7 @@
     return { collect, exportFile, importText, readLinkDone, replaceLinkDone };
   }
 
-  const api = { LINK_MARK_PREFIX, isBackupKey, backupItemCount, isMockSession, mockSummaryError, createStudyBackup };
+  const api = { LINK_MARK_PREFIX, isBackupKey, isBackupStorageKey, backupItemCount, isMockSession, mockSummaryError, createStudyBackup };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.OJStudyBackup = api;
 })();

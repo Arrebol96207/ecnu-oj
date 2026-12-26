@@ -433,7 +433,8 @@ button.ghost.danger:hover{border-color:var(--wa);background:var(--wa-soft)}
 #tagmore:hover{text-decoration:underline}
 /* ── 键盘可达性 ── */
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-header :focus-visible{outline-color:#fff}
+/* 顶栏在浅色窄屏和深色侧栏都要保持可见的焦点环。 */
+header :focus-visible{outline-color:var(--accent);outline-width:3px}
 #code:focus-visible{outline:none}
 .splitter:focus-visible{outline:2px solid var(--accent);outline-offset:0}
 @media (prefers-reduced-motion: reduce){
@@ -667,7 +668,7 @@ header :focus-visible{outline-color:#fff}
 <link rel="stylesheet" href="/css/workbench.css">
 </head>
 <body>
-<a class="skip-link" href="#main-content">跳到主要内容</a>
+<a class="skip-link" href="#main-content" onclick="wbSkipToMain(event)">跳到主要内容</a>
 <header>
   <button type="button" class="brand" onclick="switchTab('home')" title="回到工作台首页" aria-label="华师机考工作台 · 回到首页" style="background:none;border:none;color:inherit;padding:0;text-align:left;cursor:pointer"><span class="logo" aria-hidden="true">师</span><span class="htitle">华师机考 <b>工作台</b></span></button>
   <nav class="tabs" aria-label="主要功能">
@@ -678,6 +679,12 @@ header :focus-visible{outline-color:#fff}
     <button id="tab-wrong" data-short="错题" onclick="switchTab('wrong')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/><path d="m9.5 9.5 5 5m0-5-5 5"/></svg></span><span class="nav-label" data-short="错题">错题本</span></button>
     <button id="tab-journal" data-short="报告" onclick="switchTab('journal')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><span class="nav-label" data-short="日志">学习报告</span></button>
   <details class="nav-more" id="nav-more"><summary class="nav-more-toggle" id="nav-more-toggle" aria-haspopup="menu" title="更多功能"><span class="nav-more-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></span><span class="nav-more-label" data-full="更多" data-short="更多">更多</span></summary><div class="nav-more-menu" role="menu">
+    <button type="button" class="nav-mobile-tab" data-mobile-tab="home" onclick="switchTab('home')"><span class="nav-label">总览</span></button>
+    <button type="button" class="nav-mobile-tab" data-mobile-tab="oj" onclick="switchTab('oj')"><span class="nav-label">题库</span></button>
+    <button type="button" class="nav-mobile-tab" data-mobile-tab="acwing" onclick="switchTab('acwing')"><span class="nav-label">AcWing 刷题</span></button>
+    <button type="button" class="nav-mobile-tab" data-mobile-tab="skills" onclick="switchTab('skills')"><span class="nav-label">能力地图</span></button>
+    <button type="button" class="nav-mobile-tab" data-mobile-tab="wrong" onclick="switchTab('wrong')"><span class="nav-label">错题本</span></button>
+    <button type="button" class="nav-mobile-tab" data-mobile-tab="journal" onclick="switchTab('journal')"><span class="nav-label">学习报告</span></button>
     <button id="tab-plan" data-short="计划" onclick="switchTab('plan')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="m8 15 2.2 2.2L15 13"/></svg></span><span class="nav-label" data-short="计划">学习计划</span></button>
     <button id="tab-templates" data-short="模板" onclick="switchTab('templates')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5l-3 14"/></svg></span><span class="nav-label" data-short="模板">模板速查</span></button>
     <button id="tab-mock" data-short="模考" onclick="switchTab('mock')"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg></span><span class="nav-label" data-short="模考">模考</span></button>
@@ -1181,8 +1188,38 @@ function switchTab(t){
   if (t !== 'oj'){ listReturnPosition = null; window.scrollTo(0, 0); }
   problemNavigation.switchTab(t);
 }
+function wbSkipToMain(event){
+  if (event) event.preventDefault();
+  const target = document.querySelector('#view-' + problemNavigation.tab + ' main') || document.getElementById('main-content');
+  if (!target) return;
+  if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+  try { target.focus({preventScroll:true}); } catch { target.focus(); }
+  try { target.scrollIntoView({block:'start'}); } catch {}
+}
 const WB_NAV_MORE_TABS = ['plan', 'templates', 'mock', 'stats', 'links'];
+const WB_MOBILE_PRIMARY_TABS = ['home', 'oj', 'acwing', 'skills', 'wrong', 'journal'];
+function wbSyncNavMore(t){
+  const navMore = document.getElementById('nav-more');
+  if (!navMore) return;
+  const inMore = WB_NAV_MORE_TABS.includes(t);
+  navMore.classList.toggle('has-active', inMore);
+  const narrow = !!(window.matchMedia && window.matchMedia('(max-width:620px)').matches);
+  const activeBtn = document.getElementById('tab-' + t);
+  const label = activeBtn && activeBtn.querySelector('.nav-label');
+  const moreLabel = navMore.querySelector('.nav-more-label');
+  const showCurrent = narrow || inMore;
+  if (moreLabel) moreLabel.textContent = showCurrent && label ? (label.dataset.full || label.textContent.trim()) : (moreLabel.dataset.full || '更多');
+  const summary = navMore.querySelector('summary');
+  if (summary) summary.setAttribute('aria-label', showCurrent && moreLabel ? '更多功能，当前：' + moreLabel.textContent : '更多功能');
+  for (const k of WB_MOBILE_PRIMARY_TABS){
+    const item = navMore.querySelector('[data-mobile-tab="' + k + '"]');
+    if (!item) continue;
+    item.classList.toggle('on', k === t);
+    if (k === t) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current');
+  }
+}
 function renderTab(t){
+  const focusFromNav = !!document.querySelector('header')?.contains(document.activeElement);
   for (const k of OJProblemNavigation.tabs){
     const tab = document.getElementById('tab-'+k);
     tab.classList.toggle('on', k===t);
@@ -1194,15 +1231,8 @@ function renderTab(t){
   document.body.dataset.tab = t;
   const navMore = document.getElementById('nav-more');
   if (navMore){
-    const inMore = WB_NAV_MORE_TABS.includes(t);
-    navMore.classList.toggle('has-active', inMore);
     navMore.open = false;
-    const activeBtn = inMore ? document.getElementById('tab-' + t) : null;
-    const label = activeBtn && activeBtn.querySelector('.nav-label');
-    const moreLabel = navMore.querySelector('.nav-more-label');
-    if (moreLabel) moreLabel.textContent = label ? (label.dataset.full || label.textContent.trim()) : (moreLabel.dataset.full || '更多');
-    const summary = navMore.querySelector('summary');
-    if (summary) summary.setAttribute('aria-label', inMore && moreLabel ? '更多功能，当前：' + moreLabel.textContent : '更多功能');
+    wbSyncNavMore(t);
   }
   if (t==='oj'){
     if (problemNavigation.problemId) showSolvePage(); else showListPage();
@@ -1232,6 +1262,7 @@ function renderTab(t){
       if (target && target.scrollIntoView){ try { target.scrollIntoView({block:'nearest', inline:'nearest'}); } catch {} }
     }
   }
+  if (focusFromNav) wbSkipToMain();
 }
 document.addEventListener('click', function(event){
   const navMore = document.getElementById('nav-more');
@@ -1260,6 +1291,8 @@ document.addEventListener('keydown', function(event){
   const menu = menus[menus.length - 1]; menu.open = false;
   const s = menu.querySelector('summary'); if (s) s.focus();
 });
+
+window.addEventListener('resize', () => { const t = document.body.dataset.tab; if (t) wbSyncNavMore(t); });
 
 function mockScoreReference({sessionId, set, start}){
   return {sessionId, set, start};
@@ -5947,10 +5980,10 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.10.0';
+const APP_VERSION = '6.10.1';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
-let wbJournalIncludeCode = true;
+let wbJournalIncludeCode = false;
 let wbJournalReportMode = 'full';
 let wbTplDrillMode = false;
 try { sessionStorage.removeItem('oj-ai-key'); } catch {}
@@ -6191,13 +6224,26 @@ let wbSnapshotBusy = false, wbSnapshotCreating = false, wbSnapshotLoaded = false
 let wbSnapshotStatus = '', wbSnapshotError = '';
 let wbSnapshotLastAt = 0, wbSnapshotLastFingerprint = '';
 let wbSnapshotTimer = null, wbSnapshotSubmitTimer = 0;
+function wbSnapshotSaveFingerprint(meta){
+  try { return OJSnapshotClient.writeFingerprintMeta(wbSafeStorage('local'), meta); } catch { return false; }
+}
 function wbSnapshotFingerprint(){
   try { return OJSnapshotClient.fingerprint(studyBackup.collect(), typeof STATUS !== 'undefined' ? STATUS : null); } catch { return ''; }
 }
 function wbSnapshotPaint(){
   const host = document.getElementById('wb-snapshot-panel');
   if (!host || !window.OJSnapshotClient) return;
-  host.outerHTML = OJSnapshotClient.renderPanel({ snapshots: wbSnapshots, busy: wbSnapshotBusy || wbSnapshotCreating, status: wbSnapshotStatus, error: wbSnapshotError, now: Date.now() });
+  const active = document.activeElement;
+  const focusId = active && host.contains(active) ? active.id : '';
+  const focusSnapshotId = active && host.contains(active) ? active.dataset?.snapshotId || '' : '';
+  const template = document.createElement('template');
+  template.innerHTML = OJSnapshotClient.renderPanel({ snapshots: wbSnapshots, busy: wbSnapshotBusy || wbSnapshotCreating, status: wbSnapshotStatus, error: wbSnapshotError, now: Date.now() });
+  const next = template.content.firstElementChild;
+  if (!next) return;
+  host.replaceChildren(...next.childNodes);
+  const focusTarget = focusId ? host.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(focusId) : focusId)) :
+    (focusSnapshotId ? [...host.querySelectorAll('[data-snapshot-id]')].find(node => node.dataset.snapshotId === focusSnapshotId) : null);
+  if (focusTarget && !focusTarget.disabled) { try { focusTarget.focus({preventScroll:true}); } catch {} }
 }
 async function wbSnapshotRefresh(opts){
   const silent = !!(opts && opts.silent);
@@ -6212,8 +6258,12 @@ async function wbSnapshotRefresh(opts){
     wbSnapshotError = '';
     if (!wbSnapshotLastAt && wbSnapshots[0]){
       const latestAt = Date.parse(wbSnapshots[0].createdAt);
-      if (Number.isFinite(latestAt) && Date.now() - latestAt >= 0 && Date.now() - latestAt < OJSnapshotClient.POLICY.maxAgeMs){
-        wbSnapshotLastAt = latestAt; wbSnapshotLastFingerprint = wbSnapshotFingerprint();
+      const saved = OJSnapshotClient.readFingerprintMeta(wbSafeStorage('local'));
+      if (Number.isFinite(latestAt) && Date.now() - latestAt >= 0 && Date.now() - latestAt < OJSnapshotClient.POLICY.maxAgeMs)
+        wbSnapshotLastAt = latestAt;
+      if (saved && saved.id === wbSnapshots[0].id) {
+        wbSnapshotLastAt = Date.parse(saved.createdAt) || wbSnapshotLastAt;
+        wbSnapshotLastFingerprint = saved.fingerprint;
       }
     }
     if (!silent) wbSnapshotStatus = '';
@@ -6245,6 +6295,7 @@ async function wbSnapshotCreate(reason, opts){
     wbSnapshotLoaded = true;
     wbSnapshotLastAt = meta && meta.createdAt ? Date.parse(meta.createdAt) : Date.now();
     wbSnapshotLastFingerprint = OJSnapshotClient.fingerprint(local, typeof STATUS !== 'undefined' ? STATUS : null);
+    if (meta && meta.id) wbSnapshotSaveFingerprint({ id: meta.id, createdAt: meta.createdAt, fingerprint: wbSnapshotLastFingerprint });
     wbSnapshotStatus = silent ? '' : '已创建快照：' + OJSnapshotClient.formatBytes(meta.bytes) + ' · ' + meta.submissionFiles + ' 个提交文件 / ' + meta.localItems + ' 项学习数据。';
     return true;
   } catch (e) {
@@ -6270,6 +6321,13 @@ function wbSnapshotAfterSubmit(){
   clearTimeout(wbSnapshotSubmitTimer);
   wbSnapshotSubmitTimer = setTimeout(() => { wbSnapshotTick('after-submit'); }, 60000);
 }
+async function wbRollbackSubmissions(backupName){
+  try {
+    const r = await fetch('/api/archive/submissions/rollback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backupName: backupName ?? null }) });
+    let out = null; try { out = await r.json(); } catch {}
+    return !!(r.ok && out && out.ok);
+  } catch { return false; }
+}
 async function wbSnapshotRestore(id){
   if (wbSnapshotBusy || wbSnapshotCreating) return;
   const meta = wbSnapshots.find(s => s.id === id);
@@ -6285,8 +6343,11 @@ async function wbSnapshotRestore(id){
     let out = null; try { out = await r.json(); } catch {}
     if (!r.ok || !out || !out.ok) throw new Error((out && out.error) || '恢复快照失败。');
     wbSnapshotStatus = '提交记录已恢复，正在写回学习数据…'; wbSnapshotPaint();
-    let localOk = false; try { localOk = !!studyBackup.importText(JSON.stringify(out.local), () => true); } catch {}
-    if (!localOk) throw new Error('提交记录已恢复（恢复前安全快照：' + (out.safetySnapshotId || '无') + '），但学习数据写入失败，请检查浏览器存储后重试。');
+    let localOk = false; try { await studyBackup.importText(JSON.stringify(out.local), () => true, lockEdits, { replace: true }); localOk = true; } catch {}
+    if (!localOk) {
+      const rolledBack = await wbRollbackSubmissions(out.backupName);
+      throw new Error((rolledBack ? '已自动回滚提交记录。' : '提交记录自动回滚失败。') + '恢复前安全快照：' + (out.safetySnapshotId || '无') + '。学习数据写入失败，请检查浏览器存储后重试。');
+    }
     wbSnapshotStatus = '恢复完成，正在刷新页面…'; wbSnapshotPaint();
     location.reload();
   } catch (e) {
@@ -6359,13 +6420,16 @@ function wbArchiveImport(){
       }
       wbArchiveSetStatus('正在导入提交记录…');
       const r = await fetch('/api/archive/submissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a.server) });
-      let out = null;
+       let out = null;
       try { out = await r.json(); } catch {}
       if (!r.ok || !out || !out.ok) throw new Error((out && out.error) || '服务端导入失败。');
       wbArchiveSetStatus('提交记录已恢复，正在导入学习数据…');
-      let localOk = false;
-      try { localOk = !!studyBackup.importText(JSON.stringify(a.local), () => true); } catch {}
-      if (!localOk) throw new Error('提交记录已恢复（旧 submissions 备份：' + (out.backupName || '无') + '），但学习数据写入失败，请检查浏览器存储后重试。');
+       let localOk = false;
+       try { await studyBackup.importText(JSON.stringify(a.local), () => true, lockEdits, { replace: true }); localOk = true; } catch {}
+       if (!localOk) {
+         const rolledBack = await wbRollbackSubmissions(out.backupName);
+         throw new Error((rolledBack ? '已自动回滚提交记录。' : '提交记录自动回滚失败。') + '学习数据写入失败，请检查浏览器存储后重试。');
+       }
       wbArchiveSetStatus('导入完成，正在刷新页面…');
       location.reload();
     } catch (e) {
@@ -6404,14 +6468,21 @@ async function wbJournalBuildContext(){
   const ids = new Set(Object.keys(STATUS));
   const known = new Set(PROBS.map(p => p.id));
   for (const ev of events) if (typeof ev.id === 'string' && known.has(ev.id)) ids.add(ev.id);
-  const histories = {};
+  const histories = {}, historyErrors = {};
   const needCode = wbJournalReportMode === 'full' && wbJournalIncludeCode;
-  for (const id of ids){
-    try {
-      const h = await apiGet('/api/history/' + encodeURIComponent(id) + (needCode ? '?full=1' : '?brief=1'));
-      if (Array.isArray(h)) histories[id] = h;
-    } catch {}
-  }
+  const queue = [...ids];
+  let cursor = 0;
+  const loadHistory = async () => {
+    while (cursor < queue.length){
+      const id = queue[cursor++];
+      try {
+        const h = await apiGet('/api/history/' + encodeURIComponent(id) + (needCode ? '?report=1' : '?brief=1'));
+        if (Array.isArray(h)) histories[id] = h;
+        else historyErrors[id] = '返回格式无效';
+      } catch (e) { historyErrors[id] = e && e.message ? e.message : '读取失败'; }
+    }
+  };
+  await Promise.all(Array.from({length: Math.min(4, queue.length)}, loadHistory));
   const ps = wbPlanSummary();
   let skillMap = null;
   try {
@@ -6437,7 +6508,7 @@ async function wbJournalBuildContext(){
   let focusGoal = null;
   try { focusGoal = OJFocus.readGoal(wbSafeStorage('local')); } catch {}
   return {
-    events, problems: PROBS, status: STATUS, histories, mistakes: OJReview.readMistakes(wbSafeStorage('local')),
+    events, problems: PROBS, status: STATUS, histories, historyErrors, mistakes: OJReview.readMistakes(wbSafeStorage('local')),
     planSummary: ps.plans, activePlan: ps.active,
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
     includeCode: wbJournalIncludeCode, reportMode: wbJournalReportMode,
@@ -6470,6 +6541,8 @@ async function wbJournalExport(kind){
   wbJournalSetStatus(kind === 'json' ? '正在整理原始数据与提交记录…' : '正在整理学习报告…');
   try {
     const data = await wbJournalBuildContext();
+    const missingHistoryCount = data.historyErrors ? Object.keys(data.historyErrors).length : 0;
+    if (missingHistoryCount) wbJournalSetStatus('部分提交历史读取失败（' + missingHistoryCount + ' 题），报告会标记为不完整。');
     const stamp = wbJournalStamp();
     const modeTag = compact ? 'compact' : 'full';
     let text, filename, mime;
@@ -6483,7 +6556,7 @@ async function wbJournalExport(kind){
       mime = 'text/markdown;charset=utf-8';
     }
     wbDownloadText(filename, text, mime);
-    wbJournalSetStatus('已导出 ' + filename + '（' + (text.length / 1024).toFixed(1) + ' KB' +
+    wbJournalSetStatus((missingHistoryCount ? '已导出不完整报告 ' : '已导出 ') + filename + '（' + (text.length / 1024).toFixed(1) + ' KB' +
       (kind === 'json' ? '，原始 JSON' : (compact ? '，精简版' : (wbJournalIncludeCode ? '，包含最近未通过提交的代码' : '，未包含代码'))) + '）。', true);
   } catch (error) {
     wbJournalSetStatus('导出失败：' + error.message, false);
@@ -6494,6 +6567,8 @@ async function wbJournalCopy(){
   wbJournalSetStatus('正在生成学习报告并复制…');
   try {
     const data = await wbJournalBuildContext();
+    const missingHistoryCount = data.historyErrors ? Object.keys(data.historyErrors).length : 0;
+    if (missingHistoryCount) wbJournalSetStatus('部分提交历史读取失败（' + missingHistoryCount + ' 题），复制内容会标记为不完整。');
     const text = OJJournal.buildMarkdown(data);
     let copied = false;
     if (navigator.clipboard && navigator.clipboard.writeText){

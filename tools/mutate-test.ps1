@@ -193,6 +193,7 @@ $tempRoot = [IO.Path]::TrimEndingDirectorySeparator((Resolve-Path -LiteralPath (
 $workName = 'oj-mutants-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $work = (New-Item -ItemType Directory -Path (Join-Path $tempRoot $workName)).FullName
 $failed = $false
+$incomplete = $false
 try {
     $pch = Join-Path $tempRoot 'ecnu-oj-judge\pch.hpp'
     $pchArgs = @()
@@ -231,6 +232,7 @@ try {
     $killedTotal = 0
     $invalidTotal = 0
     $checkedTotal = 0
+    $mutantTotal = 0
     $survivors = @()
     $errors = @()
     foreach ($result in ($results | Sort-Object Id)) {
@@ -244,6 +246,7 @@ try {
             $result = Test-ProblemMutations $id $oj $work $pchArgs -PreviousMutations $result.Mutations
         }
 
+        $mutantTotal += @($result.Mutations).Count
         $killed = 0
         $invalid = 0
         $survived = @()
@@ -279,6 +282,13 @@ try {
     Write-Output "检查构建额外检出: $checkedTotal"
     $errors | ForEach-Object { Write-Output "  ✗ 检查构建未完成 $_" }
     $failed = $errors.Count -gt 0
+    if ($mutantTotal -eq 0) {
+        Write-Output "  · 变异测试状态 incomplete：本次没有生成任何变异体，不能把空跑当作通过"
+        $incomplete = $true
+    } elseif (($killedTotal + $survivors.Count + $checkedTotal) -eq 0 -and $invalidTotal -gt 0) {
+        Write-Output "  · 变异测试状态 incomplete：所有变异体都未能编译，未形成可测试结果"
+        $incomplete = $true
+    }
 } catch {
     Write-Output "  ✗ 变异测试未完成：$($_.Exception.Message)"
     $failed = $true
@@ -291,4 +301,5 @@ try {
     Remove-Item -LiteralPath $resolvedWork -Recurse -Force -ErrorAction SilentlyContinue
 }
 if ($failed) { exit 1 }
+if ($incomplete) { exit 2 }
 exit 0

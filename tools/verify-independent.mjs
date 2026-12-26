@@ -303,4 +303,9 @@ console.log("独立实现验证：" + (total - bad - incomplete) + " / " + total
   (incomplete ? "（" + incomplete + " 个测试重跑仍超时）" : "") +
   (compileFailures ? "（" + compileFailures + " 道题编译失败）" : ""));
 console.log("覆盖 " + IMPLS.length + " / " + allIds.length + " 题（其余 " + allIds.filter(id => !IMPLS.some(impl => impl.id === id)).length + " 题尚未另写独立实现）");
-process.exit(bad || compileFailures ? 1 : incomplete ? 2 : 0);
+if (bad || compileFailures) process.exit(1);
+if (incomplete) {
+  console.log("独立实现验证状态：incomplete（有用例未能在本次运行完成，需重跑确认）");
+  process.exit(2);
+}
+process.exit(0);

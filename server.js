@@ -221,6 +221,25 @@ function briefRec(rec) {
   };
 }
 
+// 学习报告只需要每题最近一次未通过的代码；不把 AC 与更早失败的源码整包发给浏览器。
+const REPORT_CODE_LIMIT = 1800;
+function reportHistory(records) {
+  let latest = null;
+  for (const rec of records) {
+    if (rec.verdict === 'AC') continue;
+    if (!latest || rec.time > latest.time) latest = rec;
+  }
+  return records.map(rec => {
+    const item = briefRec(rec);
+    if (rec === latest) {
+      const code = typeof rec.code === 'string' ? rec.code : '';
+      item.code = code.slice(0, REPORT_CODE_LIMIT);
+      item.code_truncated = code.length > REPORT_CODE_LIMIT;
+    }
+    return item;
+  });
+}
+
 function readTotals() {
   const raw = readJsonFile(TOTALS_FILE, null);
   const totals = Object.create(null);
@@ -959,18 +978,21 @@ function sendJson(res, code, obj) { send(res, code, JSON.stringify(obj)); }
 // 读取 JSON 请求体。超过 limit 时**不再缓冲**（内存有界），但要把请求读完并回一个明确错误——
 // 直接 destroy 会让浏览器只看到「网络错误」，学生根本不知道是输入太大。
 function readJsonBody(req, res, limit, cb, tooBigMessage) {
-  let body = '', tooBig = false;
-  req.setEncoding('utf8');
+  const chunks = [];
+  let bytes = 0, tooBig = false;
   req.on('data', d => {
     if (tooBig) return;
-    body += d;
-    if (body.length > limit) { tooBig = true; body = ''; }
+    const chunk = Buffer.isBuffer(d) ? d : Buffer.from(d);
+    bytes += chunk.length;
+    if (bytes > limit) { tooBig = true; chunks.length = 0; return; }
+    chunks.push(chunk);
   });
   req.on('end', () => {
     if (tooBig) {
       sendJson(res, 413, { ok: false, error: tooBigMessage || '请求体过大：代码或自测输入超出长度上限，请精简后重试。' });
       return;
     }
+    const body = Buffer.concat(chunks).toString('utf8');
     let obj = null;
     try { obj = JSON.parse(body); } catch {}
     // cb 在 'end' 事件里同步执行，抛错不会回到 route() 的 try/catch；
@@ -1512,23 +1534,49 @@ const ARCHIVE_EXPORT_MAX_BYTES = 40 * 1024 * 1024;
 const ARCHIVE_IMPORT_MAX_BODY = 64 * 1024 * 1024;
 const ARCHIVE_IMPORT_MAX_TOTAL = 50 * 1024 * 1024;
 const ARCHIVE_IMPORT_MAX_FILE = 8 * 1024 * 1024;
-function buildSubmissionsArchive() {
+const ARCHIVE_BACKUP_MAX = 20;
+
+function archiveExcludedPath(rel) {
+  const segments = rel.split('/');
+  const last = segments[segments.length - 1].toLowerCase();
+  return segments.some(segment => segment.toLowerCase() === '_pending-judges') ||
+    last.endsWith('.tmp');
+}
+
+function archiveReadFailure(kind, rel, error) {
+  const code = error && error.code ? error.code : 'UNKNOWN';
+  return { status: 503, error: kind + (rel ? '：' + rel : '') + '（' + code + '）。' };
+}
+
+function buildSubmissionsArchiveLocked() {
   const files = [];
   let total = 0;
   const walk = (dir, rel) => {
     let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
+    catch (error) {
+      if (error && error.code === 'ENOENT') return null;
+      return archiveReadFailure('无法读取提交记录目录', rel, error);
+    }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       const childRel = rel ? rel + '/' + entry.name : entry.name;
-      if (childRel === '.gitkeep' || childRel === '_pending-judges' || childRel.startsWith('_pending-judges/')) continue;
+      if (childRel.toLowerCase() === '.gitkeep' || archiveExcludedPath(childRel)) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         const err = walk(full, childRel);
         if (err) return err;
       } else if (entry.isFile()) {
         let content;
-        try { content = fs.readFileSync(full, 'utf8'); } catch { return '无法读取提交记录文件：' + childRel; }
+        try { content = fs.readFileSync(full, 'utf8'); }
+        catch (error) {
+          if (error && error.code === 'ENOENT') continue;
+          return archiveReadFailure('无法读取提交记录文件', childRel, error);
+        }
+        const semantic = archiveFileSemantic(childRel);
+        if (!semantic.ok) return { status: 422, error: semantic.error };
+        const shapeError = archiveJsonShapeError(childRel, content, semantic);
+        if (shapeError) return { status: 422, error: shapeError };
         const bytes = Buffer.byteLength(content, 'utf8');
         if (files.length >= ARCHIVE_MAX_FILES) return '提交记录超过 ' + ARCHIVE_MAX_FILES + ' 个文件，无法导出完整档案。';
         if (total + bytes > ARCHIVE_EXPORT_MAX_BYTES) return '提交记录超过 40 MB，无法导出完整档案。';
@@ -1538,12 +1586,65 @@ function buildSubmissionsArchive() {
     }
     return null;
   };
-  if (fs.existsSync(submissionsDir)) {
-    const err = walk(submissionsDir, '');
-    if (err) return { ok: false, status: 413, error: err };
-  }
+  const err = walk(submissionsDir, '');
+  if (err) return { ok: false, status: err.status || 413, error: err.error || err };
   return { ok: true, kind: ARCHIVE_SUBMISSIONS_KIND, version: 1, appVersion: VERSION, exportedAt: new Date().toISOString(), files };
 }
+
+function buildSubmissionsArchive() {
+  return withHistoryLock(() => buildSubmissionsArchiveLocked());
+}
+
+function pruneArchiveBackups(dir, keep = ARCHIVE_BACKUP_MAX) {
+  try {
+    const files = fs.readdirSync(dir, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && /^\d{14}-[a-z0-9]{4}$/i.test(entry.name))
+      .map(entry => {
+        let mtimeMs = 0;
+        try { mtimeMs = fs.statSync(path.join(dir, entry.name)).mtimeMs; } catch {}
+        return { name: entry.name, mtimeMs };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name));
+    for (const item of files.slice(Math.max(0, keep))) {
+      try { fs.rmSync(path.join(dir, item.name), { recursive: true, force: true }); } catch {}
+    }
+  } catch (error) {
+    if (!error || error.code !== 'ENOENT') logErr('清理提交档案备份失败', error);
+  }
+}
+
+function archiveFileSemantic(rel) {
+  const segs = rel.split('/');
+  const lowerSegs = segs.map(seg => seg.toLowerCase());
+  const first = lowerSegs[0];
+  if (lowerSegs.slice(1).some(seg => seg.startsWith('_'))) {
+    return { ok: false, error: '档案包含未知的内部文件：' + rel.slice(0, 80) };
+  }
+  if (segs.length === 1 && first === '_totals.json') {
+    if (rel !== '_totals.json') return { ok: false, error: '档案内部文件名大小写无效：' + rel };
+    return { ok: true, type: 'object' };
+  }
+  if (first === '_mock-events') {
+    if (segs.length !== 2 || segs[0] !== '_mock-events') return { ok: false, error: '档案模考计分目录或文件名无效：' + rel };
+    return { ok: true, type: 'array' };
+  }
+  if (first === '_mock-sessions') {
+    if (segs.length !== 2 || segs[0] !== '_mock-sessions') return { ok: false, error: '档案模考场次目录或文件名无效：' + rel };
+    return { ok: true, type: 'object' };
+  }
+  if (first.startsWith('_')) return { ok: false, error: '档案包含未知的内部文件：' + rel.slice(0, 80) };
+  return { ok: true, type: segs.length === 1 ? 'array' : 'object' };
+}
+
+function archiveJsonShapeError(rel, content, semantic) {
+  let parsed;
+  try { parsed = JSON.parse(content); }
+  catch { return '档案里的文件不是有效的 JSON：' + rel; }
+  if (semantic.type === 'array' && !Array.isArray(parsed)) return '档案里的文件必须是 JSON 数组：' + rel;
+  if (semantic.type === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) return '档案里的文件必须是 JSON 对象：' + rel;
+  return null;
+}
+
 function validateSubmissionsArchive(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: '学习档案格式无效。' };
   if (body.kind !== ARCHIVE_SUBMISSIONS_KIND || body.version !== 1) return { ok: false, error: '不是本工作台导出的提交记录档案，或版本不受支持。' };
@@ -1559,23 +1660,29 @@ function validateSubmissionsArchive(body) {
     if (rel.length > 240 || !rel.endsWith('.json') || segs.some(seg => !seg || seg === '.' || seg === '..' || !/^[\w.-]+$/.test(seg)) || segs[0] === '_pending-judges') {
       return { ok: false, error: '档案包含不允许的文件路径：' + rel.slice(0, 80) };
     }
+    const lowerSegs = segs.map(seg => seg.toLowerCase());
+    const last = lowerSegs[lowerSegs.length - 1];
+    if (lowerSegs.includes('_pending-judges') || last.endsWith('.tmp')) {
+      return { ok: false, error: '档案包含不允许的临时或待判题文件：' + rel.slice(0, 80) };
+    }
+    const semantic = archiveFileSemantic(rel);
+    if (!semantic.ok) return { ok: false, error: semantic.error };
     if (seen.has(rel)) return { ok: false, error: '档案包含重复的文件路径：' + rel };
     seen.add(rel);
     const chars = Buffer.byteLength(item.content, 'utf8');
     if (chars > ARCHIVE_IMPORT_MAX_FILE) return { ok: false, error: '档案里的文件过大（单个上限 8 MB）：' + rel };
     total += chars;
     if (total > ARCHIVE_IMPORT_MAX_TOTAL) return { ok: false, error: '档案内容过大（上限 50 MB）。' };
-    try {
-      const parsed = JSON.parse(item.content);
-      if (parsed === null || typeof parsed !== 'object') throw new Error('not object');
-    } catch { return { ok: false, error: '档案里的文件不是有效的 JSON 对象：' + rel }; }
+    const shapeError = archiveJsonShapeError(rel, item.content, semantic);
+    if (shapeError) return { ok: false, error: shapeError };
     clean.push({ path: rel, content: item.content });
   }
   return { ok: true, files: clean };
 }
-function importSubmissionsArchive(files) {
+function importSubmissionsArchiveLocked(files) {
   const archiveRoot = path.join(DATA_DIR, 'archive-backups');
   fs.mkdirSync(archiveRoot, { recursive: true });
+  pruneArchiveBackups(archiveRoot);
   const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
   const backupDir = path.join(archiveRoot, stamp);
   const temp = path.join(DATA_DIR, '.archive-import-' + process.pid + '-' + Date.now());
@@ -1593,6 +1700,7 @@ function importSubmissionsArchive(files) {
     fs.renameSync(temp, submissionsDir);
     installed = true;
     if (typeof histCache !== 'undefined' && histCache && typeof histCache.clear === 'function') histCache.clear();
+    pruneArchiveBackups(archiveRoot);
     return { ok: true, importedFiles: files.length, backupName: backed ? path.basename(backupDir) : null };
   } catch (e) {
     try { if (installed && fs.existsSync(submissionsDir)) fs.rmSync(submissionsDir, { recursive: true, force: true }); } catch {}
@@ -1601,7 +1709,38 @@ function importSubmissionsArchive(files) {
     throw e;
   }
 }
-/* ── v6.10.0 自动本地快照：DATA_DIR/snapshots 下的完整学习档案（浏览器数据 + submissions） ── */
+
+function importSubmissionsArchive(files) {
+  return withHistoryLock(() => importSubmissionsArchiveLocked(files));
+}
+function rollbackImportedSubmissionsLocked(backupName) {
+  const archiveRoot = path.join(DATA_DIR, 'archive-backups');
+  if (typeof backupName !== 'string' || !/^\d{14}-[a-z0-9]{4}$/i.test(backupName)) {
+    throw Object.assign(new Error('恢复前备份编号无效。'), { status: 400 });
+  }
+  const backupDir = path.join(archiveRoot, backupName);
+  if (!fs.existsSync(backupDir)) {
+    throw Object.assign(new Error('恢复前备份已不存在，无法自动回滚。'), { status: 404 });
+  }
+  const temp = path.join(DATA_DIR, '.archive-rollback-' + process.pid + '-' + Date.now());
+  let movedCurrent = false, installed = false;
+  try {
+    if (fs.existsSync(submissionsDir)) { fs.renameSync(submissionsDir, temp); movedCurrent = true; }
+    fs.renameSync(backupDir, submissionsDir); installed = true;
+    if (typeof histCache !== 'undefined' && histCache && typeof histCache.clear === 'function') histCache.clear();
+    try { fs.rmSync(temp, { recursive: true, force: true }); } catch {}
+    return { ok: true };
+  } catch (error) {
+    try { if (installed && fs.existsSync(submissionsDir)) fs.renameSync(submissionsDir, backupDir); } catch {}
+    try { if (movedCurrent && !fs.existsSync(submissionsDir) && fs.existsSync(temp)) fs.renameSync(temp, submissionsDir); } catch {}
+    try { fs.rmSync(temp, { recursive: true, force: true }); } catch {}
+    throw error;
+  }
+}
+function rollbackImportedSubmissions(backupName) {
+  return withHistoryLock(() => rollbackImportedSubmissionsLocked(backupName));
+}
+/* ── v6.10.1 自动本地快照：DATA_DIR/snapshots 下的完整学习档案（浏览器数据 + submissions） ── */
 const SNAPSHOT_DIR = path.join(DATA_DIR, 'snapshots');
 const SNAPSHOT_INDEX = path.join(SNAPSHOT_DIR, 'index.json');
 const SNAPSHOT_MAX = 20;
@@ -1624,7 +1763,11 @@ function validSnapshotArchive(obj){
 }
 function snapshotFiles(){
   try { return fs.readdirSync(SNAPSHOT_DIR).filter(name => SNAPSHOT_ID_RE.test(name.slice(0, -5)) && name.endsWith('.json')); }
-  catch { return []; }
+  catch (error) {
+    if (error && error.code === 'ENOENT') return [];
+    const code = error && error.code ? error.code : 'UNKNOWN';
+    throw Object.assign(new Error('无法读取快照目录（' + code + '）。'), { code: error && error.code });
+  }
 }
 function snapshotLocalItems(data){ try { return Object.keys(data || {}).length; } catch { return 0; } }
 function snapshotMeta(archive, id, bytes){
@@ -1671,10 +1814,10 @@ function listSnapshots(){
   if (indexed.some(m => !files.has(m.id + '.json')) || [...files].some(name => !ids.has(name))) return rebuildSnapshotIndex();
   return indexed.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || String(b.id).localeCompare(String(a.id)));
 }
-function createSnapshot(local, reason){
+function createSnapshotLocked(local, reason){
   if (!validSnapshotLocal(local)){ const e = new Error('浏览器学习数据格式无效，无法创建快照。'); e.status = 400; throw e; }
   if (reason != null && typeof reason !== 'string'){ const e = new Error('快照原因格式无效。'); e.status = 400; throw e; }
-  const server = buildSubmissionsArchive();
+  const server = buildSubmissionsArchiveLocked();
   if (!server.ok){ const e = new Error(server.error || '读取提交记录失败，无法创建快照。'); e.status = server.status || 413; throw e; }
   const now = new Date();
   const createdAt = now.toISOString();
@@ -1709,33 +1852,46 @@ function createSnapshot(local, reason){
   try { writeSnapshotIndex(keep); } catch (e) { logErr('写入快照索引失败（快照文件已保存）', e); }
   return meta;
 }
+function createSnapshot(local, reason){
+  return withHistoryLock(() => createSnapshotLocked(local, reason));
+}
 function readSnapshot(id){
   if (typeof id !== 'string' || !SNAPSHOT_ID_RE.test(id)) return { ok: false, status: 400, error: '快照编号无效。' };
   const file = path.join(SNAPSHOT_DIR, id + '.json');
   let st;
-  try { st = fs.statSync(file); } catch { return { ok: false, status: 404, error: '快照不存在，可能已被轮转清理。' }; }
+  try { st = fs.statSync(file); }
+  catch (error) {
+    if (error && error.code === 'ENOENT') return { ok: false, status: 404, error: '快照不存在，可能已被轮转清理。' };
+    return { ok: false, status: 503, error: '无法读取快照文件：' + (error && error.code || '未知错误') };
+  }
   try {
     const archive = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!validSnapshotArchive(archive)) return { ok: false, status: 422, error: '快照文件已损坏，无法恢复。' };
     return { ok: true, archive, meta: snapshotMeta(archive, id, st.size) };
-  } catch { return { ok: false, status: 422, error: '快照文件已损坏，无法恢复。' }; }
+  } catch (error) {
+    if (error && error.code && error.code !== 'ERR_INVALID_ARG_TYPE') return { ok: false, status: 503, error: '无法读取快照文件：' + error.code };
+    return { ok: false, status: 422, error: '快照文件已损坏，无法恢复。' };
+  }
 }
-function restoreSnapshot(id, currentLocal){
+function restoreSnapshotLocked(id, currentLocal){
   const target = readSnapshot(id);
   if (!target.ok) return target;
   if (!validSnapshotLocal(currentLocal)) return { ok: false, status: 400, error: '缺少当前学习数据，无法创建恢复前安全快照，已中止恢复。' };
   const checked = validateSubmissionsArchive(target.archive.server);
   if (!checked.ok) return { ok: false, status: 422, error: '快照里的提交记录无效：' + checked.error };
   let safety;
-  try { safety = createSnapshot(currentLocal, 'pre-restore'); }
+  try { safety = createSnapshotLocked(currentLocal, 'pre-restore'); }
   catch (e) { return { ok: false, status: e.status || 503, error: '无法创建恢复前安全快照，已中止恢复：' + (e.message || '磁盘不可写') }; }
   try {
-    const out = importSubmissionsArchive(checked.files);
+    const out = importSubmissionsArchiveLocked(checked.files);
     return { ok: true, local: target.archive.local, importedFiles: out.importedFiles, backupName: out.backupName, safetySnapshotId: safety.id };
   } catch (e) {
     logErr('从快照恢复提交记录失败', e);
     return { ok: false, status: 500, error: '恢复提交记录失败；恢复前的完整状态已保存在安全快照 ' + safety.id + ' 中。', safetySnapshotId: safety.id };
   }
+}
+function restoreSnapshot(id, currentLocal){
+  return withHistoryLock(() => restoreSnapshotLocked(id, currentLocal));
 }
 
 function route(req, res) {
@@ -1772,20 +1928,25 @@ function route(req, res) {
   if (req.method === 'POST' && p === '/api/snapshots') {
     readJsonBody(req, res, SNAPSHOT_LOCAL_MAX, obj => {
       if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { sendJson(res, 400, { ok: false, error: '快照请求格式无效。' }); return; }
-      try { const snapshot = createSnapshot(obj.local, obj.reason); sendJson(res, 200, { ok: true, snapshot }); }
-      catch (e) {
-        if (e && e.status) sendJson(res, e.status, { ok: false, error: e.message });
-        else { logErr('创建本地快照失败', e); sendJson(res, 500, { ok: false, error: '创建快照失败，请稍后重试；详情已记录到本机日志。' }); }
-      }
+      createSnapshot(obj.local, obj.reason)
+        .then(snapshot => sendJson(res, 200, { ok: true, snapshot }))
+        .catch(e => {
+          const status = e && (e.status || (e.code === 'OJ_HISTORY_BUSY' ? 503 : 0));
+          if (status) sendJson(res, status, { ok: false, error: e.message });
+          else { logErr('创建本地快照失败', e); sendJson(res, 500, { ok: false, error: '创建快照失败，请稍后重试；详情已记录到本机日志。' }); }
+        });
     }, '学习数据过大（上限 8 MB），无法创建自动快照。');
     return;
   }
   if (req.method === 'POST' && p === '/api/snapshots/restore') {
     readJsonBody(req, res, SNAPSHOT_LOCAL_MAX, obj => {
       if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { sendJson(res, 400, { ok: false, error: '恢复请求格式无效。' }); return; }
-      const result = restoreSnapshot(obj.id, obj.currentLocal);
-      if (!result.ok) { sendJson(res, result.status || 400, { ok: false, error: result.error, safetySnapshotId: result.safetySnapshotId }); return; }
-      sendJson(res, 200, result);
+      restoreSnapshot(obj.id, obj.currentLocal)
+        .then(result => {
+          if (!result.ok) { sendJson(res, result.status || 400, { ok: false, error: result.error, safetySnapshotId: result.safetySnapshotId }); return; }
+          sendJson(res, 200, result);
+        })
+        .catch(e => sendJson(res, e && (e.status || (e.code === 'OJ_HISTORY_BUSY' ? 503 : 500)), { ok: false, error: e && e.status ? e.message : '恢复快照失败，请稍后重试。' }));
     }, '当前学习数据过大（上限 8 MB），无法创建恢复前安全快照。');
     return;
   }
@@ -1794,13 +1955,27 @@ function route(req, res) {
       const v = validateSubmissionsArchive(obj);
       if (!v.ok) { sendJson(res, 400, { ok: false, error: v.error }); return; }
       try {
-        const result = importSubmissionsArchive(v.files);
-        sendJson(res, 200, result);
+        importSubmissionsArchive(v.files)
+          .then(result => sendJson(res, 200, result))
+          .catch(e => sendJson(res, e && (e.status || (e.code === 'OJ_HISTORY_BUSY' ? 503 : 500)), { ok: false, error: e && e.status ? e.message : '导入提交记录失败，请稍后重试；详情已记录到本机日志。' }));
       } catch (e) {
         logErr('导入完整学习档案失败', e);
         sendJson(res, 500, { ok: false, error: '导入提交记录失败，请稍后重试；详情已记录到本机日志。' });
       }
     }, '档案文件过大（上限 64 MB），请确认选择的是工作台导出的完整学习档案。');
+    return;
+  }
+  if (req.method === 'POST' && p === '/api/archive/submissions/rollback') {
+    readJsonBody(req, res, 4096, obj => {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj) ||
+          typeof obj.backupName !== 'string') {
+        sendJson(res, 400, { ok: false, error: '回滚请求格式无效。' });
+        return;
+      }
+      rollbackImportedSubmissions(obj.backupName ?? null)
+        .then(result => sendJson(res, 200, result))
+        .catch(e => sendJson(res, e && e.status || 503, { ok: false, error: e && e.status ? e.message : '自动回滚失败，请使用恢复前安全快照手动恢复。' }));
+    });
     return;
   }
   if (req.method === 'POST' && /^\/api\/(?:submit|retest)\/[\w-]+$/.test(p)) {
@@ -1936,8 +2111,14 @@ function route(req, res) {
       return;
     }
     if (p === '/api/archive/submissions') {
-      const archive = buildSubmissionsArchive();
-      sendJson(res, archive.ok ? 200 : (archive.status || 500), archive);
+      buildSubmissionsArchive()
+        .then(archive => sendJson(res, archive.ok ? 200 : (archive.status || 500), archive))
+        .catch(error => {
+          logErr('导出完整学习档案失败', error);
+          const code = error && error.code ? error.code : '';
+          const message = code === 'OJ_HISTORY_BUSY' ? error.message : '读取提交记录失败' + (code ? '（' + code + '）' : '') + '，无法导出完整档案。';
+          sendJson(res, 503, { ok: false, error: message });
+        });
       return;
     }    if (p === '/api/update/status') {
       sendJson(res, 200, selfUpdatePublic());
@@ -1968,8 +2149,9 @@ function route(req, res) {
       return;
     }
     if (p === '/api/snapshots') {
-      try { sendJson(res, 200, { ok: true, snapshots: listSnapshots(), policy: { max: SNAPSHOT_MAX, intervalMinutes: 5, maxAgeMinutes: 30 } }); }
-      catch (e) { logErr('读取本地快照列表失败', e); sendJson(res, 500, { ok: false, error: '读取本地快照列表失败，请稍后重试。' }); }
+      withHistoryLock(() => listSnapshots())
+        .then(snapshots => sendJson(res, 200, { ok: true, snapshots, policy: { max: SNAPSHOT_MAX, intervalMinutes: 5, maxAgeMinutes: 30 } }))
+        .catch(e => { logErr('读取本地快照列表失败', e); sendJson(res, e && e.code === 'OJ_HISTORY_BUSY' ? 503 : 500, { ok: false, error: '读取本地快照列表失败，请稍后重试。' }); });
       return;
     }
     if (p === '/api/problems') {
@@ -2045,9 +2227,11 @@ function route(req, res) {
         sendJson(res, 400, { error: '请刷新页面，通过提交编号查看该记录。' });
         return;
       }
-      // 默认返回轻量 brief；只有显式 ?full=1 才返回带源码的全量列表，避免误拉几十 MB。
+      // 默认返回轻量 brief；学习报告用 report=1 只取最近未通过代码（最多 1800 字）。
+      // 显式 ?full=1 仍保留完整列表，兼容已有调用方。
       const full = url.searchParams.get('full') === '1';
-      sendJson(res, 200, full ? records : records.map(briefRec));
+      const report = url.searchParams.get('report') === '1';
+      sendJson(res, 200, report ? reportHistory(records) : full ? records : records.map(briefRec));
       return;
     }
     if (p === '/api/stats') {

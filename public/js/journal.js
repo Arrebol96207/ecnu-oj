@@ -579,6 +579,10 @@
     lines.push('> 日志记录时间是 ' + (agg.firstT ? fmtTime(agg.firstT) : '（暂无记录）') + ' 至 ' + (agg.lastT ? fmtTime(agg.lastT) : '（暂无记录）') + '。日志是过程记录，开始记录之前的提交仍计入「累计提交」，但不会出现在「日志内」统计里。');
     lines.push('> 复现/更新方式：工作台「学习日志」页 → 复制或导出学习报告。本文件' + (compact ? '为精简模式，只含最多 ' + maxEvents + ' 条关键过程事件；原始 JSON 含全部 ' + agg.total + ' 条记录' : '包含最近 ' + Math.min(agg.total, MAX_REPORT_EVENTS) + ' 条过程日志；原始 JSON 含全部 ' + agg.total + ' 条（上限 ' + MAX_EVENTS + '），并含逐题证据表') + '。');
     lines.push('> 隐私提醒：报告包含你的学习记录' + (includeCode ? '与最近未通过提交的代码片段' : '（未包含未通过代码）') + '，请自行决定是否分享或上传给外部 AI。', '');
+    const historyErrors = data.historyErrors && typeof data.historyErrors === 'object' ? data.historyErrors : {};
+    if (Object.keys(historyErrors).length) {
+      lines.push('> ⚠️ 数据完整性提示：有 ' + Object.keys(historyErrors).length + ' 道题的提交历史未能读取，本报告标记为不完整。请恢复服务后重试导出。', '');
+    }
     lines.push('## 使用说明（给 AI）', '', REPORT_PROMPT, '');
 
     lines.push('## 一、学习概况', '');
@@ -668,7 +672,7 @@
           const rec = latestFailed(histories[r.id]);
           if (!rec || typeof rec.code !== 'string' || !rec.code.trim()) continue;
           let code = rec.code;
-          let truncated = false;
+          let truncated = rec.code_truncated === true;
           if (code.length > MAX_CODE_CHARS) { code = code.slice(0, MAX_CODE_CHARS); truncated = true; }
           codeBlocks.push('### ' + r.id + ' ' + r.title + ' · 最近未通过：' + (rec.verdict || '—') + ' · ' + fmtTime(rec.time));
           codeBlocks.push('```cpp', code, '```');
@@ -747,12 +751,22 @@
     const out = {};
     for (const [id, records] of Object.entries(histories)) {
       if (!Array.isArray(records)) continue;
-      out[id] = records.map(rec => {
-        if (!rec || typeof rec !== 'object') return rec;
-        if (includeCode) return rec;
-        const { code, ...rest } = rec;
-        return rest;
-      });
+      if (includeCode) {
+        // 报告只需要与 Markdown 一致的“每题最近一次未通过代码”。
+        // 不能把所有 AC 与旧失败源码原样打进 JSON，避免隐私和体积失控。
+        const latest = latestFailed(records);
+        if (!latest) { out[id] = []; continue; }
+        const { code, ...rest } = latest;
+        const codeText = typeof code === 'string' ? code.slice(0, MAX_CODE_CHARS) : '';
+        const truncated = latest.code_truncated === true || (typeof code === 'string' && code.length > MAX_CODE_CHARS);
+        out[id] = [{ ...rest, code: codeText, ...(truncated ? { code_truncated: true } : {}) }];
+      } else {
+        out[id] = records.map(rec => {
+          if (!rec || typeof rec !== 'object') return rec;
+          const { code, ...rest } = rec;
+          return rest;
+        });
+      }
     }
     return out;
   }
@@ -764,7 +778,7 @@
     const histories = stripHistoryCode(data.histories || {}, includeCode);
     return {
       app: 'ecnu-oj', kind: 'study-report', version: 3, reportMode: mode, exportedAt: new Date(model.exportedAt).toISOString(), appVersion: model.appVersion,
-      privacyNote: '本文件由本机浏览器学习日志、判题记录与本地打卡生成，包含个人学习数据' + (includeCode ? '及最近未通过提交的代码' : '，未包含代码') + '，请谨慎分享。',
+      privacyNote: '本文件由本机浏览器学习日志、判题记录与本地打卡生成，包含个人学习数据' + (includeCode ? '及每题最近一次未通过提交的代码片段（每题最多 ' + MAX_CODE_CHARS + ' 字符）' : '，未包含代码') + '，请谨慎分享。',
       reportPrompt: REPORT_PROMPT,
       reportQuestions: REPORT_QUESTIONS,
       overview: model.overview,
@@ -780,7 +794,9 @@
       planSummary: model.planSummary,
       activePlan: model.activePlan,
       mockHistory: model.mockHistory,
-      histories
+      histories,
+      historyErrors: data.historyErrors && typeof data.historyErrors === 'object' ? data.historyErrors : {},
+      incomplete: !!(data.historyErrors && Object.keys(data.historyErrors).length)
     };
   }
 

@@ -23,6 +23,7 @@ jobs:
       - name: 纯 Node 模块与接口测试（不依赖 g++ / Chrome）
         shell: pwsh
         run: |
+          node --check desktop/build.mjs
           node tools/verify-workbench.mjs
           node tools/verify-journal.mjs
           node tools/verify-review.mjs
@@ -36,6 +37,14 @@ jobs:
           node tools/verify-skills.mjs
           node tools/verify-acwing.mjs
           node tools/verify-route-acw.mjs
+          node tools/verify-snapshots.mjs
+          node tools/verify-archive-hardening.mjs
+          node tools/verify-code-intelligence.mjs
+          node tools/verify-render.mjs
+          node tools/verify-links.mjs
+          node tools/verify-templates.mjs
+          node tools/verify-launcher.mjs
+          node tools/verify-concurrent-history.mjs
           node --test --test-reporter=spec tools/verify-browser-modules.mjs
 
       - name: 安装构建期依赖 postject
@@ -48,6 +57,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: portable-exe
-          path: desktop/dist/*.exe
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.exe.sha256
           if-no-files-found: error
           retention-days: 7

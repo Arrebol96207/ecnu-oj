@@ -48,6 +48,7 @@ if ($context.project -ne $oj -or (Split-Path $oj -Leaf) -ne 'project' -or
 $ErrorActionPreference = "Continue"
 Set-Location -LiteralPath $oj
 $fail = 0
+$incomplete = 0
 $base = $context.base
 $webModules = @("problem-navigation.js", "problem-notes.js", "edit-versions.js", "study-backup.js", "editor-lines.js", "code-highlight.js", "code-complete.js", "snapshot-client.js", "output-compare.js")
 
@@ -75,6 +76,9 @@ Invoke-CheckNode (Join-Path $PSScriptRoot "verify-code-intelligence.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-snapshots.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-archive-hardening.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
 Write-Output ""
@@ -173,8 +177,16 @@ Write-Output "════════ 2.5/7 独立实现验证（expected 自�
 # 实测：把某题 expected 改错 1，这里立刻报 1/12 不一致并退出码 1。
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-independent.mjs")
 # 退出码约定：0=全一致、1=有答案不一致、2=**只有超时**（没验成，机器忙）。
-# 2 不算失败，因为超时不是「答案不对」——但也不当成功，明确报出来让人知道有一块没验。
-if ($LASTEXITCODE -ne 0) { $fail++ }
+# 2 不算失败，因为超时不是「答案不对」——但也不当成功，明确标成 incomplete，让人知道有一块没验。
+$independentExit = $LASTEXITCODE
+if ($independentExit -eq 1) {
+    $fail++
+} elseif ($independentExit -eq 2) {
+    $incomplete++
+    Write-Output "  · 独立实现验证          incomplete：有用例重跑后仍超时，答案未被判定错误"
+} elseif ($independentExit -ne 0) {
+    $fail++
+}
 
 }
 
@@ -533,7 +545,8 @@ try {
       } catch { Start-Sleep -Milliseconds 600 }
     }
     if (-not $pchWritable) {
-      Write-Output "  · 坏预编译头会重建        跳过：PCH 正被其他编译任务占用（并发跑 mutate-test / verify-independent 时会出现）"
+       $incomplete++
+       Write-Output "  · 坏预编译头会重建        incomplete：PCH 正被其他编译任务占用（并发跑 mutate-test / verify-independent 时会出现）"
     } else {
     $r1 = & $prun (& $mk 2)
     $droppedPch = -not (Test-Path $pchGch)
@@ -1318,7 +1331,7 @@ Write-Output "════════ 6.55/7 文档与实现一致性 ═══
 # 文档就开始骗人（第 74 轮真的发生过：增量改文档留下了重复编号和过期数字）。
 $uiScript = Get-Content (Join-Path $PSScriptRoot "verify-ui.mjs") -Raw -Encoding UTF8
 $uiDoc = Get-Content (Join-Path $oj "README.md") -Raw -Encoding UTF8
-$m1 = [regex]::Match($uiScript, 'VUI_EXPECT\s*\|\|\s*(\d+)')
+$m1 = [regex]::Match($uiScript, '(?:const\s+VUI_EXPECT\s*=|VUI_EXPECT\s*\|\|)\s*(\d+)')
 $m2 = [regex]::Match($uiDoc, '现在是\s*(\d+)\s*项')
 if ($m1.Success -and $m2.Success) {
     $realN = [int]$m1.Groups[1].Value; $docN = [int]$m2.Groups[1].Value
@@ -1415,7 +1428,15 @@ if ($WithUI) {
 if ($WithMutation) {
     Write-Output "════════ 7/7 变异测试（验证测试数据强度）════════"
     & (Join-Path $PSScriptRoot "mutate-test.ps1")
-    if ($LASTEXITCODE -ne 0) { $fail++ }
+    $mutationExit = $LASTEXITCODE
+    if ($mutationExit -eq 1) {
+        $fail++
+    } elseif ($mutationExit -eq 2) {
+        $incomplete++
+        Write-Output "  · 变异测试              incomplete：没有足够的可测试变异体，结果不能当作通过"
+    } elseif ($mutationExit -ne 0) {
+        $fail++
+    }
 }
 if (-not $Quick) {
 # ═══ 兜底清扫：自检自己的产物 ═══
@@ -1453,6 +1474,7 @@ if ($WithUI -and $uiSkipped -gt 0) {
     Write-Output "· 注意：有 $uiSkipped 个 UI 视口因 headless Chrome 没起来而**没验成**（不是不通过）。机器空闲时重跑即可确认。"
 }
 if ($fail -gt 0) { Write-Output "自检结束：$fail 项失败 ✗"; exit 1 }
+if ($incomplete -gt 0) { Write-Output "自检结束：$incomplete 项 incomplete（未完成，需重跑）·"; exit 2 }
 if ($Quick) { Write-Output "快速自检结束：全部通过 ✓" }
 else { Write-Output "自检结束：全部通过 ✓" }
 exit 0

@@ -48,10 +48,6 @@ body{padding-left:var(--rail-w)}
   .rail-tools{gap:6px}
   .quick-key{margin-left:0}
 }
-@media (max-width:620px){
-  nav.tabs{margin:0 2px;gap:0}
-  nav.tabs button{padding:0 8px;font-size:13px}
-}
 @media (max-width:400px){
   nav.tabs button{padding:0 6px;font-size:12px}
 }
@@ -991,6 +987,8 @@ nav.tabs button.on::after{display:none}
 .nav-more-menu button.on{background:var(--accent-soft);color:var(--accent);font-weight:650}
 .nav-more-menu .nav-ico{display:none}
 .nav-more-menu button.on::after{display:none}
+/* 主入口在移动端“更多”里的副本；宽屏和桌面侧栏只显示原按钮。 */
+.nav-more-menu .nav-mobile-tab{display:none}
 
 @media (min-width:1180px){
   header{padding:20px 12px 14px;border-right:1px solid var(--line);border-bottom:0;background:var(--head-bg);color:var(--head-ink);width:var(--rail-w);overflow-y:auto}
@@ -1535,6 +1533,15 @@ html[data-theme="dark"] .wb-acw-head .wb-acw-plan-total b{color:var(--accent)}
   .nav-more{position:relative;flex:none}
   .nav-more-toggle{height:100%;padding:0 11px;border-radius:9px;font-size:13px}
   .nav-more-menu{position:fixed;top:calc(var(--nav-height) - 6px);right:12px;left:auto;width:196px}
+  /* 320px 左右只保留当前页和“更多”；“更多”菜单里包含全部 11 个页面，不能丢主入口。 */
+  nav.tabs{overflow:visible;gap:0;margin:0;justify-content:flex-end}
+  nav.tabs>button:not(.on){display:none}
+  nav.tabs>button.on{display:flex;flex:1 1 auto;min-width:0;justify-content:center;padding:0 8px}
+  nav.tabs>.nav-more{display:block;flex:none;margin:0}
+  nav.tabs>.nav-more .nav-more-toggle{display:flex;align-items:center;justify-content:center;gap:4px;min-width:42px;padding:0 10px}
+  .nav-more-menu .nav-mobile-tab{display:flex}
+  header .rail-foot .quick-key{display:flex;width:36px;height:36px;padding:0;justify-content:center;align-items:center}
+  header .rail-foot .quick-key>span:not(.magnifier),header .rail-foot .quick-key kbd{display:none}
   #mockBadge{grid-column:1 / -1;grid-row:3;width:100%;margin:2px 0 4px;order:0;line-height:18px;padding:3px 0;border-radius:6px;text-align:center;font-size:12px}
   .skip-link:focus{top:8px}
   .wb-home-title{font-size:24px}

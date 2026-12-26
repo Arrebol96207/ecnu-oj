@@ -2,6 +2,7 @@
   'use strict';
 
   const POLICY = { max: 20, intervalMs: 5 * 60 * 1000, maxAgeMs: 30 * 60 * 1000, staleMs: 24 * 60 * 60 * 1000 };
+  const FINGERPRINT_META_KEY = 'oj:snapshot-fingerprint-v1';
   const REASON_LABEL = {
     auto: '自动', startup: '启动', interval: '定时', 'after-submit': '提交后', visibility: '离开前',
     manual: '手动', 'pre-restore': '恢复前', import: '导入后'
@@ -25,6 +26,27 @@
       hash = Math.imul(hash, 16777619) >>> 0;
     }
     return 'fp-' + hash.toString(16).padStart(8, '0') + '-' + text.length.toString(36);
+  }
+
+  function readFingerprintMeta(storage) {
+    try {
+      if (!storage) return null;
+      const value = JSON.parse(storage.getItem(FINGERPRINT_META_KEY) || 'null');
+      if (!value || value.version !== 1 || typeof value.id !== 'string' || !value.id ||
+          typeof value.fingerprint !== 'string' || !value.fingerprint || typeof value.createdAt !== 'string' ||
+          !Number.isFinite(Date.parse(value.createdAt))) return null;
+      return { version: 1, id: value.id, fingerprint: value.fingerprint, createdAt: value.createdAt };
+    } catch { return null; }
+  }
+
+  function writeFingerprintMeta(storage, meta) {
+    try {
+      if (!storage || !meta || typeof meta.id !== 'string' || !meta.id || typeof meta.fingerprint !== 'string' || !meta.fingerprint) return false;
+      const createdAt = typeof meta.createdAt === 'string' ? meta.createdAt : new Date().toISOString();
+      if (!Number.isFinite(Date.parse(createdAt))) return false;
+      storage.setItem(FINGERPRINT_META_KEY, JSON.stringify({ version: 1, id: meta.id, fingerprint: meta.fingerprint, createdAt }));
+      return true;
+    } catch { return false; }
   }
 
   function shouldSnapshot(state) {
@@ -100,14 +122,14 @@
       : '还没有自动快照，点击「立即创建快照」开始保护。';
     let html = '<section class="wb-snapshot-panel" id="wb-snapshot-panel" aria-labelledby="wb-snapshot-title">' +
       '<div class="wb-snapshot-head"><div><h3 id="wb-snapshot-title">自动快照 <span class="wb-snapshot-tag">本机数据目录</span></h3>' +
-      '<p class="wb-snapshot-sub">有变化时每 5 分钟自动保存一份完整快照（学习数据 + 提交记录），轮转保留最近 20 份；只保存在本机 snapshots/ 目录，不上传网络。</p></div>' +
+      '<p class="wb-snapshot-sub">有变化时每 5 分钟自动保存一份完整快照（学习数据 + 提交记录），当前显示全部 ' + snapshots.length + ' 份，最多保留 20 份；只保存在本机 snapshots/ 目录，不上传网络。</p></div>' +
       '<span class="wb-snapshot-health ' + h.level + '" id="wb-snapshot-health">' + esc(h.label) + '</span></div>' +
       '<div class="wb-snapshot-actions"><button type="button" class="primary" id="wb-snapshot-create" onclick="wbSnapshotCreate(\'manual\')"' + (busy ? ' disabled' : '') + '>' + (busy ? '正在处理…' : '立即创建快照') + '</button>' +
       '<button type="button" class="tchip" id="wb-snapshot-refresh" onclick="wbSnapshotRefresh()"' + (busy ? ' disabled' : '') + '>刷新列表</button>' +
-      '<span class="wb-snapshot-status" id="wb-snapshot-status" role="status" aria-live="polite">' + esc(error ? '提示：' + error : (status || fallback)) + '</span></div>';
+     '<span class="wb-snapshot-status" id="wb-snapshot-status" role="' + (error ? 'alert' : 'status') + '" aria-live="' + (error ? 'assertive' : 'polite') + '">' + esc(error ? '自动快照失败：' + error : (status || fallback)) + '</span></div>';
     html += '<ol class="wb-snapshot-list" id="wb-snapshot-list">';
     if (!snapshots.length) html += '<li class="wb-snapshot-empty">还没有快照。创建后会出现在这里，可一键恢复。</li>';
-    for (const s of snapshots.slice(0, 10)) {
+    for (const s of snapshots.slice(0, POLICY.max)) {
       html += '<li class="wb-snapshot-item"><div class="wb-snapshot-main"><span class="wb-snapshot-reason r-' + esc(s.reason || 'auto') + '">' + esc(reasonLabel(s.reason)) + '</span>' +
         '<strong>' + esc(formatLocal(s.createdAt)) + '</strong><span class="wb-snapshot-age">' + esc(formatAge(now - Date.parse(s.createdAt))) + '</span>' +
         '<span class="wb-snapshot-meta">' + esc(formatBytes(s.bytes)) + ' · ' + Number(s.submissionFiles) + ' 个提交文件 · ' + Number(s.localItems) + ' 项学习数据</span></div>' +
@@ -116,7 +138,7 @@
     return html + '</ol></section>';
   }
 
-  const api = { POLICY, stableStringify, fingerprint, shouldSnapshot, formatAge, formatBytes, formatLocal, reasonLabel, health, renderPanel, esc };
+  const api = { POLICY, FINGERPRINT_META_KEY, stableStringify, fingerprint, readFingerprintMeta, writeFingerprintMeta, shouldSnapshot, formatAge, formatBytes, formatLocal, reasonLabel, health, renderPanel, esc };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.OJSnapshotClient = api;
 })();

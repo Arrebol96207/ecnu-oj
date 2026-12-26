@@ -814,6 +814,23 @@ describe('笔记与草稿的保存版本', () => {
     assert.equal(editor.read('draft-a').current.text, '// 旧格式备份');
     assert.deepEqual(editor.read('draft-a').versions, []);
   });
+
+  test('完整替换恢复会清掉目标快照不存在的学习键和旧版本', () => {
+    const source = editFixture({'note-a':'快照里的笔记', theme:'dark'});
+    const payload = studyBackup.createStudyBackup(() => source.storage, now).exportFile().text;
+    const target = editFixture({
+      'note-a':'当前笔记', 'note-z':'恢复后不应残留', theme:'light',
+      linkDone: JSON.stringify({old:true}), 'linkDone:old':'1',
+      [editVersions.versionKey('note-a', 'old')]: JSON.stringify({text:'旧版本', savedAt:1, replaces:[]})
+    });
+    const backup = studyBackup.createStudyBackup(() => target.storage, now);
+    assert.equal(backup.importText(payload, () => true, action => action(), {replace:true}) > 0, true);
+    assert.equal(target.storage.getItem('note-z'), null);
+    assert.equal(target.storage.getItem('linkDone:old'), null);
+    assert.equal(target.storage.getItem(editVersions.versionKey('note-a', 'old')), null);
+    assert.equal(target.storage.getItem('theme'), 'dark');
+    assert.equal(target.create().open('note-a').text, '快照里的笔记');
+  });
 });
 
 

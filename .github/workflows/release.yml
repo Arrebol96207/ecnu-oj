@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的版本标签，例如 v6.10.1'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 核对标签与全部版本来源
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "版本标签格式无效：$tag" }
+          $version = $tag.Substring(1)
+          $root = Get-Content package.json -Raw | ConvertFrom-Json
+          $desktop = Get-Content desktop/package.json -Raw | ConvertFrom-Json
+          $lock = Get-Content desktop/package-lock.json -Raw | ConvertFrom-Json
+          $html = Get-Content public/index.html -Raw
+          if ($root.version -ne $version -or $desktop.version -ne $version -or $lock.version -ne $version -or $html -notmatch "const APP_VERSION = '$version'" ) {
+            throw "标签 $tag 与 package / lock / 页面版本不一致"
+          }
+
+      - name: 安装构建期依赖
+        run: npm ci --prefix desktop --no-audit --no-fund
+
+      - name: 构建便携 EXE 与 SHA256
+        run: node desktop/build.mjs
+
+      - name: 生成源码归档
+        shell: pwsh
+        run: Compress-Archive -Path .\* -DestinationPath .\release-source-$env:RELEASE_TAG.zip -Force -CompressionLevel Optimal
+
+      - name: 创建 GitHub Release 并上传资产
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            desktop/dist/*.exe
+            desktop/dist/*.exe.sha256
+            release-source-${{ env.RELEASE_TAG }}.zip

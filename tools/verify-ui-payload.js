@@ -4442,5 +4442,41 @@
   }
   ck('窄屏顶栏不溢出', headerOk, headerDetail);
 
+  // ⑰ 窄屏导航不仅不能溢出，还必须能从可见的“更多”菜单到达全部 11 个页面。
+  let navReachOk = true, navReachDetail = '宽屏跳过';
+  if (window.matchMedia('(max-width:620px)').matches) {
+    const allTabs = ['home', 'oj', 'acwing', 'skills', 'wrong', 'journal', 'plan', 'templates', 'mock', 'stats', 'links'];
+    const primaryTabs = ['home', 'oj', 'acwing', 'skills', 'wrong', 'journal'];
+    const navMore = document.getElementById('nav-more');
+    const summary = document.getElementById('nav-more-toggle');
+    const failures = [];
+    try {
+      switchTab('home');
+      await waitUntil(() => document.body.dataset.tab === 'home');
+      for (const tab of allTabs) {
+        navMore.open = true;
+        await waitUntil(() => navMore.open);
+        const target = primaryTabs.includes(tab)
+          ? navMore.querySelector('.nav-more-menu [data-mobile-tab="' + tab + '"]')
+          : document.getElementById('tab-' + tab);
+        if (!target || !target.getClientRects().length) { failures.push(tab + ':菜单不可见'); navMore.open = false; continue; }
+        target.click();
+        const switched = await waitUntil(() => document.body.dataset.tab === tab &&
+          !document.getElementById('view-' + tab).classList.contains('hidden') &&
+          (target.classList.contains('on') || target.getAttribute('aria-current') === 'page'));
+        if (!switched) failures.push(tab + ':切换失败');
+        await new Promise(resolve => setTimeout(resolve, 30));
+      }
+      navMore.open = true;
+      summary.focus();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', bubbles:true }));
+      if (navMore.open || document.activeElement !== summary) failures.push('Esc未关闭或焦点未归还');
+      navReachOk = failures.length === 0;
+      navReachDetail = failures.length ? failures.join('、') : allTabs.length + ' 个入口可达，Esc 正常';
+    } catch (e) { navReachOk = false; navReachDetail = 'ERR ' + e.message; }
+    finally { navMore.open = false; switchTab('home'); }
+  }
+  ck('窄屏全部导航入口可达', navReachOk, navReachDetail);
+
   return JSON.stringify({ checks, uncaught });
 })

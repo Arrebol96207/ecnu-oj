@@ -43,7 +43,7 @@ node --test --test-reporter=spec tools/verify-browser-modules.mjs
 # PowerShell 7
 pwsh -NoProfile -File tools/selfcheck.ps1 -Quick   # 模块、数据、判题冒烟等（不需要 Chrome）
 pwsh -NoProfile -File tools/selfcheck.ps1           # 全量（含独立实现交叉验证）
-node tools/verify-ui.mjs                            # 144 项真实 Chrome 回归（需要 Chrome 与 g++）
+node tools/verify-ui.mjs                            # 154 项真实 Chrome 回归（需要 Chrome 与 g++）
 ```
 
 说明：
@@ -74,4 +74,4 @@ npm run build      # 需 Node 24 + csc.exe；产物在 desktop/dist/
 
 ## CI
 
-`.github/workflows/ci.yml` 在 `windows-latest` 上运行无 g++ 依赖的模块与接口测试，并实际构建 EXE 作为工件。依赖 Chrome / g++ 的 144 项 UI 回归与全量自检仍在本地/发版前运行。
+`.github/workflows/ci.yml` 在 `windows-latest` 上运行无 g++ 依赖的模块与接口测试，并实际构建 EXE 作为工件。依赖 Chrome / g++ 的 154 项 UI 回归与全量自检仍在本地/发版前运行。

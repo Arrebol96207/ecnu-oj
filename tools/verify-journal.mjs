@@ -147,7 +147,7 @@ test('学习报告（Markdown）：包含给 AI 的任务、概况、能力地�
   assert.match(noCode, /未勾选「包含最近未通过代码」/);
 });
 
-test('代码截断到 1800 字；JSON 导出在未勾选时去掉 code 字段', () => {
+test('代码截断到 1800 字；JSON 只保留最近未通过代码或去掉 code 字段', () => {
   const s = memoryStorage();
   J.add(s, 'submit', { id: '2020a1', verdict: 'WA' }, T0);
   const big = 'x'.repeat(2500);
@@ -161,7 +161,12 @@ test('代码截断到 1800 字；JSON 导出在未勾选时去掉 code 字段', 
   assert.equal('code' in jNo.histories['2020a1'][0], false);
   assert.match(jNo.privacyNote, /未包含代码/);
   const jYes = J.buildJson({ ...data, includeCode: true });
-  assert.equal(jYes.histories['2020a1'][0].code.length, 2500);
+  assert.equal(jYes.histories['2020a1'][0].code.length, 1800);
+  const projected = { ...data, histories: { '2020a1': [{ verdict: 'WA', time: T0, code: 'y'.repeat(1800), code_truncated: true }] } };
+  const mdProjected = J.buildMarkdown(projected);
+  assert.ok(mdProjected.includes('y'.repeat(1800)));
+  assert.match(mdProjected, /已截断/);
+  assert.equal(J.buildJson(projected).histories['2020a1'][0].code_truncated, true);
   assert.equal(jYes.reportPrompt, J.REPORT_PROMPT);
   assert.equal(jYes.kind, 'study-report');
   assert.deepEqual(jYes.reportQuestions, J.REPORT_QUESTIONS);
@@ -247,6 +252,8 @@ test('index.html 已接入日志：脚本、入口、视图、记录钩子、导
   for (const marker of ['id="journal-include-code"', 'wbJournalCopy()', "wbJournalExport(\\'md\\')", "wbJournalExport(\\'json\\')", 'wbJournalClear()']) {
     assert.ok(journalJs.includes(marker), 'journal.js 缺少按钮：' + marker);
   }
+  assert.ok(indexHtml.includes("(needCode ? '?report=1' : '?brief=1')"), '报告取数应使用轻量 report 投影');
+  assert.ok(!indexHtml.includes('?full=1'), '报告构建不应再请求全部源码');
 });
 
 test('近 12 周热力图：周一起始、自然日分桶、未来格为 null、level 分档与非法事件过滤', () => {

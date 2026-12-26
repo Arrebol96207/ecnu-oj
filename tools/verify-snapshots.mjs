@@ -1,4 +1,4 @@
-// tools/verify-snapshots.mjs —— v6.10.0 自动本地快照：服务端存储 / 轮转 / 恢复 / 安全边界
+// tools/verify-snapshots.mjs —— v6.10.1 自动本地快照：服务端存储 / 轮转 / 恢复 / 安全边界
 // 用法：node tools/verify-snapshots.mjs（使用独立 OJ_DATA_DIR，不碰真实数据）
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
