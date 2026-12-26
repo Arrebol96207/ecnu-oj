@@ -32,16 +32,7 @@ jobs:
       - name: 核对标签与全部版本来源
         shell: pwsh
         run: |
-          $tag = $env:RELEASE_TAG
-          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "版本标签格式无效：$tag" }
-          $version = $tag.Substring(1)
-          $root = Get-Content package.json -Raw | ConvertFrom-Json
-          $desktop = Get-Content desktop/package.json -Raw | ConvertFrom-Json
-          $lock = Get-Content desktop/package-lock.json -Raw | ConvertFrom-Json
-          $html = Get-Content public/index.html -Raw
-          if ($root.version -ne $version -or $desktop.version -ne $version -or $lock.version -ne $version -or $html -notmatch "const APP_VERSION = '$version'" ) {
-            throw "标签 $tag 与 package / lock / 页面版本不一致"
-          }
+          node tools/verify-release-version.mjs
 
       - name: 安装构建期依赖
         run: npm ci --prefix desktop --no-audit --no-fund
@@ -51,12 +42,13 @@ jobs:
 
       - name: 生成源码归档
         shell: pwsh
-        run: Compress-Archive -Path .\* -DestinationPath .\release-source-$env:RELEASE_TAG.zip -Force -CompressionLevel Optimal
+        run: git archive --format=zip "--output=release-source-$env:RELEASE_TAG.zip" HEAD
 
       - name: 创建 GitHub Release 并上传资产
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             desktop/dist/*.exe
             desktop/dist/*.exe.sha256
