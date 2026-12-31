@@ -61,8 +61,8 @@ npm install        # 只安装构建期依赖 postject（小包；不是运行�
 npm run build      # 需 Node 24 + csc.exe；产物在 desktop/dist/
 ```
 
-构建会把 `public / problems / server.js / safe-remove.js / problem-schema.js / ai-match.js / links.json / package.json / README / LICENSE` 打入 Node SEA 引擎，再用 C# 启动器压缩嵌入为单文件 EXE。`dist/`、`work/`、`node_modules/`、`.build-staging-*` 均被 `.gitignore` 排除。成功构建后按个人版、便携版和无后缀旧产物分组，每组只保留最近 3 份 EXE 与对应校验和，并清理 staging 与旧 `work/dist` 备份；若清理后仍有残留，构建会明确报错，不会静默成功。`work/` 可整个删除后重建，`dist/` 可按保留数量手工清理。成功发布后将根目录旧 EXE 替换为新构建并核对 SHA256。发布时上传 `desktop/dist/*.exe`、校验和与 `git archive` 源码 zip。
+构建会把 `public / problems / server.js / safe-remove.js / problem-schema.js / ai-match.js / links.json / problem-catalog.json / scripts-manifest.json / package.json / README / LICENSE` 打入 Node SEA 引擎，再用 C# 启动器压缩嵌入为单文件 EXE。个人版全部源码在 `personal/` 目录（含原始 60 天计划 HTML 与构建/验证脚本），运行 `node personal/build.mjs` 与 `node personal/verify-personal.mjs` 即可重建并验证，详见 `personal/README.md`。`dist/`、`work/`、`node_modules/`、`.build-staging-*`、`personal/stage/`、`personal/out/` 均被 `.gitignore` 排除。成功构建后按个人版、便携版和无后缀旧产物分组，每组只保留最近 3 份 EXE 与对应校验和，并清理 staging 与旧 `work/dist` 备份；若清理后仍有残留，构建会明确报错，不会静默成功。`work/` 可整个删除后重建，`dist/` 可按保留数量手工清理。成功发布后将根目录旧 EXE 替换为新构建并核对 SHA256。发布时上传 `desktop/dist/*.exe`、校验和与 `git archive` 源码 zip。
 
 ## CI
 
-`.github/workflows/ci.yml` 在 `windows-latest` 上运行 `npm test`（纯 Node 聚合验证），接着用 `verify-ui.mjs`、`verify-ai-ui.mjs` 跑真实 Chrome 行为回归，并实际构建 EXE 作为工件。依赖本机 `g++` 的完整自检仍在发版前运行。
+`.github/workflows/ci.yml` 在 `windows-latest` 上运行 `npm test`（聚合验证，含对拍生成器约束审计）、用 `verify-ui.mjs`、`verify-ai-ui.mjs`、`verify-stress-ui.mjs` 跑真实 Chrome 行为回归，并实际构建通用版与个人版 EXE、运行个人版验证后上传工件。依赖本机环境的完整 `selfcheck.ps1` 仍在发版前运行。

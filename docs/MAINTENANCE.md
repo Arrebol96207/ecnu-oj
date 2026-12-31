@@ -167,9 +167,9 @@
 - 构建、提交档案回滚、判题用例与更新缓存的清理统一使用不依赖 `fs.rmSync` 的显式递归删除，以避开 Node 24 在 Windows 上对含中文路径静默跳过删除的问题；成功构建会确认 staging 与旧 `work/dist` 备份均已消失，否则明确报错。
 - `desktop/.build-staging-*` 是失败或中断构建留下的临时目录，已被 `.gitignore` 忽略；超过 24 小时的残留目录会在下一次成功预检后自动清理。工作区的 `.local-backup/` 与个人数据目录属于用户资料，不在构建脚本的自动清理范围内；如要释放空间，先关闭工作台并确认备份/迁移需求，再只清理已确认不需要的旧快照或旧备份。
 
-## 个人版（60 天复试计划）维护（v6.25.0）
+## 个人版（60 天复试计划）维护（v6.26.0）
 
-- 个人版在 `.local-backup/personal-plan-build/` 中构建：原始 `华师复试60天学习计划.html` 作为同源 iframe 内嵌，`personal-plan-shell.js` 提供外壳与首页摘要卡，`personal-plan-enhancements.js` 注入执行台、复习槽位、自适应容量和补做队列。原始 HTML 不改写，构建时校验其 SHA256。
+- 个人版在仓库 `personal/` 目录中构建：原始 `华师复试60天学习计划.html` 作为同源 iframe 内嵌，`personal-plan-shell.js` 提供外壳与首页摘要卡，`personal-plan-enhancements.js` 注入执行台、复习槽位、自适应容量和补做队列。原始 HTML 不改写，构建时校验其 SHA256。
 - iframe 的 `render()` 会在每次切日、搜索、筛选、重置后重建任务 DOM；增强脚本包装该函数，并在微任务中重新装饰。若包装不可用，使用带防重入判定的 MutationObserver。装饰过程必须保持幂等，不抢搜索框焦点。
 - 重置会清空 iframe 的勾选与日复盘，同时清理 `META_KEY` 的 `review`、`doneAt`、`catchUp`；`outputs`、考试日期、负荷模式和容量设置保留。
 - 当天计划稳定：已完成任务继续留在执行台并计入已安排容量；强化模式下当天已生成的补做项也会保留。只有切换负荷模式、调整容量或进入下一天才重新规划。`deferred` / `skipped` 不占容量、不进今日任务行，但保留在 `meta.catchUp.items` 中供当天恢复。
@@ -202,14 +202,24 @@
 
 ## 对拍 / 压力测试中心维护（v6.25.0）
 
-- 对拍面板位于题目自测区域 `#runcard` 内的折叠卡片 `#stresscard`，样式使用工作台主题变量；窄屏自动变为两列/单列。用户输入只保存在页面内存草稿中，不新增 localStorage 键；保存反例仍走既有 `OJTestCases`（`customCases`）。
-- 纯函数内核与浏览器控制器同在 `public/js/stress-test.js`。Node 环境导出 `parseSeed` / `mulberry32` / `clampSettings` / `parseReferenceMethods` / `normalizeGeneratedOutput` / `caseName` / `compareOutputs` / `GENERATORS`；浏览器环境另挂 `wbStressStart`、`wbStressSaveCase`、`wbStressSyncProblem`、`wbStressLoadReference`、`wbStressSyncState`。
-- 运行流程：每轮由全局 seed 派生确定性 seed（`(seed + imul(round - 1, 2654435761)) >>> 0`），作为生成器 stdin 的 `seed\nround\n`；生成器输出统一换行为 LF 并保留一个结尾换行，即测试输入。随后依次用 `/api/run/:id` 编译运行参考代码与编辑器代码；生成器、参考代码和我的代码分别受现有编译/运行限制约束。输出比较复用 `OJOutput.outputMismatch`（行尾空白与文末空行容忍），并与判题语义一致。
+- 对拍面板位于题目自测区域 `#runcard` 内的折叠卡片 `#stresscard`，样式使用工作台主题变量；窄屏自动变为两列/单列。用户输入通过 `stressDrafts` 持久化（v6.26.0 起，已纳入学习备份白名单与校验）；保存反例仍走既有 `OJTestCases`（`customCases`）。
+- 纯函数内核与浏览器控制器同在 `public/js/stress-test.js`，内置生成器在 `public/js/stress-generators.js`，题面输入约束校验器在 `public/js/stress-validate.js`。Node 环境导出 `parseSeed` / `mulberry32` / `clampSettings` / `parseReferenceMethods` / `normalizeGeneratedOutput` / `caseName` / `compareOutputs` / `GENERATORS`；浏览器环境另挂 `wbStressStart`、`wbStressSaveCase`、`wbStressSyncProblem`、`wbStressLoadReference`、`wbStressSyncState`、`wbStressShrink`。
+- 运行流程：每轮由全局 seed 派生确定性 seed（`(seed + imul(round - 1, 2654435761)) >>> 0`），作为生成器 stdin 的 `seed\nround\n`；生成器输出统一换行为 LF 并保留一个结尾换行，即测试输入。随后并行用 `/api/run/:id` 编译运行参考代码与编辑器代码（v6.26.0 起）；生成器、参考代码和我的代码分别受现有编译/运行限制约束。输出比较复用 `OJOutput.outputMismatch`（行尾空白与文末空行容忍），并与判题语义一致。
 - 首个输出不一致或“我的代码”非零退出/TLE 即停止并展示反例；参考/生成器编译或运行失败、生成器输出为空、超过 `最大输入字符`、或任一输出被现有捕获上限截断时终止并给出原因。对拍不调用 `/api/submit`、`/api/retest`，不写提交历史；`verify-stress-ui.mjs` 通过历史接口验证记录数不变。
-- “暂停/继续”在轮次边界生效：正在编译运行的一轮完成后停在下一轮前；“停止”在正在进行的请求返回后取消后续轮次，并显示已完成轮数。按钮禁用状态由 `syncState()` 统一更新，`syncProblemActions()` 与 `refreshRefLock()` 会调用 `wbStressSyncState()` 同步模考锁定。
+- “暂停/继续”和“停止”通过 `AbortController` 立即中断当前请求，并在轮次边界等待/取消（v6.26.0 起；被暂停的当前轮在继续后会重新运行）；按钮禁用状态由 `syncState()` 统一更新，`syncProblemActions()` 与 `refreshRefLock()` 会调用 `wbStressSyncState()` 同步模考锁定。
 - 模考进行中或结束后（`getMock()` / `endedMockEditor()`）对拍开始按钮禁用、参考代码清空、方法选择列表只留手动项；切回练习或结束模考后恢复该题草稿并重新从 `/api/ref/:id` 载入参考实现。切题会取消正在运行的对拍、保存当前草稿、载入新题生成器模板并清空上一题反例。
-- 内置生成器覆盖全部 35 道真题（键为题目 id）加 `generic` 通用模板，均为符合题面数据范围的小规模确定性随机输入；`generic` 仅作自定义起点。新增题目时应在 `GENERATORS` 中补充对应模板，`verify-stress-test.mjs` 会检查题目覆盖与生成器仅依赖 seed。
-- 回归：`node tools/verify-stress-test.mjs`（15 项纯函数/接线/生成器静态检查）；`node tools/verify-stress-ui.mjs`（真实 Chrome 16 项：自动载入参考代码、错误代码反例与首处差异、保存/重复保存用例本、正确代码跑满轮次、暂停后轮数不变、继续、停止、生成器超限与编译失败、自定义参考代码、切题草稿、模考锁定与解锁）。`verify-stress-ui.mjs` 不纳入 `npm test` 聚合套件，需本机 Chrome 单独运行。
+- 内置生成器覆盖全部 35 道真题（键为题目 id）加 `generic` 通用模板，按轮次循环 4 种模式（小 / 中 / 大 / 边界极值），均为符合题面数据范围的确定性输入；`generic` 仅作自定义起点。新增题目时应在 `stress-generators.js` 中补充对应模板，并在 `stress-validate.js` 中补约束校验器；`verify-stress-generators.mjs` 会真实编译并校验约束。
+- 回归：`node tools/verify-stress-test.mjs`（15 项纯函数/接线/生成器静态检查）；`node tools/verify-stress-ui.mjs`（真实 Chrome 18 项：自动载入参考代码、错误代码反例与首处差异、保存/重复保存用例本、反例缩小、正确代码跑满轮次、暂停/继续、停止、生成器超限与编译失败、自定义参考代码、切题草稿、模考锁定与解锁、刷新后草稿恢复）。`verify-stress-ui.mjs` 不纳入 `npm test` 聚合套件，需本机 Chrome 单独运行（已接入 CI 与 `selfcheck.ps1 -WithUI`）。
+
+## v6.26.0 发布可追溯性与工程升级
+
+- 个人版源码已全部纳入仓库 `personal/`：`华师复试60天学习计划.html`、`build.mjs`、`extract-plan.mjs`、外壳/增强/报告补丁脚本与验证脚本；`.gitignore` 忽略 `personal/stage/`、`personal/out/` 与 `personal/build-info.json`。新机器执行 `npm ci --prefix desktop` 后运行 `node personal/build.mjs` 即可重建个人版 EXE。CI 在通用版之后构建并验证个人版，同时上传两个工件。
+- `problem-catalog.json` 保存每道题的 `size`、`sha256` 与元数据（标题/套卷/标签/难度/时限/测试组数）。服务端 `readCatalog()` 用分块 SHA256 校验文件后直接返回轻量目录，只把元数据放进 `metaCache`，不再调用 `readProblem()` 常驻完整 `tests`；新增/修改/损坏的题目会单独解析并走原有降级路径。`tools/problem-catalog.mjs --check` 校验目录与题库同步，构建通用版与个人版时都会打包该文件。
+- `scripts-manifest.json` 是页面脚本加载顺序与服务端 `/js/*` 白名单的唯一来源；`server.js` 启动时读取它，`selfcheck.ps1` 也从它生成模块列表，`verify-script-manifest.mjs` 校验页面标签顺序、文件存在与白名单实现。个人版构建在暂存副本的清单末尾追加 `personal-plan.js` 与 `personal-plan-enhancements.js`。
+- 对拍内置生成器拆到 `public/js/stress-generators.js`；每道题按轮次循环 4 种模式（小 / 中 / 大 / 边界极值），生成器最大单输入约 15.5 万字符，仍在默认 20 万字符上限内。`public/js/stress-validate.js` 提供 35 题输入约束校验器，`tools/verify-stress-generators.mjs` 对 35 题 × 4 seed × 4 轮 + `2020b3` 额外 80×4 个输入做约束校验与参考实现运行；已接入 `npm test` 与完整自检。
+- 对拍控制器（`public/js/stress-test.js`）：`stressDrafts` 持久化每题生成器、参考代码、seed、轮数与最大输入字符（纳入学习备份白名单并校验）；参考代码与我的代码并行请求；暂停/停止通过 `AbortController` 中断当前请求并在轮次边界等待或取消；反例可执行“尝试缩小输入”：按行块删除、逐个缩小整数 token，每个候选必须通过题目约束校验并再次复现差异/异常才接受，最多 60 个候选、25 秒，可用停止按钮中止。
+- `verify-stress-ui.mjs` 已接入 CI 浏览器步骤与 `selfcheck.ps1 -WithUI`（7.5/7），并新增反例缩小与刷新后草稿恢复检查；`verify-stress-generators.mjs` 接入完整自检（1.5122/7）与 `npm test`。
+- 模板速查修复：`renderTemplateLibrary` 不再把所有分类 section 再包进外层 `.wb-tpl-grid`；卡片标题改为序号 + 名称 + 课程标签 / 提示两行结构，`wb-tpl-grid` 最小列宽 260px，桌面 1440 为 3 列、1280 为 2 列、手机 1 列。
 
 ## 自检工具
 

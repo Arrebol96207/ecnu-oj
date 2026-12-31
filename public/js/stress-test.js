@@ -98,131 +98,12 @@
     return null;
   }
 
-  // ── 内置生成器（C++，stdin 读取 seed 与 round）──────────────────────────
-  // 每个模板都生成符合题面数据范围的小规模随机输入；用户也可以粘贴自定义生成器。
-  const R = String.raw;
-  const GENERATORS = {
-    generic: R`#include <bits/stdc++.h>
-using namespace std;
-int main(){
-    unsigned long long seed = 1; cin >> seed;
-    mt19937_64 rng(seed * 0x9e3779b97f4a7c15ULL + 0x1234567ULL);
-    // TODO: 按题目输入格式修改这里，例如输出一行 n 和 n 个整数。
-    int n = rng() % 10 + 1;
-    cout << n << "\n";
-    for (int i = 0; i < n; ++i) cout << (int)(rng() % 1000) << (i + 1 == n ? '\n' : ' ');
-    return 0;
-}`,
-    '2020a1': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int T = 1 + rng() % 5; while (T--) { int n = 1 + rng() % 20; cout << n << "\n"; for (int i = 0; i < n; ++i) cout << (int)(rng() % 100) << (i + 1 == n ? '\n' : ' '); } return 0; }`,
-    '2020a2': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int T = 1 + rng() % 5; while (T--) { int N = 1 + rng() % 30, M = 1 + rng() % min(N, 8), K = rng() % 8; vector<int> v(N); iota(v.begin(), v.end(), 1); shuffle(v.begin(), v.end(), rng); sort(v.begin(), v.begin() + M); cout << N << " " << M << " " << K << "\n"; for (int i = 0; i < M; ++i) cout << v[i] << (i + 1 == M ? '\n' : ' '); } return 0; }`,
-    '2020a3': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937_64 rng(seed); int n = 1 + rng() % 30; long long x = (long long)(rng() % 41) - 20; cout << n << " " << x << "\n"; for (int i = 0; i < n; ++i) cout << (long long)(rng() % 41) - 20 << (i + 1 == n ? '\n' : ' '); return 0; }`,
-    '2020a4': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); const string cards = "0688771191JQKA"; int n = 1 + rng() % 20; cout << n << "\n"; while (n--) { int len = 1 + rng() % 20; string s; while (len--) s += cards[rng() % cards.size()]; cout << s << "\n"; } return 0; }`,
-    '2020a5': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int len = 1 + rng() % 40; string s; s += char('1' + rng() % 9); while (--len) s += char('0' + rng() % 10); cout << s << "\n"; return 0; }`,
-    '2020b1': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int d = 10 + rng() % 200, n = 1 + rng() % min(20, d); set<int> used; cout << d << "\n" << n << "\n"; while ((int)used.size() < n) { int k = rng() % d; if (used.insert(k).second) cout << k << " " << 1 + rng() % 100 << "\n"; } return 0; }`,
-    '2020b2': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int len = 1 + rng() % 30; string s; while (len--) s += char('a' + rng() % 4); int n = (int)s.size(), q = 1 + rng() % 15; cout << s << "\n" << q << "\n"; while (q--) { int d = rng() % n, a = 1 + rng() % (n - d), c = 1 + rng() % (n - d); cout << a << " " << a + d << " " << c << " " << c + d << "\n"; } return 0; }`,
-    '2020b3': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); for (int tries = 0; tries < 5000; ++tries) { long long cand = 10 + rng() % 990; string s = to_string(cand), r = s; reverse(r.begin(), r.end()); if (s == r) continue; long long x = cand; bool ok = false; for (int steps = 0; steps < 1000; ++steps) { long long t = x, rev = 0; while (t > 0) { rev = rev * 10 + t % 10; t /= 10; } if (rev == x) { ok = true; break; } x += rev; if (x >= 2000000000LL) break; } if (ok && x < 2000000000LL) { cout << cand << "\n"; return 0; } } cout << 12 << "\n"; return 0; }`,
-    '2020b4': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 20, k = 1 + rng() % n; cout << n << " " << k << "\n"; while (n--) cout << 1 + rng() % 100 << " " << 1 + rng() % 100 << "\n"; return 0; }`,
-    '2020b5': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937_64 rng(seed); cout << (long long)(rng() % 1000000001ULL) << " " << rng() % 31 << " " << rng() % 31 << "\n"; return 0; }`,
-    '2021-1': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int t = 1 + rng() % 2; cout << t << "\n"; while (t--) { int n = 1 + rng() % 10, q = 1 + rng() % 8; cout << n << "\n"; for (int i = 0; i < n; ++i) cout << 1 + rng() % 30 << (i + 1 == n ? '\n' : ' '); cout << q << "\n"; while (q--) cout << (int)(rng() % 61) - 30 << "\n"; } return 0; }`,
-    '2021-2': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int rows = 1 + rng() % 5, cols = 1 + rng() % 5; vector<pair<int,int>> all; for (int i = 1; i <= rows; ++i) for (int j = 1; j <= cols; ++j) all.push_back({i, j}); shuffle(all.begin(), all.end(), rng); int n = rng() % (all.size() + 1), k = rng() % 4; cout << rows << " " << cols << " " << n << " " << k << "\n"; for (int i = 0; i < n; ++i) cout << all[i].first << " " << all[i].second << "\n"; return 0; }`,
-    '2021-3': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int len = 1 + rng() % 30; string s; while (len--) s += char('a' + rng() % 5); cout << s << "\n"; return 0; }`,
-    '2021-5': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937_64 rng(seed); int n = 1 + rng() % 30; long long S = 1 + rng() % 1000; cout << n << " " << S << "\n" << rng() % 1000 << " " << rng() % 50 << "\n"; return 0; }`,
-    '2021-6': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 20, q = 1 + rng() % 10; cout << n << "\n"; for (int i = 0; i < n; ++i) cout << (int)(rng() % 41) - 20 << (i + 1 == n ? '\n' : ' '); cout << q << "\n"; while (q--) { int l = 1 + rng() % n, r = 1 + rng() % n; if (l > r) swap(l, r); cout << l << " " << r << "\n"; } return 0; }`,
-    '2022-1': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937_64 rng(seed); int n = 1 + rng() % 30; long long x = (long long)(rng() % 41) - 20; cout << n << " " << x << "\n"; for (int i = 0; i < n; ++i) cout << (long long)(rng() % 41) - 20 << (i + 1 == n ? '\n' : ' '); return 0; }`,
-    '2022-2': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 20, q = 1 + rng() % 10; cout << n << "\n"; for (int i = 0; i < n; ++i) cout << (int)(rng() % 41) - 20 << (i + 1 == n ? '\n' : ' '); cout << q << "\n"; while (q--) { int l = 1 + rng() % n, r = 1 + rng() % n; if (l > r) swap(l, r); cout << l << " " << r << "\n"; } return 0; }`,
-    '2022-3': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 30; for (int i = 0; i < n; ++i) { long long v = (long long)(rng() % 201) - 100; if (v == 0) v = 1; cout << v << (i + 1 == n ? '\n' : ' '); } return 0; }`,
-    '2022-4': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 8, m = 1 + rng() % 8, K = 1 + rng() % (n * m); cout << n << " " << m << " " << K << "\n"; for (int i = 0; i < n; ++i) cout << (int)(rng() % 21) - 10 << (i + 1 == n ? '\n' : ' '); for (int i = 0; i < m; ++i) cout << (int)(rng() % 21) - 10 << (i + 1 == m ? '\n' : ' '); return 0; }`,
-    '2022-5': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); cout << 1 + rng() % 3999 << "\n"; return 0; }`,
-    '2022-6': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937_64 rng(seed); cout << (long long)(rng() % 1000000001ULL) << " " << rng() % 31 << " " << rng() % 31 << "\n"; return 0; }`,
-    '2023-1': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); cout << 1 + rng() % 300 << "\n"; return 0; }`,
-    '2023-2': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); cout << 1 + rng() % 100 << "\n"; return 0; }`,
-    '2023-3': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 20; set<int> used; cout << n << "\n"; while ((int)used.size() < n) { int v = (int)(rng() % 401) - 200; if (used.insert(v).second) cout << v << "\n"; } return 0; }`,
-    '2024-1': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 30, q = 1 + rng() % 15; vector<int> p(n); iota(p.begin(), p.end(), 1); shuffle(p.begin(), p.end(), rng); cout << n << "\n"; for (int i = 0; i < n; ++i) cout << p[i] << (i + 1 == n ? '\n' : ' '); cout << q << "\n"; while (q--) cout << 1 + rng() % n << " " << 1 + rng() % n << "\n"; return 0; }`,
-    '2024-2': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int T = 1 + rng() % 3; cout << T << "\n"; while (T--) { int n = 1 + rng() % 6; long long l = 1, r = 1 + rng() % 100; cout << n << " " << l << " " << r << "\n"; for (int i = 0; i < n; ++i) cout << 2 + rng() % 30 << (i + 1 == n ? '\n' : ' '); } return 0; }`,
-    '2024-3': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 20, k = 1 + rng() % 50; cout << n << " " << k << "\n"; for (int i = 0; i < n; ++i) cout << 1 + rng() % 100 << (i + 1 == n ? '\n' : ' '); return 0; }`,
-    '2025-1': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 10, m = 1 + rng() % 4; cout << n << "\n"; for (int i = 0; i < n; ++i) cout << 1 + rng() % 100 << (i + 1 == n ? '\n' : ' '); cout << m << "\n"; for (int i = 0; i < m; ++i) { for (int j = 0; j < m; ++j) cout << (int)(rng() % 21) - 10 << (j + 1 == m ? '\n' : ' '); } return 0; }`,
-    '2025-2': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); const vector<string> cards = {"3","4","5","6","7","8","9","10","J","Q","K","A","2"}; int n = 1 + rng() % 10; cout << n << "\n"; for (int i = 0; i < n; ++i) cout << "p" << i << " " << cards[rng() % cards.size()] << " " << cards[rng() % cards.size()] << " " << cards[rng() % cards.size()] << "\n"; return 0; }`,
-    '2025-3': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 + rng() % 14, maxm = n * (n - 1) / 2, m = (n - 1) + rng() % (maxm - (n - 1) + 1); set<pair<int,int>> used; vector<tuple<int,int,int>> edges; for (int i = 2; i <= n; ++i) { edges.push_back({i, i - 1, (int)(rng() % 20)}); used.insert({i - 1, i}); } while ((int)edges.size() < m) { int u = 1 + rng() % n, v = 1 + rng() % n; if (u == v) continue; if (!used.insert({min(u, v), max(u, v)}).second) continue; edges.push_back({u, v, (int)(rng() % 20)}); } shuffle(edges.begin(), edges.end(), rng); cout << n << " " << edges.size() << "\n"; for (auto [u, v, w] : edges) cout << u << " " << v << " " << w << "\n"; return 0; }`,
-    '2025-4': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 1 + rng() % 30; cout << n << "\n"; for (int i = 0; i < n; ++i) cout << 1 + rng() % 50 << (i + 1 == n ? '\n' : ' '); return 0; }`,
-    '2025-5': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937_64 rng(seed); int T = 1 + rng() % 10; cout << T << "\n"; while (T--) cout << rng() % 4294967296ULL << "\n"; return 0; }`,
-    '2025-6': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937_64 rng(seed); int T = 1 + rng() % 10; cout << T << "\n"; while (T--) cout << rng() % 4294967296ULL << "\n"; return 0; }`,
-    '2025-8': R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 + rng() % 8, m = 2 + rng() % 8; vector<string> g(n, string(m, '.')); for (int i = 0; i < n; ++i) for (int j = 0; j < m; ++j) if (rng() % 5 == 0) g[i][j] = '#'; int sx = 1 + rng() % n, sy = 1 + rng() % m, ex = 1 + rng() % n, ey = 1 + rng() % m; while (ex == sx && ey == sy) { ex = 1 + rng() % n; ey = 1 + rng() % m; } g[sx - 1][sy - 1] = g[ex - 1][ey - 1] = '.'; cout << n << " " << m << "\n"; for (auto &s : g) cout << s << "\n"; cout << sx << " " << sy << " " << ex << " " << ey << "\n"; return 0; }`
-  };
-  GENERATORS['2025-7'] = R`#include <bits/stdc++.h>
-using namespace std;
-int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 + rng() % 14, maxm = n * (n - 1) / 2, m = (n - 1) + rng() % (maxm - (n - 1) + 1), c = 1 + rng() % 10; set<pair<int,int>> used; vector<tuple<int,int,int>> edges; for (int i = 2; i <= n; ++i) { edges.push_back({i, i - 1, (int)(1 + rng() % 100)}); used.insert({i - 1, i}); } while ((int)edges.size() < m) { int u = 1 + rng() % n, v = 1 + rng() % n; if (u == v) continue; if (!used.insert({min(u, v), max(u, v)}).second) continue; edges.push_back({u, v, (int)(1 + rng() % 100)}); } shuffle(edges.begin(), edges.end(), rng); cout << n << " " << edges.size() << " " << c << "\n"; for (int i = 0; i < n; ++i) cout << 1 + rng() % 100 << (i + 1 == n ? '\n' : ' '); for (auto [u, v, w] : edges) cout << u << " " << v << " " << w << "\n"; return 0; }`;
-
-  function generatorTemplate(id) {
-    return GENERATORS[id] || GENERATORS.generic;
-  }
+  // ── 内置生成器（独立模块，便于维护与约束校验）──────────────────────────
+  const genApi = (typeof module === 'object' && module.exports)
+    ? require('./stress-generators.js')
+    : globalThis.OJStressGenerators;
+  const GENERATORS = genApi.GENERATORS;
+  const generatorTemplate = genApi.generatorTemplate;
 
   const api = { hashString, parseSeed, mulberry32, randInt, parseReferenceMethods, clampSettings,
     normalizeGeneratedOutput, caseName, compareOutputs, generatorTemplate, GENERATORS };
@@ -232,10 +113,13 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
   // ── 浏览器 UI 控制器（仅在浏览器中执行）──────────────────────────────────
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
+  const DRAFT_KEY = 'stressDrafts';
+  const MAX_DRAFT_CHARS = 900000;
   const state = {
     running: false, paused: false, cancel: false, problemId: '', round: 0, seed: 1, rounds: 0,
-    completed: 0, locked: false, refs: [], refsLoadedFor: '', drafts: new Map(), outputs: null,
-    sourceCode: '', sourceRef: '', sourceGen: ''
+    completed: 0, locked: false, refs: [], refsLoadedFor: '', drafts: new Map(), draftsLoaded: false,
+    outputs: null, sourceCode: '', sourceRef: '', sourceGen: '', activeAbort: null,
+    shrinking: false, shrinkAbort: null, draftTimer: null
   };
 
   const $ = id => document.getElementById(id);
@@ -244,9 +128,52 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
   const setResult = html => { const el = $('stress-result'); if (el) el.innerHTML = html || ''; };
   const problemId = () => (typeof wbCaseProblemId === 'function' ? wbCaseProblemId() : '');
   const storage = () => (typeof wbCaseStorage === 'function' ? wbCaseStorage() : null);
+  const validateInput = (id, text) => {
+    const v = globalThis.OJStressValidate;
+    return v && typeof v.validateInput === 'function' ? v.validateInput(id, text) : '';
+  };
+
+  function readStoredDrafts() {
+    const map = new Map();
+    try {
+      const st = storage(); const raw = st && st.getItem(DRAFT_KEY);
+      if (!raw) return map;
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return map;
+      for (const [id, d] of Object.entries(data)) {
+        if (!d || typeof d !== 'object' || !/^[\w-]{1,80}$/.test(id)) continue;
+        map.set(id, {
+          generator: typeof d.generator === 'string' ? d.generator.slice(0, 300000) : '',
+          reference: typeof d.reference === 'string' ? d.reference.slice(0, 300000) : '',
+          seed: typeof d.seed === 'string' ? d.seed.slice(0, 80) : '1',
+          rounds: typeof d.rounds === 'string' ? d.rounds.slice(0, 20) : '10',
+          maxInput: typeof d.maxInput === 'string' ? d.maxInput.slice(0, 20) : '200000'
+        });
+      }
+    } catch {}
+    return map;
+  }
+
+  function ensureDraftsLoaded() {
+    if (state.draftsLoaded) return;
+    state.drafts = readStoredDrafts();
+    state.draftsLoaded = true;
+  }
+
+  function writeStoredDrafts() {
+    const st = storage(); if (!st) return;
+    try {
+      const obj = {};
+      for (const [id, d] of state.drafts) obj[id] = d;
+      const raw = JSON.stringify(obj);
+      if (raw.length > MAX_DRAFT_CHARS) return;
+      st.setItem(DRAFT_KEY, raw);
+    } catch {}
+  }
 
   function saveDraft() {
-    if (!state.problemId) return;
+    if (!state.problemId || state.locked) return;
+    ensureDraftsLoaded();
     state.drafts.set(state.problemId, {
       generator: $('stress-generator')?.value || '',
       reference: $('stress-ref-code')?.value || '',
@@ -254,9 +181,16 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
       rounds: $('stress-rounds')?.value || '10',
       maxInput: $('stress-max-input')?.value || '200000'
     });
+    writeStoredDrafts();
+  }
+
+  function scheduleDraftSave() {
+    if (state.draftTimer) clearTimeout(state.draftTimer);
+    state.draftTimer = setTimeout(() => { state.draftTimer = null; saveDraft(); }, 350);
   }
 
   function loadDraft(id) {
+    ensureDraftsLoaded();
     const draft = state.drafts.get(id);
     if ($('stress-generator')) $('stress-generator').value = draft ? draft.generator : generatorTemplate(id);
     if ($('stress-ref-code')) $('stress-ref-code').value = draft ? draft.reference : '';
@@ -297,6 +231,7 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
       if (methods.length && $('stress-ref-code') && !$('stress-ref-code').value.trim()) {
         $('stress-ref-code').value = methods[0].code;
         if ($('stress-ref-method')) $('stress-ref-method').value = '0';
+        scheduleDraftSave();
       }
       if (!silent) setStatus(methods.length ? '已载入本题 ' + methods.length + ' 份参考实现。' : '本题没有参考实现，请手动粘贴参考代码。');
     } catch (e) {
@@ -310,11 +245,16 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
       (typeof endedMockEditor === 'function' && !!endedMockEditor());
   }
 
+  function abortActive() {
+    try { if (state.activeAbort) state.activeAbort.abort(); } catch {}
+  }
+
   function syncProblem(id) {
     if (!id) return;
     if (id !== state.problemId) {
       if (!state.locked) saveDraft();
-      if (state.running) state.cancel = true;
+      if (state.running) { state.cancel = true; abortActive(); }
+      if (state.shrinking) { try { state.shrinkAbort?.abort(); } catch {} }
       state.problemId = id;
       state.refsLoadedFor = '';
       state.outputs = null;
@@ -338,9 +278,10 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
     const locked = isLocked();
     if (locked && !state.locked) {
       // 进入模考：先保存用户输入，再把参考代码从界面收起，结束后恢复。
-      state.locked = true;
-      if (state.running) state.cancel = true;
       saveDraft();
+      state.locked = true;
+      if (state.running) { state.cancel = true; abortActive(); }
+      if (state.shrinking) { try { state.shrinkAbort?.abort(); } catch {} }
       if ($('stress-ref-code')) $('stress-ref-code').value = '';
       state.outputs = null;
       setResult('');
@@ -356,9 +297,9 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
       }
     }
     const start = $('stress-start'), pause = $('stress-pause'), stop = $('stress-stop');
-    if (start) start.disabled = state.running || locked;
+    if (start) start.disabled = state.running || state.shrinking || locked;
     if (pause) { pause.disabled = !state.running; pause.textContent = state.paused ? '继续' : '暂停'; }
-    if (stop) stop.disabled = !state.running;
+    if (stop) stop.disabled = !(state.running || state.shrinking);
     if (locked && !state.running) setStatus(typeof getMock === 'function' && getMock()
       ? '模考进行中，题解已锁定，对拍暂不可用。' : '本场模考已结束，切回练习后才能继续对拍。');
   }
@@ -379,23 +320,48 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
     return '<div class="stress-fail"><b>' + escText(title) + '</b><pre>' + escText(result.ce || result.error || '') + '</pre></div>';
   }
 
-  function showCounterexample(round, seed, input, refOut, myOut, mismatch, myResult) {
-    state.outputs = { round, seed, input, expected: refOut || '', actual: myOut || '' };
-    const diff = mismatch ? '<div class="stress-cmp"><b>首处差异：第 ' + mismatch.line + ' 行，第 ' + mismatch.column + ' 列</b><p>期望片段：<code>' + escText(mismatch.expected) + '</code></p><p>实际片段：<code>' + escText(mismatch.got) + '</code></p></div>' : '';
-    const abnormal = myResult && (myResult.exit_code !== 0 || myResult.tle || myResult.signal)
-      ? '<div class="stress-cmp"><b>我的代码运行异常</b><p>' + escText(myResult.error || (myResult.tle ? '超出时限' : '退出码 ' + myResult.exit_code)) + '</p></div>' : '';
-    setResult('<div class="stress-fail"><b>找到反例 · 第 ' + round + ' 轮 · seed=' + escText(seed) + '</b>' + diff + abnormal +
-      '<div class="stress-col"><b>测试输入</b><pre>' + escText(input) + '</pre><button type="button" class="tchip" onclick="wbStressSaveCase()">保存到用例本</button></div>' +
-      '<div class="stress-col"><b>参考输出</b><pre>' + escText(refOut || '（无输出）') + '</pre></div>' +
-      '<div class="stress-col"><b>我的输出</b><pre>' + escText(myOut || '（无输出）') + '</pre></div></div>');
+  function renderCounterexample() {
+    const out = state.outputs;
+    if (!out) { setResult(''); return; }
+    const diff = out.mismatch ? '<div class="stress-cmp"><b>首处差异：第 ' + out.mismatch.line + ' 行，第 ' + out.mismatch.column + ' 列</b><p>期望片段：<code>' + escText(out.mismatch.expected) + '</code></p><p>实际片段：<code>' + escText(out.mismatch.got) + '</code></p></div>' : '';
+    const abnormal = out.abnormalText ? '<div class="stress-cmp"><b>我的代码运行异常</b><p>' + escText(out.abnormalText) + '</p></div>' : '';
+    const shrunk = out.shrunkFrom ? '<div class="stress-note">已缩小反例：' + out.shrunkFrom + ' → ' + out.input.length + ' 字符。</div>' : '';
+    const shrinkLabel = state.shrinking ? '正在缩小…' : '尝试缩小输入';
+    setResult('<div class="stress-fail"><b>找到反例 · 第 ' + out.round + ' 轮 · seed=' + escText(out.seed) + '</b>' + diff + abnormal + shrunk +
+      '<div class="stress-col"><b>测试输入</b><pre>' + escText(out.input) + '</pre></div>' +
+      '<div class="stress-col"><b>参考输出</b><pre>' + escText(out.expected || '（无输出）') + '</pre></div>' +
+      '<div class="stress-col"><b>我的输出</b><pre>' + escText(out.actual || '（无输出）') + '</pre></div>' +
+      '<div class="stress-actions"><button type="button" class="tchip" onclick="wbStressSaveCase()">保存到用例本</button>' +
+      '<button type="button" class="tchip" id="stress-shrink-btn" onclick="wbStressShrink()"' + (state.shrinking ? ' disabled' : '') + '>' + shrinkLabel + '</button>' +
+      '<span id="stress-shrink-status" class="stress-status" role="status"></span></div></div>');
   }
 
-  async function runOne(id, code, input) {
-    return await apiJson('/api/run/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, input }) });
+  function showCounterexample(round, seed, input, refOut, myOut, mismatch, myResult) {
+    state.outputs = {
+      problemId: state.problemId, round, seed, input, expected: refOut || '', actual: myOut || '',
+      refCode: state.sourceRef, myCode: state.sourceCode, mismatch: mismatch || null,
+      abnormalText: myResult && (myResult.exit_code !== 0 || myResult.tle || myResult.signal)
+        ? (myResult.error || (myResult.tle ? '超出时限' : '退出码 ' + myResult.exit_code)) : '',
+      shrunkFrom: 0
+    };
+    renderCounterexample();
+  }
+
+  function runOne(id, code, input, signal) {
+    const options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, input }) };
+    if (signal) options.signal = signal;
+    return apiJson('/api/run/' + id, options);
+  }
+
+  async function withController(fn) {
+    const ctrl = new AbortController();
+    state.activeAbort = ctrl;
+    try { return await fn(ctrl.signal); }
+    finally { if (state.activeAbort === ctrl) state.activeAbort = null; }
   }
 
   async function start() {
-    if (state.running) return;
+    if (state.running || state.shrinking) return;
     const id = problemId();
     if (!id) return;
     const myCode = $('code')?.value || '';
@@ -419,53 +385,63 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
         if (state.cancel) break;
         await waitWhilePaused();
         if (state.cancel) break;
-        state.round = round;
-        const roundSeed = (settings.seed + Math.imul(round - 1, 2654435761)) >>> 0;
-        setStatus('第 ' + round + ' / ' + settings.rounds + ' 轮 · 生成数据…');
-        const genResult = await runOne(id, genCode, String(roundSeed) + '\n' + String(round) + '\n');
-        if (state.cancel) break;
-        if (genResult.ce) { setResult(compileFailureHtml('生成器编译失败', genResult)); finished = true; break; }
-        if (genResult.error || genResult.tle || genResult.exit_code !== 0) {
-          setStatus('生成器运行失败：' + (genResult.error || (genResult.tle ? '超时' : '退出码 ' + genResult.exit_code)));
-          finished = true; break;
+        try {
+          state.round = round;
+          const roundSeed = (settings.seed + Math.imul(round - 1, 2654435761)) >>> 0;
+          setStatus('第 ' + round + ' / ' + settings.rounds + ' 轮 · 生成数据…');
+          const genResult = await withController(signal => runOne(id, genCode, String(roundSeed) + '\n' + String(round) + '\n', signal));
+          if (state.cancel) break;
+          if (state.paused) { round--; continue; }
+          if (genResult.ce) { setResult(compileFailureHtml('生成器编译失败', genResult)); finished = true; break; }
+          if (genResult.error || genResult.tle || genResult.exit_code !== 0) {
+            setStatus('生成器运行失败：' + (genResult.error || (genResult.tle ? '超时' : '退出码 ' + genResult.exit_code)));
+            finished = true; break;
+          }
+          const input = normalizeGeneratedOutput(genResult.out || '');
+          if (!input) { setStatus('生成器没有输出测试输入，已停止。'); finished = true; break; }
+          if (genResult.out_truncated) { setStatus('生成器输出超过判题引擎的捕获上限，已被截断；请缩小生成器规模。'); finished = true; break; }
+          if (input.length > settings.maxInput) { setStatus('生成器输出 ' + input.length + ' 字符，超过上限 ' + settings.maxInput + '，已停止。'); finished = true; break; }
+          setStatus('第 ' + round + ' / ' + settings.rounds + ' 轮 · 并行运行参考代码与我的代码…');
+          const [refResult, myResult] = await withController(signal => Promise.all([
+            runOne(id, refCode, input, signal), runOne(id, myCode, input, signal)
+          ]));
+          if (state.cancel) break;
+          if (state.paused) { round--; continue; }
+          if (refResult.ce) { setResult(compileFailureHtml('参考代码编译失败', refResult)); finished = true; break; }
+          if (refResult.error || refResult.tle || refResult.exit_code !== 0) {
+            setStatus('参考代码运行失败：' + (refResult.error || (refResult.tle ? '超时' : '退出码 ' + refResult.exit_code)));
+            finished = true; break;
+          }
+          if (refResult.out_truncated) {
+            setStatus('第 ' + round + ' 轮：参考代码输出超过判题引擎的捕获上限，无法可靠比较；请缩小生成器规模。');
+            finished = true; break;
+          }
+          if (myResult.ce) { setResult(compileFailureHtml('我的代码编译失败', myResult)); finished = true; break; }
+          if (myResult.out_truncated) {
+            setStatus('第 ' + round + ' 轮：输出超过判题引擎的捕获上限，无法可靠比较；请缩小生成器规模。');
+            finished = true; break;
+          }
+          if (myResult.error || myResult.tle || myResult.exit_code !== 0) {
+            setStatus('第 ' + round + ' 轮：我的代码异常退出，找到反例。');
+            showCounterexample(round, roundSeed, input, refResult.out || '', myResult.out || '', null, myResult);
+            finished = true; break;
+          }
+          const mismatch = compareOutputs(myResult.out || '', refResult.out || '');
+          if (mismatch) {
+            setStatus('第 ' + round + ' 轮发现输出不一致，已找到反例！');
+            showCounterexample(round, roundSeed, input, refResult.out || '', myResult.out || '', mismatch, myResult);
+            finished = true; break;
+          }
+          completed = round;
+          state.completed = round;
+        } catch (e) {
+          if (e && e.name === 'AbortError') {
+            if (state.cancel) break;
+            if (state.paused) { round--; continue; }
+            continue;
+          }
+          throw e;
         }
-        const input = normalizeGeneratedOutput(genResult.out || '');
-        if (!input) { setStatus('生成器没有输出测试输入，已停止。'); finished = true; break; }
-        if (genResult.out_truncated) { setStatus('生成器输出超过判题引擎的捕获上限，已被截断；请缩小生成器规模。'); finished = true; break; }
-        if (input.length > settings.maxInput) { setStatus('生成器输出 ' + input.length + ' 字符，超过上限 ' + settings.maxInput + '，已停止。'); finished = true; break; }
-        setStatus('第 ' + round + ' / ' + settings.rounds + ' 轮 · 运行参考代码…');
-        const refResult = await runOne(id, refCode, input);
-        if (state.cancel) break;
-        if (refResult.ce) { setResult(compileFailureHtml('参考代码编译失败', refResult)); finished = true; break; }
-        if (refResult.error || refResult.tle || refResult.exit_code !== 0) {
-          setStatus('参考代码运行失败：' + (refResult.error || (refResult.tle ? '超时' : '退出码 ' + refResult.exit_code)));
-          finished = true; break;
-        }
-        if (refResult.out_truncated) {
-          setStatus('第 ' + round + ' 轮：参考代码输出超过判题引擎的捕获上限，无法可靠比较；请缩小生成器规模。');
-          finished = true; break;
-        }
-        setStatus('第 ' + round + ' / ' + settings.rounds + ' 轮 · 运行我的代码…');
-        const myResult = await runOne(id, myCode, input);
-        if (state.cancel) break;
-        if (myResult.ce) { setResult(compileFailureHtml('我的代码编译失败', myResult)); finished = true; break; }
-        if (myResult.out_truncated) {
-          setStatus('第 ' + round + ' 轮：输出超过判题引擎的捕获上限，无法可靠比较；请缩小生成器规模。');
-          finished = true; break;
-        }
-        if (myResult.error || myResult.tle || myResult.exit_code !== 0) {
-          setStatus('第 ' + round + ' 轮：我的代码异常退出，找到反例。');
-          showCounterexample(round, roundSeed, input, refResult.out || '', myResult.out || '', null, myResult);
-          finished = true; break;
-        }
-        const mismatch = compareOutputs(myResult.out || '', refResult.out || '');
-        if (mismatch) {
-          setStatus('第 ' + round + ' 轮发现输出不一致，已找到反例！');
-          showCounterexample(round, roundSeed, input, refResult.out || '', myResult.out || '', mismatch, myResult);
-          finished = true; break;
-        }
-        completed = round;
-        state.completed = round;
       }
       if (problemId() === id) {
         if (!finished && state.cancel) setStatus('已停止（共完成 ' + completed + ' / ' + settings.rounds + ' 轮）。');
@@ -474,7 +450,7 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
     } catch (e) {
       setStatus('对拍中断：' + (e && e.message || e));
     } finally {
-      state.running = false; state.paused = false;
+      state.running = false; state.paused = false; state.activeAbort = null;
       syncState();
     }
   }
@@ -482,15 +458,154 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
   function togglePause() {
     if (!state.running) return;
     state.paused = !state.paused;
+    if (state.paused) abortActive();
     syncState();
-    setStatus(state.paused ? '将在当前轮结束后暂停（已完成 ' + state.completed + ' / ' + state.rounds + ' 轮）' : '继续运行…');
+    setStatus(state.paused ? '正在暂停（当前请求已中断，已完成 ' + state.completed + ' / ' + state.rounds + ' 轮）' : '继续运行…');
   }
 
   function stop() {
+    if (state.shrinking) {
+      try { state.shrinkAbort?.abort(); } catch {}
+      return;
+    }
     if (!state.running) return;
-    state.cancel = true; state.paused = false;
+    state.cancel = true; state.paused = false; abortActive();
     syncState();
-    setStatus('正在停止（当前运行结束后生效）…');
+    setStatus('正在停止…');
+  }
+
+  // ── 反例缩小：只在输入仍满足题面约束、且反例仍可复现时接受候选 ──
+  function candidateValues(v) {
+    const out = [0, 1];
+    if (v !== 0) out.push(v < 0 ? -1 : Math.trunc(v / 2));
+    if (v > 1) out.push(v - 1);
+    if (v < -1) out.push(v + 1);
+    return [...new Set(out)].filter(x => x !== v && Number.isSafeInteger(x));
+  }
+
+  async function shrinkCounterexample() {
+    if (state.shrinking || state.running || !state.outputs) return;
+    const out = state.outputs;
+    if (out.problemId !== state.problemId) return;
+    const id = out.problemId;
+    const refCode = out.refCode || '', myCode = out.myCode || '';
+    if (!refCode.trim() || !myCode.trim()) { setStatus('缺少本次反例的代码快照，无法缩小。'); return; }
+    if (!globalThis.OJStressValidate || !globalThis.OJStressValidate.validators || !globalThis.OJStressValidate.validators[id]) {
+      setStatus('当前题目没有输入约束校验器，暂不支持自动缩小。'); return;
+    }
+    const originalLen = out.input.length;
+    const wantAbnormal = !!out.abnormalText;
+    const maxLen = (typeof OJTestCases !== 'undefined' && OJTestCases.MAX_CASE_INPUT) || 262144;
+    const abort = new AbortController();
+    state.shrinking = true; state.shrinkAbort = abort;
+    let candidates = 0;
+    const maxCandidates = 60;
+    const maxMs = 25000;
+    const startedAt = Date.now();
+    let current = { input: out.input, expected: out.expected, actual: out.actual, mismatch: out.mismatch, abnormalText: out.abnormalText };
+    const shrinkStatus = text => { const el = $('stress-shrink-status'); if (el) el.textContent = text || ''; };
+    const refreshButton = () => {
+      const btn = $('stress-shrink-btn');
+      if (btn) { btn.disabled = state.shrinking; btn.textContent = state.shrinking ? '正在缩小…' : '尝试缩小输入'; }
+    };
+    refreshButton(); syncState();
+    setStatus('正在尝试缩小反例（最多 ' + maxCandidates + ' 个候选输入）…');
+
+    const check = async input => {
+      if (candidates >= maxCandidates || Date.now() - startedAt > maxMs || abort.signal.aborted) return null;
+      if (!input || input.length >= current.input.length || input.length > maxLen) return null;
+      if (validateInput(id, input)) return null;
+      candidates++;
+      try {
+        const [refRes, myRes] = await Promise.all([
+          runOne(id, refCode, input, abort.signal), runOne(id, myCode, input, abort.signal)
+        ]);
+        if (abort.signal.aborted) return null;
+        if (!refRes || refRes.ce || refRes.error || refRes.tle || refRes.exit_code !== 0 || refRes.out_truncated) return null;
+        if (!myRes || myRes.ce) return null;
+        const myAbnormal = !!(myRes.error || myRes.tle || myRes.exit_code !== 0 || myRes.signal);
+        if (wantAbnormal) {
+          if (!myAbnormal || myRes.out_truncated) return null;
+          return { input, expected: refRes.out || '', actual: myRes.out || '', mismatch: null,
+            abnormalText: myRes.error || (myRes.tle ? '超出时限' : '退出码 ' + myRes.exit_code) };
+        }
+        if (myAbnormal || myRes.out_truncated) return null;
+        const mismatch = compareOutputs(myRes.out || '', refRes.out || '');
+        if (!mismatch) return null;
+        return { input, expected: refRes.out || '', actual: myRes.out || '', mismatch, abnormalText: '' };
+      } catch (e) {
+        return null;
+      }
+    };
+
+    try {
+      // 1) 按行块删除（适用于多组数据、矩阵/网格等按行结构）
+      const lines = current.input.replace(/\r\n?/g, '\n').split('\n');
+      if (lines.length && lines[lines.length - 1] === '') lines.pop();
+      if (lines.length > 1) {
+        let chunk = Math.max(1, Math.floor(lines.length / 2));
+        while (chunk >= 1 && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
+          let i = 0;
+          while (i < lines.length && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
+            const next = lines.slice(0, i).concat(lines.slice(i + chunk));
+            if (next.length) {
+              const res = await check(next.join('\n') + '\n');
+              if (res) { current = res; lines.splice(i, chunk); shrinkStatus('已缩小到 ' + current.input.length + ' 字符'); continue; }
+            }
+            i += chunk;
+          }
+          chunk = Math.floor(chunk / 2);
+        }
+      }
+      // 2) 缩小数值（保持行结构，逐个替换整数 token）
+      if (!abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
+        let improved = true;
+        while (improved && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
+          improved = false;
+          const curLines = current.input.replace(/\r\n?/g, '\n').split('\n');
+          for (let li = 0; li < curLines.length && !improved && !abort.signal.aborted && candidates < maxCandidates; li++) {
+            const line = curLines[li];
+            const re = /-?\d+/g; let m;
+            while ((m = re.exec(line)) && !abort.signal.aborted && candidates < maxCandidates) {
+              const raw = m[0];
+              if (raw.length > 12) continue;
+              const v = Number(raw);
+              if (!Number.isSafeInteger(v)) continue;
+              for (const nv of candidateValues(v)) {
+                const nextLine = line.slice(0, m.index) + String(nv) + line.slice(m.index + raw.length);
+                const nextLines = curLines.slice(); nextLines[li] = nextLine;
+                const res = await check(nextLines.join('\n'));
+                if (res) { current = res; improved = true; shrinkStatus('已缩小到 ' + current.input.length + ' 字符'); break; }
+                if (candidates >= maxCandidates || abort.signal.aborted || Date.now() - startedAt > maxMs) break;
+              }
+              if (improved) break;
+            }
+          }
+        }
+      }
+    } finally {
+      state.shrinking = false; state.shrinkAbort = null;
+    }
+    if (abort.signal.aborted) {
+      refreshButton(); syncState();
+      if (!isLocked()) setStatus('已停止缩小反例。');
+      return;
+    }
+    if (current.input.length < originalLen) {
+      out.input = current.input; out.expected = current.expected; out.actual = current.actual;
+      out.mismatch = current.mismatch; out.abnormalText = current.abnormalText;
+      out.shrunkFrom = out.shrunkFrom || originalLen;
+      renderCounterexample();
+      refreshButton(); syncState();
+      const note = '已缩小反例：' + originalLen + ' → ' + current.input.length + ' 字符（共尝试 ' + candidates + ' 个候选输入）。';
+      setStatus(note);
+      const el = $('stress-shrink-status'); if (el) el.textContent = note;
+    } else {
+      refreshButton(); syncState();
+      const note = candidates ? '未能进一步缩小（已尝试 ' + candidates + ' 个候选输入，当前输入可能已是最小）。' : '没有找到可缩小且仍满足题目约束的候选输入。';
+      setStatus(note);
+      const el = $('stress-shrink-status'); if (el) el.textContent = note;
+    }
   }
 
   function saveCase() {
@@ -515,6 +630,7 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
   function setup() {
     if (setup.done) return;
     setup.done = true;
+    ensureDraftsLoaded();
     $('stress-start')?.addEventListener('click', start);
     $('stress-stop')?.addEventListener('click', stop);
     $('stress-pause')?.addEventListener('click', togglePause);
@@ -522,15 +638,20 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
       const id = problemId(); const gen = $('stress-generator');
       if (!gen || !id) return;
       gen.value = generatorTemplate(id);
+      saveDraft();
       setStatus('已插入生成器模板。');
     });
     $('stress-load-ref')?.addEventListener('click', () => loadReference(false));
     $('stress-ref-method')?.addEventListener('change', event => {
       const index = Number(event.target.value);
       const item = state.refs[index];
-      if (item && $('stress-ref-code')) { $('stress-ref-code').value = item.code; setStatus('已选择参考方法 ' + item.index + '。'); }
+      if (item && $('stress-ref-code')) { $('stress-ref-code').value = item.code; saveDraft(); setStatus('已选择参考方法 ' + item.index + '。'); }
       else setStatus('已选择手动粘贴参考代码。');
     });
+    for (const field of ['stress-generator', 'stress-ref-code', 'stress-seed', 'stress-rounds', 'stress-max-input']) {
+      $(field)?.addEventListener('input', scheduleDraftSave);
+      $(field)?.addEventListener('change', scheduleDraftSave);
+    }
     $('stresscard')?.addEventListener('toggle', () => {
       if (!$('stresscard').open) return;
       if (typeof getMock === 'function' && getMock()) { syncProblem(problemId()); return; }
@@ -544,4 +665,5 @@ int main(){ unsigned long long seed; cin >> seed; mt19937 rng(seed); int n = 2 +
   window.wbStressSyncProblem = syncProblem;
   window.wbStressLoadReference = loadReference;
   window.wbStressSyncState = syncState;
+  window.wbStressShrink = shrinkCounterexample;
 })();

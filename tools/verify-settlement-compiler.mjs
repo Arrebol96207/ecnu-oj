@@ -20,7 +20,7 @@ function makeProject(name) {
   fs.mkdirSync(problems,{recursive:true});
   fs.mkdirSync(path.join(project,'submissions'));
   fs.mkdirSync(path.join(project, 'public/js'), {recursive:true});
-  for (const file of ['server.js','safe-remove.js','problem-schema.js','ai-match.js','public/js/output-compare.js']) fs.copyFileSync(path.join(source,file),path.join(project,file));
+  for (const file of ['server.js','safe-remove.js','problem-schema.js','ai-match.js','scripts-manifest.json','problem-catalog.json','public/js/output-compare.js']) fs.copyFileSync(path.join(source,file),path.join(project,file));
   const writeProblem = (id,tests=[{name:'样例',input:'',output:'7\n',sample:true}]) => {
     fs.writeFileSync(path.join(problems,id+'.json'),JSON.stringify({
       id, title:id, set:suite, statement_md:'输出 7。', time_limit_ms:20000, tests

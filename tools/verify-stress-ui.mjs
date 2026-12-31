@@ -121,6 +121,21 @@ try {
   const twice = await evaluate("JSON.parse(localStorage.getItem('customCases') || '{}')['2020a1'].map(c => c.name)");
   check('重复保存同名反例自动追加后缀，不覆盖已有用例', () => { assert.equal(twice.length, 2); assert.notEqual(twice[0], twice[1]); assert.ok(twice[1].includes('(2)')); });
 
+  // 2.5) 反例缩小：自定义多组生成器输出 4 组数据，缩小后应删掉多余组且仍符合约束。
+  await evaluate(`document.getElementById('stress-generator').value = '#include <bits/stdc++.h>\\nusing namespace std;\\nint main(){ for(int i=0;i<4;i++) cout << "2\\\\n1 2\\\\n"; }'; document.getElementById('stress-seed').value='5'; document.getElementById('stress-rounds').value='1'; document.getElementById('stress-start').click()`);
+  await waitFor(() => evaluate("document.getElementById('stress-result').textContent.includes('找到反例') && !document.getElementById('stress-start').disabled"), 60000, '缩小前找到反例');
+  const beforeShrink = await evaluate("document.getElementById('stress-result').querySelector('.stress-col pre').textContent");
+  await evaluate("wbStressShrink()");
+  await waitFor(() => evaluate("document.getElementById('stress-status').textContent.includes('已缩小反例') && !document.getElementById('stress-start').disabled"), 60000, '反例缩小完成');
+  const afterShrink = await evaluate("({ input: document.getElementById('stress-result').querySelector('.stress-col pre').textContent, status: document.getElementById('stress-status').textContent, valid: OJStressValidate.validateInput('2020a1', document.getElementById('stress-result').querySelector('.stress-col pre').textContent) })");
+  check('反例缩小：多组输入被删到更短，且仍满足题面约束并复现差异', () => {
+    assert.ok(afterShrink.input.length < beforeShrink.length);
+    assert.equal(afterShrink.valid, '');
+    assert.ok(afterShrink.input.includes('1 2'));
+    assert.ok(afterShrink.status.includes('已缩小反例'));
+  });
+  await evaluate("document.getElementById('stress-gen-template').click()");
+
   // 3) 用正确代码对拍：跑满指定轮数，未发现差异。
   const right = initial.ref;
   await evaluate(`document.getElementById('code').value = ${JSON.stringify(right)}; document.getElementById('stress-rounds').value = '2'; document.getElementById('stress-seed').value = '11'; document.getElementById('stress-start').click()`);
@@ -128,7 +143,7 @@ try {
   const okState = await evaluate("({ status: document.getElementById('stress-status').textContent, result: document.getElementById('stress-result').textContent })");
   check('正确代码完成指定轮数且未发现差异，旧反例结果被清空', () => { assert.ok(okState.status.includes('完成 2 轮')); assert.equal(okState.result, ''); });
 
-  // 4) 暂停 / 继续：先暂停，确认停在轮次边界，再继续完成。
+  // 4) 暂停 / 继续：暂停会立即中断当前请求并在轮次边界等待，继续后完成。
   await evaluate(`document.getElementById('stress-rounds').value = '20'; document.getElementById('stress-seed').value = '21'; document.getElementById('stress-start').click()`);
   await waitFor(() => evaluate("document.getElementById('stress-status').textContent.includes('生成数据') || document.getElementById('stress-status').textContent.includes('运行参考代码')"), 15000, '对拍开始');
   await evaluate("document.getElementById('stress-pause').click()");
@@ -138,12 +153,12 @@ try {
   const pausedPauseBtn = await evaluate("document.getElementById('stress-pause').textContent");
   await sleep(500);
   const stillPaused = await evaluate("document.getElementById('stress-status').textContent");
-  check('暂停在当前轮结束后生效，按钮变为“继续”，等待期间不再推进', () => {
+  check('暂停立即中断当前请求并等待，按钮变为“继续”，等待期间不再推进', () => {
     assert.equal(pausedLabel.text, '继续');
-    assert.ok(pausedLabel.status.includes('将在当前轮结束后暂停'));
+    assert.ok(pausedLabel.status.includes('正在暂停') || pausedLabel.status.includes('已暂停'));
     assert.ok(pausedStatus.includes('已暂停') && pausedStatus.includes('已完成'));
     const pausedDone = Number((pausedStatus.match(/已完成 (\d+) \/ 20 轮/) || [])[1]);
-    assert.ok(Number.isInteger(pausedDone) && pausedDone >= 1 && pausedDone < 20, '暂停轮数应介于 1 和 19：' + pausedStatus);
+    assert.ok(Number.isInteger(pausedDone) && pausedDone >= 0 && pausedDone < 20, '暂停轮数应介于 0 和 19：' + pausedStatus);
     assert.equal(pausedPauseBtn, '继续');
     assert.equal(stillPaused, pausedStatus);
   });
@@ -188,9 +203,9 @@ try {
   // 9) 切题：草稿保留，参考实现按题重新加载。
   await evaluate("document.getElementById('stress-generator').value = '// my custom generator'; openProblem('2020a4')", true);
   await waitFor(() => evaluate("problemNavigation.ready && problemNavigation.problemId === '2020a4'"), 20000, '切到 2020a4');
-  await waitFor(() => evaluate("document.getElementById('stress-generator').value.includes('0688771191JQKA') && document.getElementById('stress-ref-code').value.includes('int main')"), 20000, '2020a4 生成器与参考代码');
+  await waitFor(() => evaluate("document.getElementById('stress-generator').value.includes('0123456789JQKA') && document.getElementById('stress-ref-code').value.includes('int main')"), 20000, '2020a4 生成器与参考代码');
   const other = await evaluate("({ gen: document.getElementById('stress-generator').value, ref: document.getElementById('stress-ref-code').value, result: document.getElementById('stress-result').textContent })");
-  check('切换题目后载入对应生成器与参考实现，并清空上一题反例', () => { assert.ok(other.gen.includes('0688771191JQKA')); assert.ok(other.ref.includes('int main')); assert.equal(other.result, ''); });
+  check('切换题目后载入对应生成器与参考实现，并清空上一题反例', () => { assert.ok(other.gen.includes('0123456789JQKA')); assert.ok(other.ref.includes('int main')); assert.equal(other.result, ''); });
   await evaluate("openProblem('2020a1')", true);
   await waitFor(() => evaluate("problemNavigation.ready && problemNavigation.problemId === '2020a1'"), 20000, '切回 2020a1');
   await waitFor(() => evaluate("document.getElementById('stress-generator').value === '// my custom generator'"), 10000, '恢复 2020a1 草稿');
@@ -210,6 +225,20 @@ try {
   await waitFor(() => evaluate("!document.getElementById('stress-start').disabled && document.getElementById('stress-ref-code').value.includes('int main')"), 20000, '模考结束后解锁');
   const unlocked = await evaluate("({ status: document.getElementById('stress-status').textContent, ref: document.getElementById('stress-ref-code').value })");
   check('模考结束后解锁对拍并恢复参考代码', () => { assert.ok(unlocked.ref.includes('int main')); assert.ok(!unlocked.status.includes('暂不可用')); });
+
+  // 10.5) 刷新页面后，自定义生成器、参考代码与设置从 stressDrafts 恢复。
+  await evaluate("document.getElementById('stresscard').open = true; document.getElementById('stress-generator').value = '// persisted generator'; document.getElementById('stress-seed').value = '4242'; document.getElementById('stress-rounds').value = '7'; document.getElementById('stress-ref-code').value = '// persisted ref'; for (const id of ['stress-generator','stress-seed','stress-rounds','stress-ref-code']) document.getElementById(id).dispatchEvent(new Event('input', { bubbles: true }));");
+  await sleep(700);
+  await evaluate("location.reload()");
+  await waitFor(() => evaluate("document.readyState === 'complete' && typeof PROBS !== 'undefined' && PROBS.length === 35"), 30000, '刷新后页面初始化');
+  await evaluate("openProblem('2020a1')", true);
+  await waitFor(() => evaluate("problemNavigation.ready && problemNavigation.problemId === '2020a1'"), 20000, '刷新后打开 2020a1');
+  await evaluate("document.getElementById('stresscard').open = true");
+  await waitFor(() => evaluate("document.getElementById('stress-generator').value === '// persisted generator' && document.getElementById('stress-ref-code').value === '// persisted ref' && document.getElementById('stress-seed').value === '4242' && document.getElementById('stress-rounds').value === '7'"), 15000, '刷新后恢复草稿');
+  const persisted = await evaluate("JSON.parse(localStorage.getItem('stressDrafts') || '{}')['2020a1']");
+  check('刷新页面后自定义生成器、参考代码与设置从 stressDrafts 恢复', () => {
+    assert.ok(persisted && persisted.generator === '// persisted generator' && persisted.reference === '// persisted ref' && persisted.seed === '4242' && persisted.rounds === '7');
+  });
 
   // 11) 页面无未捕获异常，且所有请求完成后按钮状态一致。
   await evaluate("document.getElementById('stresscard').open = false");

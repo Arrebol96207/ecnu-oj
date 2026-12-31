@@ -49,7 +49,7 @@ const cscCandidates = [
 const csc = cscCandidates.find(isFile);
 const missing = [];
 for (const dir of ['public', 'problems']) if (!isDirectory(path.join(root, dir))) missing.push('目录 ' + path.join(root, dir));
-for (const file of ['server.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'README.md', 'LICENSE']) {
+for (const file of ['server.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'problem-catalog.json', 'scripts-manifest.json', 'package.json', 'README.md', 'LICENSE']) {
   if (!isFile(path.join(root, file))) missing.push('文件 ' + path.join(root, file));
 }
 for (const file of ['sea-entry.cjs', 'launcher.cs']) if (!isFile(path.join(desktop, file))) missing.push('文件 ' + path.join(desktop, file));
@@ -178,7 +178,7 @@ try {
   // 1) 复制运行时文件（只带运行所需内容）
   copyTree(path.join(root, 'public'), path.join(runtime, 'public'));
   copyTree(path.join(root, 'problems'), path.join(runtime, 'problems'));
-  for (const file of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'README.md', 'LICENSE']) {
+  for (const file of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'problem-catalog.json', 'scripts-manifest.json', 'package.json', 'README.md', 'LICENSE']) {
     copyFile(path.join(root, file), path.join(runtime, file));
   }
 
@@ -192,7 +192,7 @@ try {
     }
   }
   for (const dir of ['public', 'problems']) walk(runtime, dir);
-  for (const file of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'README.md', 'LICENSE']) files.push(file);
+  for (const file of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'problem-catalog.json', 'scripts-manifest.json', 'package.json', 'README.md', 'LICENSE']) files.push(file);
   const assets = {};
   const manifestFiles = [];
   let index = 0;

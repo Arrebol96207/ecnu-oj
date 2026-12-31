@@ -1,0 +1,964 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#102a43" />
+  <link rel="icon" href="data:," />
+  <title>华师复试 60 天学习计划</title>
+  <style>
+    :root {
+      --navy: #102a43;
+      --navy-2: #243b53;
+      --blue: #1f6feb;
+      --blue-soft: #eaf2ff;
+      --teal: #0f766e;
+      --orange: #d97706;
+      --orange-soft: #fff7ed;
+      --green: #15803d;
+      --green-soft: #ecfdf3;
+      --red: #b91c1c;
+      --ink: #172b4d;
+      --muted: #627d98;
+      --line: #d9e2ec;
+      --panel: #ffffff;
+      --bg: #f4f7fb;
+      --shadow: 0 12px 28px rgba(16, 42, 67, 0.08);
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.55;
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .shell { width: min(1480px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 60px; }
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr);
+      gap: 18px;
+      background: linear-gradient(135deg, #102a43 0%, #1f4e79 52%, #276749 100%);
+      color: #fff;
+      border-radius: 24px;
+      padding: 30px;
+      box-shadow: 0 18px 48px rgba(16, 42, 67, 0.22);
+      overflow: hidden;
+      position: relative;
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 380px;
+      height: 380px;
+      right: -120px;
+      bottom: -210px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 50%;
+      box-shadow: 0 0 0 30px rgba(255,255,255,.04), 0 0 0 62px rgba(255,255,255,.035);
+      pointer-events: none;
+    }
+    .hero-copy { position: relative; z-index: 1; }
+    .eyebrow { margin: 0 0 8px; color: #b9e6ff; font-size: 13px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(30px, 4vw, 52px); line-height: 1.08; letter-spacing: -.04em; }
+    .hero-subtitle { max-width: 760px; margin: 16px 0 0; color: #e4f1fb; font-size: 17px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+    .hero .button { border-color: rgba(255,255,255,.26); background: rgba(255,255,255,.1); color: #fff; }
+    .hero .button.primary { background: #fff; color: var(--navy); border-color: #fff; }
+    .hero-side { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: center; position: relative; z-index: 1; }
+    .hero-stat { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); border-radius: 16px; padding: 16px; backdrop-filter: blur(7px); }
+    .hero-stat strong { display: block; font-size: 24px; line-height: 1; }
+    .hero-stat span { display: block; margin-top: 7px; color: #d5e9f7; font-size: 13px; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin: 18px 0;
+      padding: 12px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+    }
+    .toolbar-group { display: flex; align-items: center; gap: 8px; }
+    .toolbar-label { color: var(--muted); font-size: 13px; font-weight: 800; white-space: nowrap; }
+    .button, .select, .search {
+      min-height: 40px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--ink);
+      padding: 8px 13px;
+    }
+    .button { font-weight: 750; transition: .18s ease; }
+    .button:hover { transform: translateY(-1px); border-color: #9fb3c8; box-shadow: 0 5px 12px rgba(16,42,67,.08); text-decoration: none; }
+    .button.primary { background: var(--blue); border-color: var(--blue); color: white; }
+    .button.danger { color: var(--red); }
+    .button.active { background: var(--blue-soft); border-color: #9cc0ff; color: #164da4; }
+    .search { min-width: 240px; flex: 1 1 260px; outline: none; }
+    .search:focus, .select:focus, textarea:focus { border-color: #6aa2f7; box-shadow: 0 0 0 3px rgba(31,111,235,.12); outline: none; }
+    .date-input { width: 148px; }
+    .toolbar-spacer { flex: 1; }
+
+    .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .metric { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
+    .metric-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .metric-label { color: var(--muted); font-size: 13px; font-weight: 800; }
+    .metric-value { margin-top: 4px; font-size: 30px; font-weight: 850; letter-spacing: -.04em; }
+    .metric-note { margin-top: 4px; color: var(--muted); font-size: 13px; }
+    .metric-icon { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 12px; background: var(--blue-soft); color: var(--blue); font-size: 20px; }
+    .progress { height: 8px; overflow: hidden; background: #e8eef5; border-radius: 999px; }
+    .progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--blue), #45a3ff); transition: width .25s ease; }
+    .metric .progress { margin-top: 14px; }
+
+    .brief {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .brief-card { padding: 20px; }
+    .panel-title { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+    .panel-subtitle { margin: 5px 0 0; color: var(--muted); font-size: 14px; }
+    .brief-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+    .brief-item { padding: 12px; border: 1px solid var(--line); border-radius: 13px; background: #fbfdff; }
+    .brief-item b { display: block; font-size: 14px; }
+    .brief-item span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+    .resource-list { display: grid; gap: 8px; margin-top: 16px; }
+    .resource-link { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; border-radius: 11px; background: #f8fafc; color: var(--ink); }
+    .resource-link:hover { background: var(--blue-soft); text-decoration: none; }
+    .resource-link small { color: var(--muted); }
+
+    .layout { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 18px; align-items: start; }
+    .sidebar { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; padding: 16px; }
+    .sidebar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
+    .sidebar-head h2 { margin: 0; font-size: 17px; }
+    .sidebar-head span { color: var(--muted); font-size: 12px; }
+    .phase-filter { width: 100%; margin-bottom: 12px; }
+    .day-list { display: grid; gap: 6px; }
+    .day-button { display: grid; grid-template-columns: 42px 1fr auto; gap: 9px; align-items: center; width: 100%; padding: 9px 10px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--ink); text-align: left; }
+    .day-button:hover { background: #f2f6fa; }
+    .day-button.active { background: var(--blue-soft); border-color: #b7d0ff; }
+    .day-number { color: var(--muted); font-size: 12px; font-weight: 850; }
+    .day-button.active .day-number { color: var(--blue); }
+    .day-theme { overflow: hidden; font-size: 13px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+    .day-pct { color: var(--muted); font-size: 12px; }
+    .day-mini-progress { grid-column: 2 / 4; height: 4px; background: #e9eff5; border-radius: 999px; overflow: hidden; }
+    .day-mini-progress span { display: block; height: 100%; background: var(--teal); border-radius: inherit; }
+    .phase-tag { display: inline-flex; padding: 3px 8px; border-radius: 999px; background: #f1f5f9; color: var(--muted); font-size: 11px; font-weight: 800; }
+    .content { min-width: 0; }
+    .empty { padding: 50px 24px; text-align: center; color: var(--muted); }
+
+    .day-card { padding: 22px; margin-bottom: 18px; }
+    .day-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+    .day-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 800; }
+    .day-card h2 { margin: 7px 0 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.04em; }
+    .day-card-intro { margin: 7px 0 0; color: var(--muted); }
+    .execution-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin: 18px 0 0; }
+    .execution-step { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fbfdff; }
+    .execution-step strong { display: block; color: var(--blue); font-size: 12px; }
+    .execution-step b { display: block; margin-top: 4px; font-size: 13px; }
+    .execution-step span { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .study-detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    .detail-card { padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+    .detail-card.machine-detail { border-top: 4px solid var(--blue); }
+    .detail-card.professional-detail { border-top: 4px solid #7c3aed; }
+    .detail-card.comprehensive-detail { border-top: 4px solid var(--orange); }
+    .detail-card.english-detail { border-top: 4px solid var(--teal); }
+    .detail-card h3 { margin: 0; font-size: 15px; }
+    .detail-card p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .detail-lines { display: grid; gap: 7px; margin-top: 11px; }
+    .detail-line { padding: 8px 10px; border-radius: 9px; background: #f8fafc; font-size: 13px; line-height: 1.5; }
+    .detail-line b { color: var(--ink); }
+    .detail-line span { color: var(--muted); }
+    .curriculum-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 15px; }
+    .curriculum-card { padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: #fbfdff; }
+    .curriculum-card h3 { margin: 0; font-size: 16px; }
+    .curriculum-card p { margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .curriculum-rows { display: grid; gap: 8px; margin-top: 12px; }
+    .curriculum-row { display: grid; grid-template-columns: 72px 1fr; gap: 9px; padding: 9px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+    .curriculum-row strong { color: var(--blue); font-size: 12px; }
+    .curriculum-row span { color: var(--ink); font-size: 13px; line-height: 1.5; }
+    .answer-template { margin-top: 13px; padding: 12px; border: 1px dashed #9fc1ef; border-radius: 11px; background: #f6faff; color: #24476b; font-size: 13px; line-height: 1.6; }
+    .day-head-progress { min-width: 180px; padding: 13px; border: 1px solid var(--line); border-radius: 13px; background: #fbfdff; }
+    .day-head-progress strong { display: block; font-size: 18px; }
+    .day-head-progress .progress { margin-top: 9px; }
+    .category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+    .category { border: 1px solid var(--line); border-radius: 15px; padding: 16px; background: #fff; }
+    .category.machine { border-top: 4px solid var(--blue); }
+    .category.acwing { border-top: 4px solid #7c3aed; }
+    .category.interview { border-top: 4px solid var(--orange); }
+    .category.english { border-top: 4px solid var(--teal); }
+    .category.review { border-top: 4px solid #64748b; }
+    .category-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .category-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+    .category-title .icon { font-size: 19px; }
+    .category-count { color: var(--muted); font-size: 12px; }
+    .task-list { display: grid; gap: 8px; }
+    .task { display: grid; grid-template-columns: 22px 1fr; gap: 9px; align-items: start; padding: 9px 10px; border-radius: 10px; background: #f8fafc; cursor: pointer; transition: .16s ease; }
+    .task:hover { background: #f1f5f9; }
+    .task.done { background: var(--green-soft); }
+    .task.done .task-text { color: #56806a; text-decoration: line-through; text-decoration-thickness: 1px; }
+    .task input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--green); }
+    .task-text { font-size: 14px; }
+    .task-link { display: inline-block; margin-left: 5px; font-size: 12px; font-weight: 800; }
+    .notes { margin-top: 15px; padding-top: 15px; border-top: 1px dashed var(--line); }
+    .notes label { display: block; margin-bottom: 7px; color: var(--muted); font-size: 13px; font-weight: 800; }
+    textarea { width: 100%; min-height: 74px; resize: vertical; padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px; color: var(--ink); background: #fbfdff; }
+    .footer-note { margin-top: 18px; padding: 16px 18px; color: var(--muted); font-size: 13px; }
+    .footer-note b { color: var(--ink); }
+    .practice-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+    .practice-card { padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: #fbfdff; }
+    .practice-card.english-practice { border-left: 4px solid var(--teal); }
+    .practice-card.comprehensive-practice { border-left: 4px solid var(--orange); }
+    .practice-card.chat-practice { border-left: 4px solid var(--blue); background: var(--blue-soft); }
+    .practice-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+    .practice-card h3 { margin: 0; font-size: 15px; }
+    .practice-tag { padding: 3px 8px; border-radius: 999px; background: #eef2f7; color: var(--muted); font-size: 11px; font-weight: 800; }
+    .practice-question { margin: 0; font-weight: 800; }
+    .practice-tip { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+    .copy-button { margin-top: 10px; min-height: 34px; padding: 6px 10px; border: 1px solid #a8c7f4; border-radius: 9px; background: #fff; color: #164da4; font-size: 12px; font-weight: 800; }
+    .copy-button:hover { background: #f3f8ff; }
+    .materials { margin-top: 18px; padding: 22px; }
+    .materials-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .material-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .material-tab { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--muted); font-weight: 800; }
+    .material-tab.active { background: var(--blue-soft); border-color: #a8c7f4; color: #164da4; }
+    .material-layout { display: grid; grid-template-columns: 1.1fr .9fr; gap: 16px; margin-top: 16px; }
+    .material-block { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fbfdff; }
+    .material-block h3 { margin: 0; font-size: 17px; }
+    .material-block p { margin: 7px 0 0; color: var(--muted); font-size: 14px; }
+    .framework-list, .subject-list { display: grid; gap: 9px; margin-top: 13px; }
+    .framework-item, .subject-item { padding: 11px 12px; border-radius: 11px; background: #fff; border: 1px solid var(--line); }
+    .framework-item b, .subject-item b { display: block; font-size: 14px; }
+    .framework-item span, .subject-item span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+    .question-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 13px; }
+    .question-card { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .question-card small { color: var(--orange); font-weight: 850; }
+    .question-card b { display: block; margin-top: 5px; font-size: 14px; }
+    .question-card span { display: block; margin-top: 5px; color: var(--muted); font-size: 13px; }
+    .chat-script { margin-top: 13px; padding: 13px; border: 1px dashed #9fc1ef; border-radius: 11px; background: #f6faff; color: #24476b; font-size: 13px; white-space: pre-wrap; }
+    .source-list { display: grid; gap: 8px; margin-top: 13px; }
+    .source-list a { display: block; padding: 9px 11px; border-radius: 10px; background: #fff; }
+
+    @media (max-width: 1120px) {
+      .hero { grid-template-columns: 1fr; }
+      .layout { grid-template-columns: 250px minmax(0, 1fr); }
+      .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 780px) {
+      .shell { width: min(100% - 20px, 680px); padding-top: 10px; }
+      .hero { padding: 22px; border-radius: 18px; }
+      .hero-side { grid-template-columns: repeat(2, 1fr); }
+      .brief { grid-template-columns: 1fr; }
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; max-height: none; }
+      .day-list { display: flex; overflow-x: auto; padding-bottom: 4px; }
+      .day-button { min-width: 118px; grid-template-columns: 1fr auto; }
+      .day-mini-progress { grid-column: 1 / 3; }
+      .category-grid { grid-template-columns: 1fr; }
+      .practice-strip, .material-layout, .question-grid, .study-detail, .curriculum-grid { grid-template-columns: 1fr; }
+      .execution-flow { grid-template-columns: 1fr 1fr; }
+      .day-card-head { flex-direction: column; }
+      .day-head-progress { width: 100%; }
+      .toolbar { align-items: stretch; }
+      .toolbar-group { flex-wrap: wrap; }
+      .toolbar-spacer { display: none; }
+    }
+    @media (max-width: 480px) {
+      .summary-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .metric { padding: 13px; }
+      .metric-value { font-size: 24px; }
+      .metric-icon { display: none; }
+      .brief-list { grid-template-columns: 1fr; }
+      .hero-stat { padding: 12px; }
+      .hero-stat strong { font-size: 20px; }
+      .search { min-width: 100%; }
+    }
+    @media print {
+      body { background: #fff; }
+      .toolbar, .sidebar, .hero-actions, .footer-note { display: none !important; }
+      .shell { width: 100%; padding: 0; }
+      .hero { color: #000; background: #fff; border: 1px solid #bbb; box-shadow: none; }
+      .hero .hero-subtitle, .hero .eyebrow, .hero-stat span { color: #333; }
+      .hero-stat { border-color: #bbb; }
+      .summary-grid, .brief { break-inside: avoid; }
+      .layout { display: block; }
+      .day-card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">ECNU Software Engineering · Re-exam training cockpit</p>
+        <h1>华师复试 60 天学习计划</h1>
+        <p class="hero-subtitle">把机考、AcWing / Codeforces、专业面试和英语听力口语放进同一条每日执行线。每天只看今天，完成一项就打一个勾。</p>
+        <div class="hero-actions">
+          <button class="button primary" data-action="today">跳到今天</button>
+          <button class="button" data-action="print">打印当前日程</button>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="hero-stat"><strong>60 天</strong><span>完整日程</span></div>
+        <div class="hero-stat"><strong>6.5 小时</strong><span>每日学习基准</span></div>
+        <div class="hero-stat"><strong>5 分钟</strong><span>个人汇报 PPT</span></div>
+        <div class="hero-stat"><strong>3 页 A4</strong><span>机考资料上限</span></div>
+      </div>
+    </section>
+
+    <section class="toolbar" aria-label="计划控制栏">
+      <div class="toolbar-group">
+        <span class="toolbar-label">开始日期</span>
+        <input id="startDate" class="date-input select" type="date" />
+      </div>
+      <div class="toolbar-group">
+        <span class="toolbar-label">视图</span>
+        <button class="button active" data-view="day">单日</button>
+        <button class="button" data-view="unfinished">未完成</button>
+        <button class="button" data-view="all">全部</button>
+      </div>
+      <div class="toolbar-group">
+        <span class="toolbar-label">阶段</span>
+        <select id="phaseFilter" class="select"></select>
+      </div>
+      <input id="search" class="search" type="search" placeholder="搜索题型、面试问题或英语任务" />
+      <div class="toolbar-spacer"></div>
+      <button class="button danger" data-action="reset">重置勾选</button>
+    </section>
+
+    <section class="summary-grid" id="summaryGrid"></section>
+
+    <section class="brief">
+      <article class="panel brief-card">
+        <h2 class="panel-title">复试信息卡</h2>
+        <p class="panel-subtitle">页面按已阅读的华东师范大学软件工程学院 2026 复试细则整理。下一届以官方新通知为准。</p>
+        <div class="brief-list">
+          <div class="brief-item"><b>机考</b><span>类似 ACM / ICPC 的程序设计竞赛系统，时长 1.5 小时。</span></div>
+          <div class="brief-item"><b>专业知识考查</b><span>机考与专业知识面试各占专业知识考查的一半。</span></div>
+          <div class="brief-item"><b>综合能力考核</b><span>面试满分 100 分，准备项目、科研计划与综合表达。</span></div>
+          <div class="brief-item"><b>外语能力考核</b><span>听力与口语满分 100 分，按复试总成绩 20%计入。</span></div>
+        </div>
+      </article>
+      <article class="panel brief-card">
+        <h2 class="panel-title">每天打开的资源</h2>
+        <p class="panel-subtitle">本地资料和在线训练入口放在这里，避免每天重新找。</p>
+        <div class="resource-list">
+          <a class="resource-link" href="https://www.acwing.com/" target="_blank" rel="noreferrer"><span>AcWing 算法训练</span><small>在线</small></a>
+          <a class="resource-link" href="https://codeforces.com/contests" target="_blank" rel="noreferrer"><span>Codeforces 比赛列表</span><small>有比赛就参加</small></a>
+          <a class="resource-link" href="https://sei.ecnu.edu.cn/6b/e4/c33171a748516/page.htm#1" target="_blank" rel="noreferrer"><span>学院复试细则</span><small>官方页面</small></a>
+          <div class="resource-link"><span>本地真题 OJ</span><small>双击 oj/启动工作台.bat</small></div>
+          <a class="resource-link" href="机考配套练习链接.md" target="_blank" rel="noreferrer"><span>配套题单</span><small>本地 Markdown</small></a>
+          <a class="resource-link" href="机考C++模板速查.docx" target="_blank" rel="noreferrer"><span>C++ 模板速查</span><small>本地 DOCX</small></a>
+          <a class="resource-link" href="机考56天详细日程.docx" target="_blank" rel="noreferrer"><span>原始 56 天日程</span><small>本地 DOCX</small></a>
+        </div>
+      </article>
+    </section>
+
+    <section class="layout">
+      <aside class="panel sidebar">
+        <div class="sidebar-head">
+          <div><h2>60 天导航</h2><span id="navHint">点击一天查看任务</span></div>
+          <span id="navCount"></span>
+        </div>
+        <select id="phaseFilterSide" class="select phase-filter"></select>
+        <div class="day-list" id="dayList"></div>
+      </aside>
+      <section class="content" id="content"></section>
+    </section>
+
+    <section class="panel materials" id="materials">
+      <div class="materials-head">
+        <div>
+          <h2 class="panel-title">复试资料区</h2>
+          <p class="panel-subtitle">这里放每天要练的口语材料、综合考察题库、专业知识清单和与我对话的固定口令。</p>
+        </div>
+        <span class="phase-tag">英语 60 分钟 · 专业/综合 90 分钟</span>
+      </div>
+      <div class="material-tabs">
+        <button class="material-tab active" data-material-tab="english">英语口语</button>
+        <button class="material-tab" data-material-tab="comprehensive">综合考察</button>
+        <button class="material-tab" data-material-tab="subjects">专业知识清单</button>
+        <button class="material-tab" data-material-tab="scope">60 天学习范围</button>
+        <button class="material-tab" data-material-tab="dialogue">和我对话</button>
+      </div>
+      <div id="materialsContent"></div>
+      <div class="material-block" style="margin-top:16px">
+        <h3>官方依据</h3>
+        <p>页面中的复试结构按 2026 年学院公开细则整理，2027 年正式通知发布后要以学院新通知替换。</p>
+        <div class="source-list">
+          <a href="https://sei.ecnu.edu.cn/6b/e4/c33171a748516/page.htm" target="_blank" rel="noreferrer">华东师范大学软件工程学院（滴水湖国际软件学院）2026 年硕士研究生招生复试录取实施细则</a>
+          <a href="https://sei.ecnu.edu.cn/33159/list.htm" target="_blank" rel="noreferrer">华东师范大学软件工程学院学院简介</a>
+          <a href="https://sei.ecnu.edu.cn/82/ba/c33209a557754/page.htm" target="_blank" rel="noreferrer">华东师范大学 2023 级软件工程一级学科硕士研究生培养方案</a>
+          <a href="https://sei.ecnu.edu.cn/33204/list.htm" target="_blank" rel="noreferrer">华东师范大学软件工程学院培养方案页面</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="panel footer-note"><b>执行规则</b> 机考训练按“5 分钟没思路就看提示，15 分钟还没写出就看题解，之后独立重写”执行。每晚保留 20–30 分钟做 1-2-4-7 复习，CF 晚上有比赛时优先参加 Div.3/Div.4，第二天只做错题复盘。</div>
+  </main>
+
+  <script>
+    const CATEGORIES = [
+      { key: 'machine', title: '机考主训练', icon: '⌨️', className: 'machine' },
+      { key: 'acwing', title: 'AcWing / CF', icon: '⚡', className: 'acwing' },
+      { key: 'interview', title: '面试准备', icon: '🎙️', className: 'interview' },
+      { key: 'english', title: '英语听力口语', icon: '◉', className: 'english' },
+      { key: 'review', title: '复盘与记忆', icon: '↻', className: 'review' }
+    ];
+
+    const PHASES = [
+      '冷启动摸底', '基础与模拟', '前缀哈希与位运算', '双指针与贪心',
+      '数据结构与数论', '二分与动态规划', '图论与 LCA', '真题模拟', '考前冲刺'
+    ];
+
+    const englishBank = [
+      ['个人介绍', 'Please introduce yourself briefly.', '用 60–90 秒回答，包含学校、专业、项目方向和报考动机。'],
+      ['报考动机', 'Why do you want to pursue graduate study at ECNU?', '先说兴趣来源，再说和软件工程学院方向的连接，最后说研究生阶段计划。'],
+      ['项目概述', 'Could you briefly introduce one of your projects?', '按 background、your role、technical challenge、result 四步回答。'],
+      ['项目难点', 'What was the most difficult problem in your project?', '重点说你如何定位问题、尝试了什么、最后学到了什么。'],
+      ['技术选择', 'Why did you choose C++ or this technology stack?', '回答选择标准、实际收益和代价，避免只说“效率高”。'],
+      ['团队协作', 'How did you collaborate with your teammates?', '说分工、沟通方式、冲突处理和最终结果。'],
+      ['失败经历', 'Tell me about a failure and what you learned from it.', '选择真实但可控的例子，结尾必须有改进动作。'],
+      ['学习方式', 'How do you learn a new technology or algorithm?', '说资料、动手、验证、复盘四步，并举一个最近例子。'],
+      ['算法解释', 'Can you explain a two-pointer or dynamic programming problem?', '先讲问题模型，再讲状态或不变量，最后说复杂度。'],
+      ['研究计划', 'What would you like to study during your graduate program?', '准备一个明确方向，连接软件工程、可信系统、智能软件或系统安全。'],
+      ['压力处理', 'How do you deal with pressure?', '用考试、项目或比赛经历作答，避免只说“我会努力”。'],
+      ['兴趣爱好', 'What do you usually do in your free time?', '回答 30–45 秒，选择能体现稳定性和持续性的兴趣。'],
+      ['职业规划', 'What are your career plans after graduation?', '说明短期能力目标和长期岗位方向，保持和软件工程的联系。'],
+      ['开放追问', 'Do you have any questions for us?', '准备 2 个关于培养、研究方向和项目机会的问题，别问官网已经明确写出的信息。']
+    ];
+
+    const comprehensiveBank = [
+      ['项目真实性', '请你讲清楚项目中你亲自完成的一个模块。', '必须说清输入、输出、核心代码、遇到的问题和最终效果。'],
+      ['项目追问', '如果重新做一次这个项目，你会改哪里？', '说一个具体改动，解释当时为什么没做和现在为什么会做。'],
+      ['软件工程', '你理解的软件工程和单纯写代码有什么区别？', '从需求、设计、实现、测试、部署、维护和协作回答。'],
+      ['系统设计', '如果用户量快速增长，你会从哪些方面优化系统？', '按定位瓶颈、缓存、数据库、并发、异步和监控展开。'],
+      ['质量保障', '你如何保证代码的正确性和可维护性？', '单元测试、边界测试、代码评审、日志、文档和持续集成。'],
+      ['数据库', '索引为什么能加快查询？什么时候索引会失效？', '讲 B+ 树、选择性、最左匹配、函数操作和数据量。'],
+      ['操作系统', '进程和线程有什么区别？', '从资源、地址空间、切换成本、通信和适用场景回答。'],
+      ['计算机网络', 'TCP 和 UDP 有什么区别？', '连接、可靠性、顺序、拥塞控制、开销和使用场景。'],
+      ['算法取舍', '什么时候你会选择哈希表，而不是排序或数组？', '从查询、顺序、内存、最坏复杂度和数据规模回答。'],
+      ['研究潜力', '你目前最想深入的技术方向是什么？', '准备可信软件、智能软件、系统安全、程序分析或软件验证中的一个方向。'],
+      ['抗压表达', '如果面试官问到不会的问题，你会怎么处理？', '先说明已知，再给出推理路径，明确说需要查证的部分。'],
+      ['品德与规范', '你怎么看待科研诚信、代码规范和工程责任？', '回答真实、可验证、尊重协作和对用户负责。']
+    ];
+
+    const subjectBank = [
+      ['数据结构', '数组、链表、栈、队列、哈希表、树、图的特点与复杂度', '能说出操作复杂度和适用场景。'],
+      ['算法基础', '排序、二分、双指针、滑动窗口、贪心、分治', '每个主题准备一个典型题和一个反例。'],
+      ['动态规划', '状态定义、状态转移、初始化、遍历顺序、空间压缩', '至少能手写完全背包和计数 DP。'],
+      ['图论', 'BFS、DFS、并查集、Kruskal、最短路、树上路径、LCA', '重点准备 2025 年图论题涉及的建模。'],
+      ['操作系统', '进程线程、虚拟内存、页面置换、同步互斥、死锁', '每个概念准备一句定义和一个场景。'],
+      ['计算机网络', 'TCP/IP、HTTP、DNS、TCP 可靠传输、拥塞控制', '能画一次请求从浏览器到服务器的路径。'],
+      ['数据库', '关系模型、SQL、索引、事务、隔离级别、锁', '准备索引和事务两个项目化例子。'],
+      ['软件工程', '需求分析、设计模式、测试、版本控制、CI/CD、敏捷开发', '把概念连接到自己的项目，而不是背定义。'],
+      ['C++', 'RAII、指针与引用、STL、拷贝移动、虚函数、异常', '优先复习竞赛和项目中真正用过的内容。']
+    ];
+
+    const dialoguePrompts = [
+      ['英语口语模拟', '请你当华师复试英语面试官，用英文逐题问我，每次只问一个问题。等我回答后，指出语法、发音、用词和内容结构问题，再给出更自然的版本。今天练习 10 分钟。'],
+      ['综合面试模拟', '请你当华东师范大学软件工程学院复试老师，围绕我的项目、软件工程基础、研究计划和报考动机追问。每次只问一个问题，追问 3 层，最后按内容、逻辑、表达、真实性评分。'],
+      ['项目深挖', '我会介绍一个项目。请你只从技术细节追问我，包括架构、数据结构、复杂度、异常处理、测试、性能和我个人贡献。不要一次问多个问题。'],
+      ['英语纠错', '请把我下面的英文回答改成适合研究生复试的自然口语。先列出 3 个最重要的问题，再给一个我能在 60 秒内说完的版本，最后让我重新说一遍。'],
+      ['算法讲题', '请给我一道 1000–1500 分 Codeforces 或华师机考同源题。我先讲思路，你只回答是否正确并给一个反例，不要直接给完整解答。'],
+      ['每日复盘', '请根据我今天完成的任务和复盘记录，帮我找出一个最该补的知识点、一个表达问题和明天的三项最小任务。']
+    ];
+
+    const professionalDetailBank = [
+      ['C++ 与 STL', '值、引用、指针、const、RAII，vector、string、map、set、unordered_map，sort 与比较器。', '不用资料口述 3 个容器的复杂度，并现场写一个结构体排序。', '一张 C++ 易错点清单和一段可编译模板。'],
+      ['数据结构', '数组、链表、栈、队列、哈希表、堆、树、图的结构特点和操作复杂度。', '随机抽取 3 个结构，分别回答适用场景和一个反例。', '一张复杂度表，至少写出查询、插入、删除和遍历。'],
+      ['算法分析', '时间复杂度、空间复杂度、排序、二分、双指针、滑动窗口、分治和贪心。', '选一道今天的算法题，用模型、不变量、复杂度三句话讲完。', '一份“题目限制 → 算法选择”的判断清单。'],
+      ['动态规划', '状态定义、转移方程、初始化、遍历顺序、滚动数组和计数 DP。', '手写完全背包和一道计数 DP，解释为什么循环方向不能写反。', '两个模板和每个模板的边界样例。'],
+      ['图论与树', 'BFS、DFS、并查集、Kruskal、最短路、树上路径、LCA 和倍增。', '画图讲一题，指出节点、边、权值、查询和预处理步骤。', '图论模板选择表和一段 LCA 注释版代码。'],
+      ['操作系统', '进程与线程、地址空间、虚拟内存、页面置换、同步互斥、死锁和 I/O。', '用“定义—原理—场景—代价”回答进程线程与死锁问题。', '一页 OS 高频问答卡。'],
+      ['计算机网络', 'TCP/IP、HTTP、DNS、TCP 可靠传输、拥塞控制、连接建立和常见状态码。', '从浏览器输入网址开始，口述请求经过的完整链路。', '一张网络请求路径图和 TCP/UDP 对比表。'],
+      ['数据库', '关系模型、SQL、索引、B+ 树、事务、隔离级别、锁和查询优化。', '解释索引如何加速查询，再写出索引失效的 3 个例子。', '一页数据库问答卡和 3 条 SQL 练习。'],
+      ['软件工程', '需求分析、模块化设计、面向对象、设计模式、测试、Git、CI/CD 和敏捷开发。', '把一个项目按需求、设计、实现、测试、部署和维护讲一遍。', '项目生命周期图和自己的项目对应关系。'],
+      ['系统设计与质量', '缓存、并发、异步、限流、日志、监控、容错、可维护性与可测试性。', '回答用户量增长和代码质量问题，至少给出两种取舍。', '一个系统设计回答模板和一份风险清单。']
+    ];
+
+    const englishStudyDetail = [
+      ['发音与节奏', '复习重音、句子节奏、连读和 /t/ /d/ 尾音。', '跟读 8 句，录下自己，再重录一遍。', '标出 5 个重音词，完成 60 秒回答。'],
+      ['句型与语法', '复习一般过去时、现在完成时、定语从句和因果连接词。', '把答案中的短句改成 3 个完整句，并检查时态。', '写出 5 个可直接使用的句型。'],
+      ['项目词汇', '学习 background、responsibility、challenge、implementation、result 等项目词。', '用 4 个关键词讲一遍项目，不看全文。', '形成 10 个项目关键词和 90 秒回答。'],
+      ['听力辨音', '训练数字、时间、技术名词和连读识别。', '精听 25 分钟，逐句暂停并复述 3 句。', '写 5 个听到的短语和 3 个没听清的位置。'],
+      ['口语结构', '学习 first、then、because、however、finally 等组织词。', '用背景—行动—结果—反思说一遍。', '保留 4 个提纲词，脱稿说 90 秒。'],
+      ['追问应对', '学习解释原因、承认限制、描述改进和请求澄清的表达。', '让我连续追问 3 次，每次先给结论再补细节。', '记录 2 个卡顿点和 2 个替代表达。']
+    ];
+
+    const scopeRows = [
+      ['Day 1–7', 'C++、STL、字符串、排序、哈希、项目自我介绍', '恢复编程手感，建立面试素材和英语基本句型。'],
+      ['Day 8–14', '模拟、前缀和、字符计数、位运算、复杂度', '建立从限制条件判断算法的习惯。'],
+      ['Day 15–21', '双指针、滑动窗口、贪心、排序证明、综合模拟', '掌握不变量、可行性和最优性表达。'],
+      ['Day 22–28', '栈、单调栈、BFS/DFS、并查集、Kruskal、数论', '完成基础数据结构到图模型的迁移。'],
+      ['Day 29–35', '二分答案、完全背包、计数 DP、DP 综合', '训练状态定义、单调性和边界初始化。'],
+      ['Day 36–42', '树、LCA、倍增、Kruskal + LCA、图论全真模拟', '训练多模板组合和 90 分钟考试节奏。'],
+      ['Day 43–49', '2020–2025 真题模拟、错题二刷、PPT、项目深挖', '把知识转成机考和面试输出。'],
+      ['Day 50–60', '模板默写、三页 A4、专业快问快答、英语全真模拟', '稳定输出，压缩弱点，保持作息和临场状态。']
+    ];
+
+    const materialData = {
+      english: { title: '英语口语训练方法', subtitle: '每天先自己说，再让我纠错。不要先背长范文。', html: `<div class="material-layout"><div class="material-block"><h3>每天 20 分钟口语流程</h3><p>固定采用“看题 20 秒 → 脱稿回答 → 纠错 → 重说”的闭环。</p><div class="framework-list"><div class="framework-item"><b>第 1 遍：自然回答</b><span>不查资料，控制在 60–90 秒，录音或直接发给我。</span></div><div class="framework-item"><b>第 2 步：精确纠错</b><span>让我指出语法、词汇、发音、逻辑和内容空洞的位置。</span></div><div class="framework-item"><b>第 3 遍：改写重说</b><span>只记 4 个关键词，不背整段句子，再说一遍。</span></div><div class="framework-item"><b>第 4 步：追问训练</b><span>让我继续追问项目细节、动机和反例，练习临场反应。</span></div></div></div><div class="material-block"><h3>回答骨架</h3><p>用短句、具体经历和清晰结构回答。</p><div class="framework-list"><div class="framework-item"><b>个人与动机</b><span>过去经历 → 当前兴趣 → 选择华师 → 研究生计划</span></div><div class="framework-item"><b>项目问题</b><span>背景 → 我的职责 → 技术难点 → 结果 → 反思</span></div><div class="framework-item"><b>算法题</b><span>模型 → 核心思路 → 正确性直觉 → 复杂度 → 边界</span></div><div class="framework-item"><b>不会的问题</b><span>说已知信息 → 给出推理 → 明确需要验证的部分</span></div></div></div></div><div class="question-grid">${englishBank.map((item, index) => `<article class="question-card"><small>D${index + 1} · ${esc(item[0])}</small><b>${esc(item[1])}</b><span>${esc(item[2])}</span></article>`).join('')}</div>` },
+      comprehensive: { title: '综合考察题库', subtitle: '综合考察按项目真实性、专业基础、系统思维、研究潜力和表达能力准备。', html: `<div class="material-layout"><div class="material-block"><h3>面试评分目标</h3><p>每个问题都用 90 秒到 3 分钟回答，先结论后细节，尽量绑定自己的项目经历。</p><div class="framework-list"><div class="framework-item"><b>真实性</b><span>说清自己做过什么，避免把团队成果说成个人成果。</span></div><div class="framework-item"><b>基础性</b><span>数据结构、操作系统、网络、数据库和软件工程要能用自己的话解释。</span></div><div class="framework-item"><b>综合性</b><span>能从需求、架构、性能、质量和协作看一个问题。</span></div><div class="framework-item"><b>潜力</b><span>能讲清楚为什么想研究、准备怎么学、遇到不会的如何推进。</span></div></div></div><div class="material-block"><h3>每天的面试演练</h3><p>每天从题库选 1 题，先录音，再让我追问。</p><div class="framework-list"><div class="framework-item"><b>3 分钟准备</b><span>写 3 个关键词，不写全文。</span></div><div class="framework-item"><b>2 分钟作答</b><span>结论先行，至少给一个自己的例子。</span></div><div class="framework-item"><b>3 层追问</b><span>让我从“为什么、怎么做、如果失败怎么办”继续追问。</span></div><div class="framework-item"><b>1 分钟复盘</b><span>记录一个内容缺口和一个表达问题。</span></div></div></div></div><div class="question-grid">${comprehensiveBank.map((item, index) => `<article class="question-card"><small>${index + 1}. ${esc(item[0])}</small><b>${esc(item[1])}</b><span>${esc(item[2])}</span></article>`).join('')}</div>` },
+      subjects: { title: '专业知识准备清单', subtitle: '按“定义、原理、例子、复杂度、项目联系”五步回答专业知识。', html: `<div class="material-layout"><div class="material-block"><h3>复习顺序</h3><p>前 42 天跟着算法训练穿插基础，Day 43 以后每天固定 20 分钟口述。</p><div class="framework-list"><div class="framework-item"><b>第一层：一句话定义</b><span>不要一上来背大段教材，先用一句话说明是什么。</span></div><div class="framework-item"><b>第二层：核心原理</b><span>说清楚为什么有效、关键步骤和复杂度。</span></div><div class="framework-item"><b>第三层：实际场景</b><span>举一个项目、系统或算法题中的使用场景。</span></div><div class="framework-item"><b>第四层：比较与取舍</b><span>能和一个相近概念比较，说明什么时候不用它。</span></div></div></div><div class="material-block"><h3>优先级</h3><p>结合你的机考方向，先把高频且能追问的内容讲熟。</p><div class="framework-list"><div class="framework-item"><b>高优先级</b><span>数据结构、算法、C++、数据库索引与事务、进程线程、TCP、软件测试。</span></div><div class="framework-item"><b>中优先级</b><span>设计模式、虚拟内存、死锁、HTTP、CI/CD、面向对象设计。</span></div><div class="framework-item"><b>项目绑定</b><span>你简历中出现的每个技术名词都准备“为什么用、怎么实现、遇到什么问题”。</span></div></div></div></div><div class="subject-list">${subjectBank.map(item => `<div class="subject-item"><b>${esc(item[0])} · ${esc(item[1])}</b><span>${esc(item[2])}</span></div>`).join('')}</div>` },
+      dialogue: { title: '和我对话的固定口令', subtitle: '每天直接复制一条发给我，我会按角色陪你练。', html: `<div class="material-block"><h3>使用方式</h3><p>把“今天是 Day X”替换成实际天数，把今天的回答或复盘记录接在口令后面。练完后把我的反馈写进网页的今日复盘。</p><div class="source-list">${dialoguePrompts.map((item, index) => `<div class="practice-card chat-practice"><div class="practice-card-head"><h3>${index + 1}. ${esc(item[0])}</h3><span class="practice-tag">复制使用</span></div><div class="chat-script" id="dialogue-${index}">${esc(item[1])}</div><button class="copy-button" data-copy="dialogue-${index}">复制口令</button></div>`).join('')}</div></div>` }
+    };
+
+    materialData.english.html = `<div class="material-layout"><div class="material-block"><h3>英语每天怎么学再练</h3><p>每天 60 分钟拆成输入、模仿、输出和纠错四步。先学表达，再开口，不背长范文。</p><div class="framework-list"><div class="framework-item"><b>10 分钟 · 学表达</b><span>从当天主题学习 5 个词、2 个连接句和 1 个回答骨架，写在纸上。</span></div><div class="framework-item"><b>15 分钟 · 听力精听</b><span>选择 1 段技术英语或面试材料，逐句暂停，写关键词，再听一遍确认。</span></div><div class="framework-item"><b>15 分钟 · 跟读模仿</b><span>跟读 8–10 句，注意重音、停顿、连读和句尾，不追求一次完美。</span></div><div class="framework-item"><b>20 分钟 · 口语输出</b><span>看题 20 秒，脱稿回答 60–90 秒，把回答发给我，接受纠错后重说。</span></div></div></div><div class="material-block"><h3>英语验收标准</h3><p>每次练习都要留下可检查的产物。</p><div class="framework-list"><div class="framework-item"><b>最低完成</b><span>会用 5 个新词，完成 1 次 60 秒回答，记录 3 个错误。</span></div><div class="framework-item"><b>合格完成</b><span>能脱稿说 90 秒，回答有背景、行动、结果和反思四部分。</span></div><div class="framework-item"><b>强化完成</b><span>完成 3 层追问，能说明限制、改进方案和技术取舍。</span></div><div class="framework-item"><b>不能跳过</b><span>纠错后必须重说一次，只看范文不算完成口语任务。</span></div></div></div></div><div class="material-block"><h3>听力材料怎么选</h3><p>每天只选一段 3–8 分钟材料，先听懂，再模仿，最后把表达迁移到复试问题。</p><div class="source-list"><a href="https://learningenglish.voanews.com/" target="_blank" rel="noreferrer">VOA Learning English · 先练清晰慢速输入</a><a href="https://www.bbc.co.uk/learningenglish" target="_blank" rel="noreferrer">BBC Learning English · 练自然语速和连接词</a><a href="https://www.acwing.com/" target="_blank" rel="noreferrer">当天算法题 · 用英文复述输入、思路和复杂度</a></div><div class="framework-list"><div class="framework-item"><b>第一遍</b><span>不暂停，只写主题和 5 个关键词。</span></div><div class="framework-item"><b>第二遍</b><span>逐句暂停，补齐听不出的词，标出连读和重音。</span></div><div class="framework-item"><b>第三遍</b><span>跟读 8 句，再用自己的话复述 3 句。</span></div></div></div><div class="curriculum-grid">${englishStudyDetail.map(item => `<div class="curriculum-card"><h3>${esc(item[0])}</h3><p><b>学习范围</b> ${esc(item[1])}</p><div class="curriculum-rows"><div class="curriculum-row"><strong>怎么练</strong><span>${esc(item[2])}</span></div><div class="curriculum-row"><strong>产物</strong><span>${esc(item[3])}</span></div></div></div>`).join('')}</div><div class="question-grid">${englishBank.map((item, index) => `<article class="question-card"><small>D${index + 1} · ${esc(item[0])}</small><b>${esc(item[1])}</b><span>${esc(item[2])}</span></article>`).join('')}</div>`;
+    materialData.comprehensive.html = `<div class="material-layout"><div class="material-block"><h3>综合能力学习范围</h3><p>综合面试不是只背自我介绍。每天要从项目真实性、系统思维、专业基础、研究潜力和表达应变中选一个主题学习，再完成口头输出。</p><div class="framework-list"><div class="framework-item"><b>项目真实性</b><span>项目背景、个人贡献、技术细节、结果指标、失败经历和复盘。</span></div><div class="framework-item"><b>系统思维</b><span>需求、架构、数据流、并发、性能、容错、日志、监控和成本取舍。</span></div><div class="framework-item"><b>工程质量</b><span>测试、代码评审、Git、CI/CD、可维护性、可扩展性和安全意识。</span></div><div class="framework-item"><b>研究潜力</b><span>为什么读研、想研究什么、怎样学习、怎样验证问题和怎样面对不会的问题。</span></div></div></div><div class="material-block"><h3>综合题的学习—练习闭环</h3><p>每道题都按固定步骤训练，避免只看参考答案。</p><div class="framework-list"><div class="framework-item"><b>10 分钟 · 学知识</b><span>阅读当天主题，写出定义、原理、例子、局限四行笔记。</span></div><div class="framework-item"><b>5 分钟 · 搭结构</b><span>只写 3–5 个关键词，确定结论、证据和个人经历。</span></div><div class="framework-item"><b>2 分钟 · 口头回答</b><span>先给结论，再解释原理，最后连接项目或真实经历。</span></div><div class="framework-item"><b>5 分钟 · 追问复盘</b><span>让我问为什么、怎么做、失败怎么办，记录一个内容缺口。</span></div></div></div></div><div class="curriculum-grid"><div class="curriculum-card"><h3>面试回答通用模板</h3><div class="answer-template">结论 → 原理 → 自己的例子 → 取舍或局限 → 如果重做会怎么改</div><p>项目问题重点说个人贡献。基础问题重点说原理和场景。开放问题重点说行动计划和验证方式。</p></div><div class="curriculum-card"><h3>每日验收标准</h3><div class="answer-template">1 道综合题 + 1 道专业题 + 3 层追问 + 1 条改进记录</div><p>答案必须录音或直接说给我听。只在脑中组织答案不算完成。</p></div></div><div class="question-grid">${comprehensiveBank.map((item, index) => `<article class="question-card"><small>${index + 1}. ${esc(item[0])}</small><b>${esc(item[1])}</b><span>${esc(item[2])}</span></article>`).join('')}</div>`;
+    materialData.subjects.html = `<div class="material-layout"><div class="material-block"><h3>专业课学习方法</h3><p>专业知识每天 90 分钟，先理解再口述。每个主题都按定义、原理、例子、复杂度或取舍、项目联系五步准备。</p><div class="framework-list"><div class="framework-item"><b>30 分钟 · 学习</b><span>看教材、课程笔记或可靠资料，整理一页主题卡。</span></div><div class="framework-item"><b>20 分钟 · 手写</b><span>写公式、伪代码、SQL、时序图或结构图，不能只阅读。</span></div><div class="framework-item"><b>20 分钟 · 口述</b><span>随机抽题，控制在 90 秒，先说结论再说原理。</span></div><div class="framework-item"><b>20 分钟 · 追问</b><span>回答什么时候用、什么时候不用、有什么代价，并联系自己的项目。</span></div></div></div><div class="material-block"><h3>高频追问方式</h3><p>面试官常从一个定义继续追问原理、实现、复杂度、应用和边界。</p><div class="framework-list"><div class="framework-item"><b>定义</b><span>它是什么，解决什么问题？</span></div><div class="framework-item"><b>原理</b><span>为什么有效，关键步骤是什么？</span></div><div class="framework-item"><b>实现</b><span>如果让你写，核心数据结构和流程是什么？</span></div><div class="framework-item"><b>取舍</b><span>和相近方案相比，什么时候不用它？</span></div></div></div></div><div class="material-block"><h3>专业知识资料入口</h3><p>先用一份主资料理解，再用自己的话复述。每天只攻一个主题，最后必须做口述和追问。</p><div class="source-list"><a href="https://en.cppreference.com/w/" target="_blank" rel="noreferrer">cppreference · C++ 语言与 STL</a><a href="https://pages.cs.wisc.edu/~remzi/OSTEP/" target="_blank" rel="noreferrer">Operating Systems: Three Easy Pieces · 操作系统</a><a href="https://gaia.cs.umass.edu/kurose_ross/online_lectures.htm" target="_blank" rel="noreferrer">Kurose and Ross · 计算机网络配套讲义</a><a href="https://www.postgresql.org/docs/current/" target="_blank" rel="noreferrer">PostgreSQL Documentation · SQL 与事务</a></div><div class="framework-list"><div class="framework-item"><b>看完以后</b><span>合上资料写出定义、原理、例子、复杂度或取舍、项目联系五行。</span></div><div class="framework-item"><b>当天验收</b><span>随机口述 90 秒，回答“什么时候用、什么时候不用、代价是什么”。</span></div></div></div><div class="curriculum-grid">${professionalDetailBank.map(item => `<div class="curriculum-card"><h3>${esc(item[0])}</h3><p><b>学习范围</b> ${esc(item[1])}</p><div class="curriculum-rows"><div class="curriculum-row"><strong>练习</strong><span>${esc(item[2])}</span></div><div class="curriculum-row"><strong>产物</strong><span>${esc(item[3])}</span></div></div></div>`).join('')}</div>`;
+    materialData.scope = { title: '60 天学习范围与阶段目标', subtitle: '每天的任务会从下面的范围中取材。先学知识，再做题，再口述，最后复盘。', html: `<div class="material-block"><h3>阶段安排</h3><p>算法、专业知识、综合面试和英语同步推进，后半程增加真题、模拟和口头输出。</p><div class="curriculum-rows">${scopeRows.map(item => `<div class="curriculum-row"><strong>${esc(item[0])}</strong><span><b>${esc(item[1])}</b><br>${esc(item[2])}</span></div>`).join('')}</div></div><div class="curriculum-grid"><div class="curriculum-card"><h3>每天学习产物</h3><p>机考代码、算法错题结论、专业知识卡、综合题录音、英语纠错记录和明日第一任务。</p></div><div class="curriculum-card"><h3>每周检查点</h3><p>统计独立 AC 率、限时模拟得分、专业题口述准确度、英文回答时长和重复错误数量。</p></div></div>` };
+
+    const dailyPractice = [
+      ['自我介绍', 'Please introduce yourself briefly.', '说出学校、专业、项目和报考动机。'],
+      ['项目介绍', 'Could you briefly introduce one of your projects?', '用 background、role、challenge、result。'],
+      ['项目难点', 'What was the most difficult problem in your project?', '重点讲定位、尝试、结果和反思。'],
+      ['技术选择', 'Why did you choose this technology stack?', '说选择标准、收益和代价。'],
+      ['团队协作', 'How did you collaborate with your teammates?', '说分工、沟通、冲突处理和结果。'],
+      ['失败经历', 'Tell me about a failure and what you learned from it.', '结尾一定说改进动作。'],
+      ['学习方法', 'How do you learn a new technology?', '资料、动手、验证、复盘。'],
+      ['算法讲解', 'Can you explain a two-pointer problem?', '模型、不变量、复杂度、边界。'],
+      ['研究方向', 'What would you like to study in graduate school?', '兴趣来源、方向、准备方式。'],
+      ['压力处理', 'How do you deal with pressure?', '用真实经历作答。'],
+      ['职业规划', 'What are your career plans after graduation?', '短期能力目标与长期方向。'],
+      ['开放追问', 'Do you have any questions for us?', '准备两个有研究价值的问题。']
+    ];
+
+    const dailyComprehensive = [
+      ['项目真实性', '请讲一个你亲自完成的模块。', '输入、输出、代码、难点、结果。'],
+      ['项目复盘', '如果重做项目，你会改哪里？', '具体改动与原因。'],
+      ['软件工程', '软件工程和写代码有什么区别？', '需求、设计、测试、维护、协作。'],
+      ['系统设计', '用户量增长时如何优化系统？', '瓶颈、缓存、数据库、并发、监控。'],
+      ['质量保障', '如何保证代码正确和可维护？', '测试、评审、日志、文档、CI。'],
+      ['数据库', '索引为什么加速查询？', 'B+ 树、选择性、最左匹配。'],
+      ['操作系统', '进程和线程有什么区别？', '资源、地址空间、切换、通信。'],
+      ['网络', 'TCP 和 UDP 有什么区别？', '可靠性、顺序、拥塞、场景。'],
+      ['研究潜力', '你最想深入什么方向？', '方向、问题、准备方式。'],
+      ['不会的问题', '遇到不会的问题如何处理？', '已知、推理、验证。']
+    ];
+
+    const planRows = [
+      [1, '冷启动摸底', '环境、基线与自我介绍', '配置 g++、本地 OJ 和常用代码片段，确认编译运行流程||完成一次 90 分钟摸底，记录 AC 数、卡题点和代码耗时', 'AcWing 基础语法复习：输入输出、变量、循环||完成 LC 1 两数之和与 LC 13 罗马数字转整数', '写出 1 分钟中文自我介绍，列出简历里的 3 个项目||准备“为什么考华师、为什么软件工程”各 3 句话', '录制 60 秒英文自我介绍||听一段技术英语 10 分钟，写下 5 个听到的词', '建立错题表，分为知识盲区、粗心、超时||把 C++ 竞赛头文件和 while(cin >> ...) 模板写一遍'],
+      [2, '冷启动摸底', 'string 与字符处理', '复习 string、substr、reverse、to_string、stoi||完成字符串基础题，强制处理空串、前导空格和边界', 'AcWing 字符串基础题 2 题||完成 LC 344 反转字符串与 LC 125 验证回文串', '把项目按“背景—你的工作—难点—结果”写成 90 秒版本||准备一个项目中最难 bug 的回答', '跟读英文自我介绍 3 遍||做 10 分钟慢速听力并复述主旨', '回看 Day 1 摸底错误||默写 string 常用操作和输入边界清单'],
+      [3, '冷启动摸底', 'vector、sort 与第一次小测', '复习 vector、sort、去重、排序后双指针||完成一个 60 分钟小测并保留完整提交过程', '完成 LC 88 合并有序数组与 LC 912 排序数组||AcWing 排序基础题 2 题', '把 2 个项目分别讲到 2 分钟||整理面试官可能追问的 6 个点', '用英文讲一个项目的功能和个人贡献 90 秒||听力精听 12 分钟，标记连读处', '统计前三天最常错的 3 类细节||把 sort、unique、lower_bound 用法写入错题本'],
+      [4, '基础与模拟', 'map、set 与频率统计', '掌握 map、set、unordered_map 的使用和复杂度||完成频率统计类真题，注意 long long 与输出格式', '完成 LC 169 多数元素与 LC 242 有效的字母异位词||AcWing 哈希表基础题 2 题', '准备“项目为什么选这个技术栈”||复习 C++ 面向对象三要素并各举一个例子', '英文回答“Tell me about your project” 2 分钟||听力精听 15 分钟', '默写哈希桶模板||完成第 1 次 1-2-4-7 回看'],
+      [5, '基础与模拟', '结构体与自定义比较器', '用结构体表达多字段排序||完成自定义比较器题，写清相等时的次关键字', '完成 LC 56 合并区间||补 1 道排序与比较器题', '准备“你在项目中如何定位问题”||复习调试、日志和单元测试基本思路', '整理 20 个软件工程英文词||做 15 分钟跟读', '复盘比较器写反、边界相等和排序稳定性||补写一个可复用比较器模板'],
+      [6, '基础与模拟', '数值、long long 与工程细节', '复习 long long、整除、fixed/setprecision 和溢出判断||完成两道数值模拟题，所有中间量先判断范围', '完成 LC 67 二进制求和||完成一道数学模拟题并练习固定小数输出', '准备“如果复试机考遇到不会的题怎么办”||整理项目中一次失败尝试和改进', '英文数字、时间、百分比表达练习||听力 15 分钟并口述数字信息', '检查前 6 天代码中的类型和输出格式||做第 2 次 1-2-4-7 回看'],
+      [7, '基础与模拟', '第一周总结与小型模拟', '90 分钟完成 2 道本地真题或同源题||结束后用 30 分钟重写最慢的一题', '把 LC 1、13、56、67、169、242 快速过一遍||晚上有 CF 则参加 Div.3/Div.4', '完成一次 5 分钟项目汇报草稿||回答 5 个简历事实型问题', '完成 2 分钟英文自我介绍录音||听力泛听 20 分钟', '写周总结：会做、不会做、下周必须补的 3 项||只保留最常错的 5 个模板细节'],
+      [8, '基础与模拟', '模拟题拆解：状态、边界、输出', '用“状态—操作—边界—输出”四步拆模拟题||完成 2023 素数分解或同等模拟题', '完成 LC 8 字符串转换整数||做 1 道 AcWing 模拟题，限时 35 分钟', '准备“你如何保证代码正确”||练习从样例反推边界条件', '英文复述一道简单算法题的输入、输出和思路||精听 15 分钟', '把模拟题的边界清单写成固定检查表||完成第 3 次 1-2-4-7 回看'],
+      [9, '前缀哈希与位运算', '一维前缀和与 O(1) 区间查询', '掌握前缀和初始化、下标映射和 long long||完成区间查询题并自己构造负数样例', '完成 LC 303 区域和检索与 LC 724 中心下标||AcWing 前缀和基础题 2 题', '准备“项目中的数据流怎么处理”||复习数组、链表、哈希表的取舍', '练习英文解释 prefix sum 1 分钟||听力 15 分钟', '默写前缀和模板||把区间端点错误加入错题表'],
+      [10, '前缀哈希与位运算', '字符前缀与计数查询', '用 26 字母计数处理字符串区间||完成字符串查询题，检查大小写和下标', '完成 LC 560 和为 K 的子数组||补 1 道字符前缀题', '准备“数据库索引是什么，为什么有用”||把一个项目的输入输出流程画出来', '英文解释 frequency / prefix / query||跟读 15 分钟', '复盘前缀和与哈希的适用条件||完成第 4 次 1-2-4-7 回看'],
+      [11, '前缀哈希与位运算', '哈希桶与组合计数', '掌握哈希桶计数、互补值和重复值处理||完成四数相加或同源计数题', '完成 LC 454 四数相加 II||AcWing 哈希进阶题 2 题', '准备“项目中如何处理异常输入”||复习 HTTP 请求、状态码和 JSON 基本概念', '听一段软件工程面试英语 15 分钟||用英文回答 What did you learn from this project', '把哈希题的时间复杂度写在题解旁||回看 Day 8–10 错题'],
+      [12, '前缀哈希与位运算', '高频模拟与字符串综合', '完成一套 60 分钟模拟 + 30 分钟代码整理||重点处理多组输入和空格', '完成一题小型狮子或历年字符串模拟同源题||复习 LC 54 螺旋矩阵', '准备“你最熟悉的一门课程”||练习从课程知识连接到项目实践', '英文讲解一个字符串处理流程 90 秒||听力精听 15 分钟', '整理模拟、前缀、哈希三类题的识别信号||完成第 5 次 1-2-4-7 回看'],
+      [13, '前缀哈希与位运算', '位运算基础', '复习与、或、异或、移位、lowbit、popcount||完成二进制表示题，注意有符号数边界', '完成 LC 190 颠倒二进制位与 LC 191 位 1 的个数||AcWing 位运算基础题 2 题', '准备“你如何学习一个新技术”||整理研究生阶段想提升的 3 个方向', '学习 bit、mask、shift、xor 的英文表达||口述一道位运算题', '默写位运算模板并写 3 个小样例||回看 Day 9–12 错题'],
+      [14, '前缀哈希与位运算', '第二周模拟与阶段复盘', '90 分钟模拟：模拟 + 前缀 + 哈希 + 位运算||按缺陷、思路、代码、时间四类复盘', '晚上有 CF 则参加比赛，否则做 2 道 1000–1200 分题||复习本周 LC 题', '进行一次 5 分钟中文汇报||回答 8 个项目追问', '英文自我介绍 + 项目介绍连续录音 4 分钟||听力 20 分钟', '写第二周总结||完成第 6 次 1-2-4-7 回看'],
+      [15, '双指针与贪心', '双指针：同向与相向', '掌握快慢指针、左右指针和排序后双指针||完成移除元素与移动零类题', '完成 LC 27 移除元素与 LC 283 移动零||AcWing 双指针题 2 题', '准备“如何和队友协作解决冲突”||复习 Git 分支、提交和冲突解决', '英文解释 two pointers 90 秒||跟读 15 分钟', '记录双指针的循环不变量||完成第 7 次 1-2-4-7 回看'],
+      [16, '双指针与贪心', '滑动窗口与不重复子串', '掌握窗口扩张、收缩、计数和答案更新时机||完成最长无重复子串题', '完成 LC 3 无重复字符的最长子串||AcWing 滑动窗口题 2 题', '准备“项目中最有价值的设计决策”||练习用结构化方式回答', '英文说明 window expands / shrinks||听力精听 15 分钟', '默写滑动窗口模板||复盘边界为空和重复字符的错误'],
+      [17, '双指针与贪心', '最小窗口与连续区间', '完成最小长度子数组和连续区间题||练习正数条件与前缀方案的区别', '完成 LC 209 长度最小的子数组||补 1 道双指针真题同源题', '准备“操作系统进程与线程区别”||回答 90 秒版本', '英文回答“Why do you choose C++”||跟读 15 分钟', '把双指针、滑窗、前缀和放在一张对比表||回看 Day 13–16 错题'],
+      [18, '双指针与贪心', '自定义排序与贪心证明', '理解局部最优交换论证||完成最大数或拼接排序题，处理相等比较', '完成 LC 179 最大数||AcWing 贪心题 2 题', '准备“你怎么看待工程中的折中”||复习时间复杂度和空间复杂度表达', '英文讲解 greedy choice 1 分钟||听力 15 分钟', '写出贪心题的“选择—证明—实现”三行总结||完成第 8 次 1-2-4-7 回看'],
+      [19, '双指针与贪心', '贪心可行性与加油站', '完成加油站、区间选择或资源分配类题||每道题写出为什么不会回退', '完成 LC 134 加油站||做 1 道 AcWing 贪心综合题', '准备“遇到压力如何保持输出”||进行一次 10 分钟快问快答', '英文复述一段项目经历，控制在 90 秒||精听 15 分钟', '复盘贪心证明是否完整||整理常见反例构造方法'],
+      [20, '双指针与贪心', '容器与综合双指针', '完成最大面积、排序双指针和历年模拟综合题||限时 45 分钟独立完成', '完成 LC 11 盛最多水的容器||晚上有 CF 参加比赛，否则做 2 道 1100–1300 题', '准备“你对研究方向有什么想法”||把回答落到具体技术方向', '英语技术词汇 20 个||口述一题的复杂度', '整理双指针与贪心错题||回看 Day 17–19 记录'],
+      [21, '双指针与贪心', '第三周模拟与阶段复盘', '90 分钟模拟：字符串 + 前缀 + 双指针 + 贪心||要求完成后写出每题的识别信号', '复习 LC 3、11、27、134、179、209||做 1 道 1200 左右 CF 题', '完成一次中文模拟面试 15 分钟||复盘表达是否先结论后细节', '完成英文自我介绍、项目介绍和一道算法题||听力 20 分钟', '写第三周总结||清理错题表中已经完全掌握的条目'],
+      [22, '数据结构与数论', '栈与括号表达式', '掌握栈处理匹配、撤销和表达式||完成括号、逆波兰表达式题', '完成 LC 20 有效的括号与 LC 150 逆波兰表达式求值||AcWing 栈题 2 题', '准备“数据库事务和 ACID”||用自己的项目经历解释一致性', '学习 stack、operator、operand 等词||听力 15 分钟', '默写栈模板||完成第 9 次 1-2-4-7 回看'],
+      [23, '数据结构与数论', '单调栈', '掌握下一个更大元素和柱状图边界||画出栈内单调性再写代码', '完成 LC 496 下一个更大元素与 LC 84 柱状图中最大的矩形||补 1 道单调栈题', '准备“如何设计一个可测试的模块”||复习接口、依赖和边界', '英文解释 monotonic stack 1 分钟||跟读 15 分钟', '整理哨兵、弹栈时机和宽度计算三类错误'],
+      [24, '数据结构与数论', 'BFS、DFS 与网格', '掌握网格 BFS/DFS、visited 和层数||完成岛屿数量或迷宫类题', '完成 LC 200 岛屿数量与 P1443 马的遍历||AcWing BFS/DFS 题 2 题', '准备“网络分层和 TCP/UDP 区别”||用 2 分钟讲清楚', '英文描述 grid、queue、visited||精听 15 分钟', '默写 BFS/DFS 模板||回看 Day 20–23 错题'],
+      [25, '数据结构与数论', '并查集', '掌握路径压缩、按秩合并和连通块计数||完成省份数量、冗余连接类题', '完成 LC 547 省份数量与 LC 684 冗余连接||AcWing 并查集题 2 题', '准备“项目中的数据结构选择”||对比数组、哈希和并查集', '英文解释 union-find 1 分钟||口述复杂度', '默写 DSU 模板||完成第 10 次 1-2-4-7 回看'],
+      [26, '数据结构与数论', 'Kruskal 与最小生成树', '理解按边排序、DSU 合并和停止条件||完成最小生成树并检查不连通情况', '完成 LC 1584 连接所有点的最小费用或 P3366||做 1 道 Kruskal 题', '准备“如果项目重做你会改什么”||练习承认不足并给出改进', '英文讲解 minimum spanning tree||听力 15 分钟', '把 Kruskal 写进三页 A4 模板候选||复盘 DSU 边界'],
+      [27, '数据结构与数论', '素数筛、GCD、LCM', '掌握埃氏筛、GCD、LCM 与溢出处理||完成计数质数与数论模拟题', '完成 LC 204 计数质数||AcWing 素数筛、最大公约数题各 1 道', '准备“软件工程中如何做性能优化”||结合一个具体例子', '复习 prime、sieve、divisor、gcd、lcm||听力 15 分钟', '默写数论模板||回看 Day 24–26 错题'],
+      [28, '数据结构与数论', '第四周模拟与图论初测', '90 分钟模拟：栈 + BFS/DFS + DSU + Kruskal||重点验证图是否连通和编号是否从 1 开始', '复习本周全部题型||晚上有 CF 参加比赛，否则做 2 道 1200–1400 题', '进行一次 15 分钟专业知识模拟面试||记录答不上来的概念', '英文讲解 BFS 或 MST 2 分钟||听力 20 分钟', '写第四周总结||完成第 11 次 1-2-4-7 回看'],
+      [29, '二分与动态规划', '二分查找模板', '区分查值、找左端点、找右端点和答案二分||完成首尾位置题并构造不存在样例', '完成 LC 704 二分查找与 LC 34 查找元素的首尾位置||AcWing 二分题 2 题', '准备“你如何快速阅读陌生代码”||回答步骤化流程', '英文解释 lower bound / upper bound||跟读 15 分钟', '默写三套二分模板||把死循环原因写在模板旁'],
+      [30, '二分与动态规划', '二分答案：单调性', '掌握可行性函数、搜索范围和上取整||完成吃香蕉速度类题', '完成 LC 875 爱吃香蕉的珂珂||补 1 道答案二分题', '准备“你如何排查线上问题”||练习日志、复现、定位、修复、验证', '英文讲解 feasibility check 90 秒||听力 15 分钟', '整理答案二分的四步流程||完成第 12 次 1-2-4-7 回看'],
+      [31, '二分与动态规划', '运输能力与边界设计', '完成 D 天送达包裹类题||重点写清可行性判定和最大值范围', '完成 LC 1011 在 D 天内送达包裹的能力||AcWing 二分答案题 1 道', '准备“你最熟悉的数据结构”||用场景、操作、复杂度作答', '英文回答“Describe a difficult problem you solved”||跟读 15 分钟', '复盘二分答案边界||把错误搜索范围加入清单'],
+      [32, '二分与动态规划', '完全背包与零钱兑换', '理解状态定义、初始化、转移方向和无解处理||完成零钱兑换类题', '完成 LC 322 零钱兑换与 LC 279 完全平方数||AcWing 背包基础题 2 题', '准备“数据库索引、事务、锁”基础问答||控制在 3 分钟', '英文解释 dynamic programming state||听力精听 15 分钟', '默写完全背包模板||完成第 13 次 1-2-4-7 回看'],
+      [33, '二分与动态规划', '计数 DP 与目标和', '掌握 0/1 背包转计数、滚动数组和初始化||完成目标和类题', '完成 LC 494 目标和与 LC 70 爬楼梯||做 1 道计数 DP 题', '准备“你如何学习算法”||用复盘和间隔重复回答', '英文讲解 DP transition 1 分钟||口述一道题', '比较 0/1 背包与完全背包||回看 Day 29–32 错题'],
+      [34, '二分与动态规划', 'DP 综合与 Weights II', '完成一题 2021 Weights II 同源题||写出状态、转移、边界和复杂度四行说明', '复习 LC 322、494、279||晚上有 CF 参加比赛，否则做 1 道 1400–1500 DP 题', '准备“研究生阶段的学习计划”||说清课程、项目和算法训练安排', '英文讲解一个 DP 题 2 分钟||听力 20 分钟', '整理 DP 模板页||完成第 14 次 1-2-4-7 回看'],
+      [35, '二分与动态规划', '第五周模拟与阶段复盘', '90 分钟模拟：二分 + DP + 混合题||至少完成 2 题并记录每题时间分配', '做 1 道 AcWing 综合题||复习 1100–1500 CF 错题', '模拟 5 分钟 PPT 汇报||整理 PPT 的开头、主体、结尾和时间点', '完成英文自我介绍 + 项目介绍||听力 20 分钟', '写第五周总结||列出接下来图论训练中最薄弱的 3 项'],
+      [36, '图论与 LCA', '树的遍历与深度', '掌握树的 DFS、BFS、深度和父节点记录||完成二叉树最大深度类题', '完成 LC 104 二叉树的最大深度||AcWing 树遍历题 2 题', '准备“递归和迭代如何选择”||结合树遍历解释', '英文描述 tree traversal||跟读 15 分钟', '默写树 DFS/BFS 模板||完成第 15 次 1-2-4-7 回看'],
+      [37, '图论与 LCA', 'LCA 基础与倍增', '理解深度对齐、倍增表和向上跳跃||完成二叉树最近公共祖先，先写朴素版', '完成 LC 236 最近公共祖先||开始整理 LCA 倍增模板', '准备“你如何理解抽象和封装”||结合数据结构回答', '英文解释 ancestor、depth、binary lifting||听力 15 分钟', '写 LCA 模板注释版||验证根节点、同节点、不同深度样例'],
+      [38, '图论与 LCA', '第 K 个祖先与倍增实现', '完成 K 个祖先类题||熟练处理 LOG、跳跃位和不存在祖先', '完成 LC 1483 树节点的第 K 个祖先||补 1 道倍增题', '准备“面对不会的问题怎样沟通”||练习先说已知、再说推测', '英文讲解 binary lifting 90 秒||跟读 15 分钟', '默写倍增查询代码||完成第 16 次 1-2-4-7 回看'],
+      [39, '图论与 LCA', '树上路径与最大边权', '掌握 Kruskal 建树、LCA 路径查询和最大边权||完成树上路径最大值类题', '完成 2025 图论同源题一题||复习 Kruskal + LCA 联合模板', '准备“项目中最复杂的模块”||画模块关系再讲解', '英文讲解 path query||听力精听 15 分钟', '把联合模板拆成建树、预处理、查询三块||回看 Day 36–38 错题'],
+      [40, '图论与 LCA', '2025 图论题专项', '限时 90 分钟完成一题 2025 图论题||写出完整思路后再看题解', '完成小狮子图论或最短应对类题||晚上有 CF 参加比赛，否则做 1 道 1500 左右图论题', '准备“算法题讲解的结构”||用一道 LCA 题做 3 分钟白板讲解', '英文讲解图的输入、边和查询||口述 2 分钟', '把题解重写成自己的版本||完成第 17 次 1-2-4-7 回看'],
+      [41, '图论与 LCA', '图论混合与错误定位', '完成 BFS/DSU/Kruskal/LCA 混合题||练习先判断图模型再选模板', 'AcWing 图论综合题 2 题||复习 LC 547、1584、1483', '进行 20 分钟专业知识快问快答||记录概念性失分点', '英文自我介绍、项目、算法连续 5 分钟||听力 20 分钟', '整理图论模板选择表||回看过去两周的高频错误'],
+      [42, '图论与 LCA', '第六周全真模拟', '90 分钟完成 2025 风格图论模拟||按考试流程提交、记录时间、复盘', '做 1 道 CF 1500–1600 图论题或只复盘已有错题||不连续开新难题', '完整做一次中文模拟面试 25 分钟||练习被追问时保持结构', '英文口语模拟 8 分钟||听力 20 分钟', '写第六周总结||完成第 18 次 1-2-4-7 回看'],
+      [43, '真题模拟', '真题模拟：2020', '严格 90 分钟完成 2020 年一套真题||结束后统计每题用时和是否读懂题意', '模拟后只复盘 2020 对应的同源题||晚上 CF 只参加不做赛后新题', '准备 5 分钟 PPT 第一版||计时并删掉超时内容', '英文自我介绍 + PPT 中一页内容||听力 15 分钟', '把 2020 错误分为知识、粗心、超时||列出明日二刷清单'],
+      [44, '真题模拟', '2020 错题二刷', '独立重写 2020 未 AC 和超时题||对照昨天记录补齐模板缺口', '完成 2 道 2020 同考点 AcWing/LC 题||CF 只复盘比赛中的错误', '准备“项目结果如何衡量”||把指标、效果和限制说清楚', '英文复述项目指标||精听 15 分钟', '完成 2020 错题复盘报告||把可复用代码放入三页 A4 候选'],
+      [45, '真题模拟', '真题模拟：2021', '严格 90 分钟完成 2021 年一套真题||训练先做确定题，再处理压轴题', '复习 2021 双指针、DP、图论同源题||有 CF 比赛则参加 Div.3/Div.4', '模拟回答 10 个专业基础问题||重点练操作系统、数据库、网络', '英文快问快答 6 题，每题 30–60 秒||听力 20 分钟', '记录 2021 的时间分配问题||标记一道压轴题只写思路'],
+      [46, '真题模拟', '2021 错题二刷', '重写 2021 错题与压轴题简化版||总结每类题的第一眼识别信号', '做 2 道 2021 同源题||整理 DP 与双指针的交叉边界', '优化 5 分钟 PPT 第二版||让每页只保留一个信息中心', '英文讲解一个项目难点 2 分钟||听力精听 15 分钟', '完成 2021 错题复盘||完成第 19 次 1-2-4-7 回看'],
+      [47, '真题模拟', '真题模拟：2022', '严格 90 分钟完成 2022 年一套真题||按正式考试流程不暂停、不查资料', '复习 2022 桶、位运算、比较器相关题||CF 只做赛后错题', '进行一次项目深挖面试 25 分钟||追问到实现细节和取舍', '英文项目介绍 3 分钟||听力 20 分钟', '记录 2022 的三类主要失分||制定第二天补救任务'],
+      [48, '真题模拟', '2023–2024 综合模拟', '选 2023 或 2024 真题完成 90 分钟模拟||重点练字符串、数论、单调栈', '完成另一年份中最薄弱的 2 道题||CF 1700 以上只允许看题面和思路', '准备“为什么选择读研”||把答案连接到长期目标', '英语综合模拟 8 分钟||精听 20 分钟', '整理连续两套模拟的共性问题||完成第 20 次 1-2-4-7 回看'],
+      [49, '真题模拟', '真题模拟：2025', '严格 90 分钟完成 2025 年题目||优先检验 Kruskal、BFS、LCA 和模拟题', '只复盘 2025 同源题，不大量开新题||整理压轴题的建模过程', '完成 5 分钟 PPT 第三版并录屏||准备被打断后的 30 秒总结', '英文完整模拟 10 分钟||听力 20 分钟', '写七周总评||确定最后 11 天只补什么，不再无限扩展'],
+      [50, '考前冲刺', '错题二刷：模拟与字符串', '二刷所有模拟、字符串错题||每题先遮住题解写 15 分钟，再对照', '做 2 道 1000–1300 同源题||晚上 CF 有比赛则只参加比赛', '专业知识快问快答 20 分钟||复习项目背景、职责、结果', '英文自我介绍脱稿 2 分钟||听力 15 分钟', '清理错题表并标记“已掌握/需再看”||完成第 21 次 1-2-4-7 回看'],
+      [51, '考前冲刺', '错题二刷：前缀、哈希、位运算', '二刷前缀、哈希、位运算错题||默写并测试 4 个模板', '做 2 道 1100–1400 同源题||复盘一场 CF 的全部 WA', '复习数据库、网络、操作系统高频基础问答||每题控制 90 秒', '英语技术词汇复习 30 个||跟读 15 分钟', '把前缀、哈希、位运算压缩成一页 A4||完成第 22 次 1-2-4-7 回看'],
+      [52, '考前冲刺', '错题二刷：双指针与贪心', '二刷双指针、滑窗、贪心错题||每题写出不变量或贪心证明', '做 2 道 1200–1500 同源题||1700–1800 压轴题只选 1 道做建模复盘', '模拟 25 分钟综合面试||重点练不确定时的表达', '英文讲解一道双指针题||听力 20 分钟', '整理双指针与贪心一页 A4||回看 Day 50–51 错题'],
+      [53, '考前冲刺', '错题二刷：二分与 DP', '二刷二分、完全背包、计数 DP 错题||独立完成一套混合小测 60 分钟', '做 1 道 DP 同源题和 1 道答案二分题||不再开启新的大专题', '修改 PPT 最终稿||录制一次不看稿的 5 分钟汇报', '英语口语模拟 10 分钟||听力 20 分钟', '把二分与 DP 模板写成最终版||完成第 23 次 1-2-4-7 回看'],
+      [54, '考前冲刺', '错题二刷：图论与 Kruskal', '二刷 BFS、DSU、Kruskal 错题||完成一题图论综合题并限时 45 分钟', '做 1 道 1400–1600 图论题||1700–1800 压轴题最多复盘思路，不追求全写', '复习项目架构、数据流、异常处理||做 15 分钟追问训练', '英文解释 MST 或 BFS 2 分钟||精听 15 分钟', '把图论模板压缩成一页 A4||回看图论高频错误'],
+      [55, '考前冲刺', '错题二刷：LCA、树与混合题', '二刷 LCA、树上路径和混合题||完成一次 60 分钟模板串联练习', '复习 LC 236、1483、P3366 和 2025 图论题||只复盘不扩展题单', '模拟 30 分钟综合面试||练习项目、课程、研究计划的连贯叙述', '英文完整回答 8 个常见问题||听力 20 分钟', '完成三页 A4 资料草稿||完成第 24 次 1-2-4-7 回看'],
+      [56, '考前冲刺', '无资料全真模拟', '严格 90 分钟完成一套未做真题或混合卷||全程不看模板、不暂停', '比赛日只做模拟后的错题||检查是否有 1800 题型的建模盲区', '完成一次 5 分钟 PPT + 20 分钟追问||记录语速和口头禅', '英文口语模拟 10 分钟||听力 20 分钟', '写最终模拟报告||只保留最后 4 个必须修正的问题'],
+      [57, '考前冲刺', '模板默写与 A4 资料定稿', '默写 C++ 头、二分、前缀、DSU、Kruskal、BFS、LCA||每个模板用最小样例编译', '用 AcWing 或本地 OJ 验证每个模板||不再挑战新难题', '准备个人汇报最终版||整理 10 个最可能的项目追问', '英文自我介绍和项目介绍各 2 遍||听力 15 分钟', '三页 A4 定稿并按考试允许内容排版||完成第 25 次 1-2-4-7 回看'],
+      [58, '考前冲刺', '模拟考试与面试串联', '再做一次 90 分钟模拟||训练开局 10 分钟先拿确定分', '只复盘模拟中的错误||若有 CF 比赛参加后马上休息', '完整模拟：5 分钟 PPT + 25 分钟面试||练习被追问和打断', '英文口语模拟 12 分钟||听力 20 分钟', '复盘考试节奏、坐姿、输入输出和情绪||确认资料和证件清单'],
+      [59, '考前冲刺', '最后一次轻量模拟与口语', '做一套 45 分钟轻量混合题||只补最熟悉的高频考点，不再做陌生压轴', '复习全部模板标题和错题结论||不参加高强度新比赛', '最后一次中文模拟面试 20 分钟||把回答压缩成清晰结论', '英文自我介绍、项目和兴趣各 1 分钟||听力 15 分钟', '完成最后错题清单||准备第二天计划和睡眠时间'],
+      [60, '考前冲刺', '收束、作息与信心', '只看三页 A4、模板和最后错题清单||不再开新题，做 2 道熟悉题保持手感', '轻量复习 C++ 输入输出和常见边界||关闭高强度训练', '完整过一遍 5 分钟 PPT||准备自我介绍、项目、研究计划各一个稳定版本', '英文自我介绍 2 遍||轻听 10 分钟，保证表达状态', '整理证件、资料、设备与路线||保证 7–8 小时睡眠，结束学习'],
+    ];
+
+    const plans = planRows.map(([day, phase, theme, machine, acwing, interview, english, review]) => ({
+      day, phase, theme,
+      tasks: { machine, acwing, interview, english, review }
+    }));
+
+    const STORAGE_KEY = 'ecnu-reexam-60-day-plan-v1';
+    const today = new Date();
+    const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const defaultState = { startDate: localDate, activeDay: 1, view: 'day', phase: '全部阶段', query: '', done: {}, notes: {} };
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        return { ...defaultState, ...saved, done: saved.done || {}, notes: saved.notes || {} };
+      } catch (error) {
+        return { ...defaultState };
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function esc(value) {
+      return String(value).replace(/[&<>'"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
+    }
+
+    function splitTasks(value) {
+      return value.split('||').map(text => ({ text: text.trim() })).filter(item => item.text);
+    }
+
+    function taskId(day, category, index) {
+      return `d${day}-${category}-${index}`;
+    }
+
+    function getAllTasks() {
+      return plans.flatMap(plan => CATEGORIES.flatMap(category => splitTasks(plan.tasks[category.key]).map((task, index) => ({ ...task, id: taskId(plan.day, category.key, index), day: plan.day, category: category.key }))));
+    }
+
+    function isDone(id) { return Boolean(state.done[id]); }
+    function taskStats(plan) {
+      const tasks = CATEGORIES.flatMap(category => splitTasks(plan.tasks[category.key]).map((_, index) => taskId(plan.day, category.key, index)));
+      const done = tasks.filter(isDone).length;
+      return { done, total: tasks.length, pct: tasks.length ? Math.round(done / tasks.length * 100) : 0 };
+    }
+
+    function totalStats() {
+      const all = getAllTasks();
+      const done = all.filter(task => isDone(task.id)).length;
+      return { done, total: all.length, pct: all.length ? Math.round(done / all.length * 100) : 0 };
+    }
+
+    function categoryStats(categoryKey) {
+      const tasks = getAllTasks().filter(task => task.category === categoryKey);
+      const done = tasks.filter(task => isDone(task.id)).length;
+      return { done, total: tasks.length, pct: tasks.length ? Math.round(done / tasks.length * 100) : 0 };
+    }
+
+    function currentDay() {
+      const start = new Date(`${state.startDate}T00:00:00`);
+      const now = new Date(`${localDate}T00:00:00`);
+      const diff = Math.floor((now - start) / 86400000) + 1;
+      return Math.max(1, Math.min(60, Number.isFinite(diff) ? diff : 1));
+    }
+
+    function filteredPlans() {
+      const q = state.query.trim().toLowerCase();
+      return plans.filter(plan => {
+        const phaseMatch = state.phase === '全部阶段' || plan.phase === state.phase;
+        const text = `${plan.day} ${plan.phase} ${plan.theme} ${Object.values(plan.tasks).join(' ')}`.toLowerCase();
+        const queryMatch = !q || text.includes(q);
+        const unfinishedMatch = state.view !== 'unfinished' || taskStats(plan).done < taskStats(plan).total;
+        return phaseMatch && queryMatch && unfinishedMatch;
+      });
+    }
+
+    function renderSummary() {
+      const total = totalStats();
+      const current = plans.find(plan => plan.day === currentDay()) || plans[0];
+      const todayStat = taskStats(current);
+      const cards = [
+        ['总完成度', `${total.pct}%`, `${total.done} / ${total.total} 项`, '▦', total.pct],
+        ['今天 Day', `D${current.day}`, current.theme, '☀', todayStat.pct],
+        ['机考训练', `${categoryStats('machine').pct}%`, `${categoryStats('machine').done} / ${categoryStats('machine').total} 项`, '⌨', categoryStats('machine').pct],
+        ['面试 + 英语', `${Math.round((categoryStats('interview').done + categoryStats('english').done) / (categoryStats('interview').total + categoryStats('english').total) * 100)}%`, '每天都要有口头输出', '◎', Math.round((categoryStats('interview').done + categoryStats('english').done) / (categoryStats('interview').total + categoryStats('english').total) * 100)]
+      ];
+      document.querySelector('#summaryGrid').innerHTML = cards.map(([label, value, note, icon, pct]) => `
+        <article class="metric">
+          <div class="metric-top"><div><div class="metric-label">${esc(label)}</div><div class="metric-value">${esc(value)}</div><div class="metric-note">${esc(note)}</div></div><div class="metric-icon">${icon}</div></div>
+          <div class="progress"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>
+        </article>`).join('');
+    }
+
+    function renderPhaseOptions() {
+      const options = ['全部阶段', ...PHASES].map(phase => `<option value="${esc(phase)}">${esc(phase)}</option>`).join('');
+      document.querySelector('#phaseFilter').innerHTML = options;
+      document.querySelector('#phaseFilterSide').innerHTML = options;
+      document.querySelector('#phaseFilter').value = state.phase;
+      document.querySelector('#phaseFilterSide').value = state.phase;
+    }
+
+    function renderNav() {
+      const visible = filteredPlans();
+      document.querySelector('#navCount').textContent = `${visible.length} 天`;
+      document.querySelector('#dayList').innerHTML = visible.map(plan => {
+        const stat = taskStats(plan);
+        return `<button class="day-button ${state.activeDay === plan.day ? 'active' : ''}" data-day="${plan.day}">
+          <span class="day-number">D${plan.day}</span><span class="day-theme">${esc(plan.theme)}</span><span class="day-pct">${stat.pct}%</span>
+          <span class="day-mini-progress"><span style="width:${stat.pct}%"></span></span>
+        </button>`;
+      }).join('') || '<div class="empty">没有匹配的日程</div>';
+    }
+
+    function matchingTask(task) {
+      const q = state.query.trim().toLowerCase();
+      return !q || task.text.toLowerCase().includes(q);
+    }
+
+    function renderTaskList(plan, category) {
+      const items = splitTasks(plan.tasks[category.key]).map((task, index) => ({ ...task, id: taskId(plan.day, category.key, index) })).filter(matchingTask);
+      if (!items.length) return '<div class="empty" style="padding:12px 0;font-size:13px">没有匹配任务</div>';
+      return `<div class="task-list">${items.map(item => `<label class="task ${isDone(item.id) ? 'done' : ''}">
+        <input type="checkbox" data-task="${item.id}" ${isDone(item.id) ? 'checked' : ''} />
+        <span class="task-text">${esc(item.text)}</span>
+      </label>`).join('')}</div>`;
+    }
+
+    function getDailyPractice(plan) {
+      const english = dailyPractice[(plan.day - 1) % dailyPractice.length];
+      const comprehensive = dailyComprehensive[(plan.day - 1) % dailyComprehensive.length];
+      const prompt = `你现在是华东师范大学软件工程学院复试面试官。今天是 Day ${plan.day}。请先用英文问我：${english[1]} 然后用中文追问：${comprehensive[1]}。每次只问一个问题，不要先给答案。等我回答后，分别从英语表达、专业内容、逻辑结构和真实性点评，再继续追问一层。`;
+      return { english, comprehensive, prompt };
+    }
+
+    function getExecutionFlow(plan) {
+      const machineTime = plan.day >= 43 ? '08:30–10:00 · 机考 90 分钟' : '08:30–10:30 · 机考 120 分钟';
+      const englishTime = plan.day >= 43 ? '19:30–20:45 · 英语 75 分钟' : '19:30–20:30 · 英语 60 分钟';
+      const reviewTime = plan.day >= 43 ? '21:00–21:45 · 复盘 45 分钟' : '21:00–21:30 · 复盘 30 分钟';
+      const machineOutput = plan.day >= 43 ? '提交模拟记录，写下 3 个失分点。' : '至少 AC 1 题，留下代码和 3 行错题结论。';
+      return [
+        ['第一段 · ' + machineTime, '机考主训练', machineOutput],
+        ['第二段 · 10:45–12:15 · 90 分钟', '算法强化', '做 2 道 AcWing/本地 OJ 同源题，至少 1 道独立 AC。晚上有 Codeforces 比赛时替换这一段。'],
+        ['第三段 · 14:00–15:30 · 90 分钟', '面试与基础', '专业知识学习 45 分钟，口述 2 道专业题，完成 1 道综合考察题并记录改进点。'],
+        ['第四段 · ' + englishTime, '英语听说训练', '听力 25 分钟，口语回答 2 题，和我进行至少 1 轮追问。'],
+        ['第五段 · ' + reviewTime, '复盘与记忆', '勾完任务，写今日复盘，回看 1-2-4-7 旧错题并安排明天。']
+      ];
+    }
+
+    function getStudyDetail(plan) {
+      const professional = professionalDetailBank[(plan.day - 1) % professionalDetailBank.length];
+      const english = englishStudyDetail[(plan.day - 1) % englishStudyDetail.length];
+      const comprehensive = dailyComprehensive[(plan.day - 1) % dailyComprehensive.length];
+      const machineScope = splitTasks(plan.tasks.machine).map(item => item.text).join('；');
+      const algorithmPractice = splitTasks(plan.tasks.acwing).map(item => item.text).join('；');
+      return [
+        {
+          className: 'machine-detail',
+          title: '机考 · 学什么再做什么',
+          intro: `学习范围：${machineScope}`,
+          lines: [['学习动作', `先看当天专题模板和 1 道例题，再限时完成任务。${plan.phase}阶段重点是识别题型和处理边界。`], ['练习动作', algorithmPractice], ['验收产物', plan.day >= 43 ? '提交 90 分钟模拟记录，标出读题、建模、实现和调试分别耗时。' : '至少 1 道独立 AC，记录复杂度、一个边界样例和一次错误原因。']]
+        },
+        {
+          className: 'professional-detail',
+          title: `专业知识 · ${professional[0]}`,
+          intro: `学习范围：${professional[1]}`,
+          lines: [['学习动作', '用 30 分钟整理定义、原理、例子和取舍，写成一张主题卡。'], ['练习动作', professional[2]], ['验收产物', professional[3]]]
+        },
+        {
+          className: 'comprehensive-detail',
+          title: `综合能力 · ${comprehensive[0]}`,
+          intro: `学习范围：${comprehensive[1]} 重点检查 ${comprehensive[2]}`,
+          lines: [['学习动作', '准备 3–5 个关键词，先写结论，再补证据和个人经历。'], ['练习动作', '限时 2 分钟回答，然后让我连续追问“为什么、怎么做、失败怎么办”。'], ['验收产物', '录音或直接发送回答，留下 1 个内容缺口和 1 个表达改进点。']]
+        },
+        {
+          className: 'english-detail',
+          title: `英语 · ${english[0]}`,
+          intro: `学习范围：${english[1]}`,
+          lines: [['学习动作', english[2]], ['练习动作', `听力 25 分钟，跟读 8 句，再回答当天问题“${dailyPractice[(plan.day - 1) % dailyPractice.length][1]}”。`], ['验收产物', english[3] + ' 把回答发给我，完成纠错后重说一次。']]
+        }
+      ];
+    }
+
+    function renderDay(plan) {
+      const stat = taskStats(plan);
+      const practice = getDailyPractice(plan);
+      const flow = getExecutionFlow(plan);
+      const details = getStudyDetail(plan);
+      const promptId = `day-prompt-${plan.day}`;
+      return `<article class="panel day-card" id="day-${plan.day}">
+        <div class="day-card-head">
+          <div><div class="day-kicker"><span class="phase-tag">${esc(plan.phase)}</span><span>第 ${plan.day} 天</span><span>·</span><span>${plan.day <= 42 ? '能力构建' : '考试化训练'}</span></div>
+          <h2>${esc(plan.theme)}</h2><p class="day-card-intro">今天完成 ${stat.total} 项任务。全天基准 6.5 小时，先做机考主训练，再用面试和英语完成口头输出。晚上有 Codeforces 比赛时，用比赛替代算法强化时段。</p></div>
+          <div class="day-head-progress"><strong>${stat.done} / ${stat.total} 项完成</strong><div class="progress"><span style="width:${stat.pct}%"></span></div><div class="metric-note">${stat.pct}%</div></div>
+        </div>
+        <div class="execution-flow">${flow.map(item => `<div class="execution-step"><strong>${esc(item[0])}</strong><b>${esc(item[1])}</b><span>${esc(item[2])}</span></div>`).join('')}</div>
+        <div class="study-detail">${details.map(detail => `<section class="detail-card ${detail.className}"><h3>${esc(detail.title)}</h3><p>${esc(detail.intro)}</p><div class="detail-lines">${detail.lines.map(line => `<div class="detail-line"><b>${esc(line[0])}</b><br><span>${esc(line[1])}</span></div>`).join('')}</div></section>`).join('')}</div>
+        <div class="category-grid">${CATEGORIES.map(category => `<section class="category ${category.className}">
+          <div class="category-head"><h3 class="category-title"><span class="icon">${category.icon}</span>${category.title}</h3><span class="category-count">${splitTasks(plan.tasks[category.key]).length} 项</span></div>
+          ${renderTaskList(plan, category)}
+        </section>`).join('')}</div>
+        <div class="practice-strip">
+          <section class="practice-card english-practice"><div class="practice-card-head"><h3>今日英语口语</h3><span class="practice-tag">${esc(practice.english[0])}</span></div><p class="practice-question">${esc(practice.english[1])}</p><span class="practice-tip">完成标准：脱稿说 60–90 秒。提示：${esc(practice.english[2])}</span></section>
+          <section class="practice-card comprehensive-practice"><div class="practice-card-head"><h3>今日综合考察</h3><span class="practice-tag">${esc(practice.comprehensive[0])}</span></div><p class="practice-question">${esc(practice.comprehensive[1])}</p><span class="practice-tip">回答要点：${esc(practice.comprehensive[2])}</span></section>
+          <section class="practice-card chat-practice"><div class="practice-card-head"><h3>今天直接和我练</h3><span class="practice-tag">复制后发送</span></div><div class="chat-script" id="${promptId}">${esc(practice.prompt)}</div><button class="copy-button" data-copy="${promptId}">复制今日模拟口令</button></section>
+        </div>
+        <div class="notes"><label for="note-${plan.day}">今日复盘记录</label><textarea id="note-${plan.day}" data-note="${plan.day}" placeholder="写下今天最卡的点、明天第一件事或面试回答的改进点……">${esc(state.notes[plan.day] || '')}</textarea></div>
+      </article>`;
+    }
+
+    function renderMaterials() {
+      const activeTab = state.materialTab || 'english';
+      document.querySelectorAll('[data-material-tab]').forEach(button => button.classList.toggle('active', button.dataset.materialTab === activeTab));
+      const material = materialData[activeTab] || materialData.english;
+      document.querySelector('#materialsContent').innerHTML = `<div class="material-block"><h3>${esc(material.title)}</h3><p>${esc(material.subtitle)}</p></div>${material.html}`;
+    }
+
+    function renderContent() {
+      const visible = filteredPlans();
+      let list = visible;
+      if (state.view === 'day') {
+        const selected = visible.find(plan => plan.day === state.activeDay) || visible[0];
+        list = selected ? [selected] : [];
+      } else if (state.view === 'unfinished') {
+        list = visible;
+      }
+      document.querySelector('#content').innerHTML = list.length ? list.map(renderDay).join('') : '<div class="panel empty">没有符合当前筛选条件的任务。可以清空搜索词，或切换到“全部”视图。</div>';
+    }
+
+    function renderViewButtons() {
+      document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === state.view));
+    }
+
+    function render() {
+      renderPhaseOptions();
+      renderSummary();
+      renderViewButtons();
+      renderNav();
+      renderContent();
+      renderMaterials();
+      document.querySelector('#startDate').value = state.startDate;
+      document.querySelector('#search').value = state.query;
+    }
+
+    function updatePhase(value) {
+      state.phase = value;
+      const visible = filteredPlans();
+      if (!visible.some(plan => plan.day === state.activeDay) && visible[0]) state.activeDay = visible[0].day;
+      saveState();
+      render();
+    }
+
+    document.addEventListener('click', event => {
+      const materialTab = event.target.closest('[data-material-tab]');
+      if (materialTab) {
+        state.materialTab = materialTab.dataset.materialTab;
+        saveState();
+        renderMaterials();
+        return;
+      }
+      const copyButton = event.target.closest('[data-copy]');
+      if (copyButton) {
+        const source = document.querySelector(`#${copyButton.dataset.copy}`);
+        if (!source) return;
+        const value = source.textContent.trim();
+        navigator.clipboard?.writeText(value).then(() => {
+          const original = copyButton.textContent;
+          copyButton.textContent = '已复制，发给我即可';
+          window.setTimeout(() => { copyButton.textContent = original; }, 1600);
+        }).catch(() => {
+          window.prompt('复制下面的口令并发给我', value);
+        });
+        return;
+      }
+      const dayButton = event.target.closest('[data-day]');
+      if (dayButton) {
+        state.activeDay = Number(dayButton.dataset.day);
+        state.view = 'day';
+        saveState();
+        render();
+        document.querySelector(`#day-${state.activeDay}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      const viewButton = event.target.closest('[data-view]');
+      if (viewButton) {
+        state.view = viewButton.dataset.view;
+        saveState();
+        render();
+        return;
+      }
+      const actionButton = event.target.closest('[data-action]');
+      if (!actionButton) return;
+      if (actionButton.dataset.action === 'today') {
+        state.activeDay = currentDay();
+        state.view = 'day';
+        saveState();
+        render();
+        document.querySelector(`#day-${state.activeDay}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      if (actionButton.dataset.action === 'print') window.print();
+      if (actionButton.dataset.action === 'reset') {
+        if (window.confirm('确认清空全部勾选和复盘记录吗？')) {
+          state.done = {};
+          state.notes = {};
+          saveState();
+          render();
+        }
+      }
+    });
+
+    document.addEventListener('change', event => {
+      if (event.target.matches('[data-task]')) {
+        state.done[event.target.dataset.task] = event.target.checked;
+        saveState();
+        render();
+      }
+      if (event.target.id === 'startDate') {
+        state.startDate = event.target.value || localDate;
+        state.activeDay = currentDay();
+        saveState();
+        render();
+      }
+      if (event.target.id === 'phaseFilter' || event.target.id === 'phaseFilterSide') updatePhase(event.target.value);
+    });
+
+    document.addEventListener('input', event => {
+      if (event.target.id === 'search') {
+        const cursor = event.target.selectionStart;
+        state.query = event.target.value;
+        saveState();
+        render();
+        const nextSearch = document.querySelector('#search');
+        nextSearch.focus();
+        nextSearch.setSelectionRange(cursor, cursor);
+      }
+      if (event.target.matches('[data-note]')) {
+        state.notes[event.target.dataset.note] = event.target.value;
+        saveState();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
+
+
+

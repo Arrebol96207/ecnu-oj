@@ -193,7 +193,8 @@ test('页面接线：脚本、tabs、导航、视图、入口、Alt+0 与样式�
   for (const marker of ['id="tab-skills"', 'data-short="能力">能力地图', 'id="view-skills"', 'id="skillsbox"', 'function wbRenderSkills', 'function trainSkillNode', "'0': 'skills'", 'wbRenderAcwingLinks()', 'id="wb-acwing-links"', 'Alt + 0', '能力地图（技能树 / 弱项 / AcWing 加练）']) assert.ok(indexHtml.includes(marker), '缺接线: ' + marker);
   assert.ok(navSrc.includes("'skills'"));
   assert.ok(workbenchSrc.includes('data-tab="skills">能力地图 →'));
-  assert.ok(serverSrc.includes("'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js'"));
+  const pageManifest = JSON.parse(fs.readFileSync(path.join(oj, 'scripts-manifest.json'), 'utf8'));
+  for (const name of ['focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js']) assert.ok(pageManifest.includes(name), 'scripts-manifest.json 缺少 ' + name);
   assert.ok(css.includes('.wb-skill-node') && css.includes('.wb-skill-grid') && css.includes('@media (max-width:820px)'));
   assert.ok(!/getItem\(['"]skills/.test(indexHtml), '技能树应实时由做题数据计算，不新增独立持久化键');
 });

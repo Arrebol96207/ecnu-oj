@@ -50,7 +50,7 @@ Set-Location -LiteralPath $oj
 $fail = 0
 $incomplete = 0
 $base = $context.base
-$webModules = @("problem-navigation.js", "problem-notes.js", "edit-versions.js", "study-backup.js", "editor-lines.js", "code-highlight.js", "code-complete.js", "snapshot-client.js", "output-compare.js", "stress-test.js")
+$webModules = @(Get-Content (Join-Path $oj "scripts-manifest.json") -Raw -Encoding UTF8 | ConvertFrom-Json)
 
 function Invoke-CheckNode {
     # Node 输出 UTF-8，按同样编码读取浏览器和接口检查的结果。
@@ -65,6 +65,16 @@ function Invoke-CheckNode {
 
 Write-Output "════════ 1/7 题目数据审计 ════════"
 Invoke-CheckNode (Join-Path $PSScriptRoot "audit-problems.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
+Write-Output ""
+Write-Output "════════ 1.1/7 题库轻量目录（problem-catalog.json）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "problem-catalog.mjs") --check
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
+Write-Output ""
+Write-Output "════════ 1.2/7 页面脚本清单（scripts-manifest.json）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-script-manifest.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
 Write-Output ""
@@ -125,6 +135,13 @@ Write-Output ""
 Write-Output "════════ 1.5121/7 对拍 / 压力测试中心（确定性 / 反例保存 / 运行控制）════════"
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-stress-test.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
+
+if (-not $Quick) {
+Write-Output ""
+Write-Output "════════ 1.5122/7 对拍生成器约束审计（真实 C++ 编译 + 题面约束）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-stress-generators.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+}
 
 Write-Output ""
 Write-Output "════════ 1.513/7 版内自更新（下载 / 校验 / 备份 / 替换）════════"
@@ -1435,6 +1452,16 @@ if ($WithUI) {
             Write-Output "  ✗ $vpLabel 缺少浏览器检查结果或清理确认"
             $fail++
         }
+    }
+    Write-Output ""
+    Write-Output "════════ 7.5/7 对拍中心浏览器回归 ════════"
+    $stressUiOut = (Invoke-CheckNode (Join-Path $PSScriptRoot "verify-stress-ui.mjs") 2>&1 | Out-String)
+    $stressUiExit = $LASTEXITCODE
+    $stressUiOut.Trim() -split "`n" | Where-Object { $_ -match "✗|对拍中心浏览器回归|未捕获异常" } | ForEach-Object { Write-Output $_ }
+    if ($stressUiExit -ne 0) { $fail++ }
+    elseif ($stressUiOut -notmatch "对拍中心浏览器回归：\d+ 项通过") {
+        Write-Output "  ✗ 对拍中心浏览器回归缺少通过结果"
+        $fail++
     }
     Remove-Item Env:\VUI_W, Env:\VUI_H, Env:\VUI_THEME -ErrorAction SilentlyContinue
     Write-Output ""

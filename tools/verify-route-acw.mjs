@@ -145,7 +145,7 @@ test('index.html / server.js 接线完整，且模块不发起网络请求', () 
     "k === OJReview.TEMPLATE_DRILLS_KEY", "problemNavigation.tab === 'plan') wbRenderPlan()"]) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少接线：' + marker);
   }
-  assert.ok(serverSrc.includes("'route-acw.js'"), 'server.js publicScripts 未包含 route-acw.js');
+  assert.ok(JSON.parse(fs.readFileSync(path.join(oj, 'scripts-manifest.json'), 'utf8')).includes('route-acw.js'), 'scripts-manifest.json 未包含 route-acw.js');
   assert.ok(!/fetch\s*\(|XMLHttpRequest|sendBeacon|document\.cookie|WebSocket|EventSource/i.test(routeSrc), '路线映射模块不应发起网络请求');
 });
 

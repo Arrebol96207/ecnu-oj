@@ -30,4 +30,7 @@ Thumbs.db
 /desktop/work/
 /desktop/dist/
 /desktop/.build-staging-*/
+/personal/stage/
+/personal/out/
+/personal/build-info.json
 *.tmp

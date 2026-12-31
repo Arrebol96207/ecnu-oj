@@ -1,0 +1,569 @@
+{
+ "version": 1,
+ "problems": [
+  {
+   "id": "2020a1",
+   "size": 710005,
+   "sha256": "4e890a144dd5fd9e3fd8d7b812b54d52fe861d0286badab72758e23466106da8",
+   "meta": {
+    "title": "骑车路线",
+    "set": "2020-套一",
+    "tags": [
+     "双指针",
+     "模拟",
+     "多组数据"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2020a2",
+   "size": 389169,
+   "sha256": "99e463723aeb3428d819cfce4af258c60a70ea4040e6b16f94f725df90d97c0c",
+   "meta": {
+    "title": "街灯",
+    "set": "2020-套一",
+    "tags": [
+     "模拟",
+     "贪心",
+     "多组数据"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2020a3",
+   "size": 6783512,
+   "sha256": "72bd159762645fe90373f6ac8a76bde5187f83b656d3b0f461aaabaac6d0ecdb",
+   "meta": {
+    "title": "差分计数",
+    "set": "2020-套一",
+    "tags": [
+     "哈希"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2020a4",
+   "size": 129443,
+   "sha256": "982cbd4e1b2f53c7a9b785d3effc6b40425abf075546cb7a002b989ecb476ab5",
+   "meta": {
+    "title": "统计卡牌的值",
+    "set": "2020-套一",
+    "tags": [
+     "模拟",
+     "字符串"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2020a5",
+   "size": 8073,
+   "sha256": "c9c7a47d73d1e697454074d84683d76509fb04ef686e942817b9210f671976f5",
+   "meta": {
+    "title": "求30的倍数",
+    "set": "2020-套一",
+    "tags": [
+     "贪心",
+     "数学",
+     "字符串"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2020b1",
+   "size": 202883,
+   "sha256": "532cf244b1d321b84966906481ef91daf9b9c3d6bb8a368eda59b8adcbbf0a4e",
+   "meta": {
+    "title": "安全驾驶",
+    "set": "2020-套二",
+    "tags": [
+     "数学",
+     "贪心"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2020b2",
+   "size": 83079,
+   "sha256": "3e38dc9bf82b522403df69f77a5a7fd5ee9002e4b29eba08c47b8b19503c4542",
+   "meta": {
+    "title": "字符串查询",
+    "set": "2020-套二",
+    "tags": [
+     "前缀和",
+     "哈希"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 3000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2020b3",
+   "size": 9478,
+   "sha256": "e47e63fc1184a23bff7ded703c05646a16aebdb821950b6796869623164faecf",
+   "meta": {
+    "title": "达到回文数",
+    "set": "2020-套二",
+    "tags": [
+     "模拟"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2020b4",
+   "size": 48464,
+   "sha256": "1ebfd1259f315394caa626bcd7ba6db7cbc3a7948ec6b8ff764aa08524daabf9",
+   "meta": {
+    "title": "表面积",
+    "set": "2020-套二",
+    "tags": [
+     "排序",
+     "动态规划"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2020b5",
+   "size": 7360,
+   "sha256": "43f100e775b647ca33cbfa5dfdb3b5581067ed69f4997204b37cf69d8fc9c91f",
+   "meta": {
+    "title": "位运算",
+    "set": "2020-套二",
+    "tags": [
+     "位运算"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2021-1",
+   "size": 13629,
+   "sha256": "defcc2e98e7eb4be259129779ff4fd7a1d7ad24ff6695b4f4248153e4c2f5de5",
+   "meta": {
+    "title": "Weights II",
+    "set": "2021",
+    "tags": [
+     "枚举",
+     "哈希"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 3000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2021-2",
+   "size": 16327,
+   "sha256": "8712ef5e2726bef6e71624b0ea8c16dc4604dda8c61b27f8a6b67bde9db99a36",
+   "meta": {
+    "title": "矩形个数",
+    "set": "2021",
+    "tags": [
+     "二维枚举",
+     "计数"
+    ],
+    "difficulty": "hard",
+    "time_limit_ms": 4000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2021-3",
+   "size": 121206,
+   "sha256": "ad319638aa1ecda934d284865f879baaa2cd2dc7ba4530442e1b59a6e1832239",
+   "meta": {
+    "title": "最长美丽子串",
+    "set": "2021",
+    "tags": [
+     "滑动窗口",
+     "字符串"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 13
+   }
+  },
+  {
+   "id": "2021-5",
+   "size": 10819,
+   "sha256": "92224e1b53e3e34dcebc0d06efc40d74291a0016462147a5549121b4594c3048",
+   "meta": {
+    "title": "最短连续子段",
+    "set": "2021",
+    "tags": [
+     "双指针",
+     "滑动窗口",
+     "数学"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2021-6",
+   "size": 196534,
+   "sha256": "c3008221b508cc701f033f92b6b4700b1f65405043d4b6cdfc14f0be524c9232",
+   "meta": {
+    "title": "中位数",
+    "set": "2021",
+    "tags": [
+     "排序",
+     "前缀和"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2022-1",
+   "size": 14348511,
+   "sha256": "3742f3754b7966289a81ecefb46cd8aca9c303840685da246e832c8f7b19936f",
+   "meta": {
+    "title": "差分计数",
+    "set": "2022",
+    "tags": [
+     "哈希"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2022-2",
+   "size": 271692,
+   "sha256": "8dc7f038f0bbe622414b2c8f60827dac5e29f8f237c06f4398467cc86c543ae3",
+   "meta": {
+    "title": "Minimum_Sum",
+    "set": "2022",
+    "tags": [
+     "排序",
+     "前缀和"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2022-3",
+   "size": 288209,
+   "sha256": "da85cd6cab3e1229b7319b11bc657dba312c8447657774f0b5a33394568b9739",
+   "meta": {
+    "title": "整数排序",
+    "set": "2022",
+    "tags": [
+     "排序",
+     "模拟"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2022-4",
+   "size": 46437,
+   "sha256": "7d7488155032bb9bfd4df20eb08eae2925347ff9ac0982c48abd23272fe3d99a",
+   "meta": {
+    "title": "乘法",
+    "set": "2022",
+    "tags": [
+     "二分答案",
+     "二分"
+    ],
+    "difficulty": "hard",
+    "time_limit_ms": 3000,
+    "test_count": 14
+   }
+  },
+  {
+   "id": "2022-5",
+   "size": 7725,
+   "sha256": "3f120c863534c8092c59d9fa21e2a1ff52e54fd4c085c982504d004912521e4f",
+   "meta": {
+    "title": "罗马数字",
+    "set": "2022",
+    "tags": [
+     "贪心",
+     "模拟"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2022-6",
+   "size": 7575,
+   "sha256": "15d3dc6971e004bc0674356da9a47a5daff8737a6ffb3b5261edfed28205aa2f",
+   "meta": {
+    "title": "位运算",
+    "set": "2022",
+    "tags": [
+     "位运算"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2023-1",
+   "size": 9880,
+   "sha256": "fb2fff60ead85cdefe1dac34df1203b3c0dfed7169001eb6b44739a3c3e7688a",
+   "meta": {
+    "title": "整数分解",
+    "set": "2023",
+    "tags": [
+     "动态规划",
+     "完全背包",
+     "数论"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2023-2",
+   "size": 6448,
+   "sha256": "b2d56a2eadbc5368c4eae2998ad77973387e772e02c08ff3eaaedee5b8e234df",
+   "meta": {
+    "title": "数字猜想",
+    "set": "2023",
+    "tags": [
+     "模拟"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2023-3",
+   "size": 245126,
+   "sha256": "883f94a26e688b220a0791fa7caa471b7b56c59ae26bfe0f817417e727a82668",
+   "meta": {
+    "title": "数字排序",
+    "set": "2023",
+    "tags": [
+     "排序",
+     "字符串"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 13
+   }
+  },
+  {
+   "id": "2024-1",
+   "size": 305776,
+   "sha256": "a92a2a58e765025781753894011466734df879ee50c70d561940efc1670093ad",
+   "meta": {
+    "title": "排列删除",
+    "set": "2024",
+    "tags": [
+     "单调栈",
+     "模拟"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2024-2",
+   "size": 23446,
+   "sha256": "6ed7aa9f8babb3299e22c875040b631fdccdd84b5b5ab4dffc553447768544df",
+   "meta": {
+    "title": "计数问题",
+    "set": "2024",
+    "tags": [
+     "容斥原理",
+     "数论"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 3000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2024-3",
+   "size": 1095875,
+   "sha256": "312a5ce7c57d183425584c6cbfe1bbac87ebebdd8930b3dce4511bf8197dd514",
+   "meta": {
+    "title": "基建高手",
+    "set": "2024",
+    "tags": [
+     "二分答案"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 2000,
+    "test_count": 13
+   }
+  },
+  {
+   "id": "2025-1",
+   "size": 88148,
+   "sha256": "be7587ed9f41f63c92158d39132d4674ab50e1ea9089615dca8566357561482b",
+   "meta": {
+    "title": "小花狮的机器学习",
+    "set": "2025",
+    "tags": [
+     "模拟",
+     "数学"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2025-2",
+   "size": 214187,
+   "sha256": "2e15adcef743c4e08483da6282fbf899426455c762431742a9d2e11b3373688d",
+   "meta": {
+    "title": "小花狮的扑克-软工",
+    "set": "2025",
+    "tags": [
+     "排序",
+     "模拟"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2025-3",
+   "size": 218428,
+   "sha256": "5fecd69dd5ee2487542ba9314033170a588a3d60758744c47e2308729ba65537",
+   "meta": {
+    "title": "小花狮的图论-软工",
+    "set": "2025",
+    "tags": [
+     "图论",
+     "最小生成树",
+     "LCA",
+     "倍增",
+     "位运算"
+    ],
+    "difficulty": "hard",
+    "time_limit_ms": 4000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2025-4",
+   "size": 139749,
+   "sha256": "1fa36c904e89b3a1ea5a6b6948211f59b0eb700770c317a4c6edded4e802a39a",
+   "meta": {
+    "title": "最长连号-计专",
+    "set": "2025",
+    "tags": [
+     "模拟",
+     "双指针"
+    ],
+    "difficulty": "easy",
+    "time_limit_ms": 1000,
+    "test_count": 13
+   }
+  },
+  {
+   "id": "2025-5",
+   "size": 74523,
+   "sha256": "10f6d7e96772283a53db8775cc69c13817aee40bfa4fa0e780037427e5d61872",
+   "meta": {
+    "title": "二进制回文层数-计专",
+    "set": "2025",
+    "tags": [
+     "递归",
+     "字符串",
+     "位运算"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2025-6",
+   "size": 96726,
+   "sha256": "3c2d8b8a0bffd568bba316fa563303b08f42a23f698a9bd9f8eabb8174a7dab6",
+   "meta": {
+    "title": "二进制得分-计算机",
+    "set": "2025",
+    "tags": [
+     "位运算",
+     "模拟"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 1000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2025-7",
+   "size": 354692,
+   "sha256": "a3d9f707ad346c1708bae6ac1a0d76212bbe4b2b68f3bc37b48739ea771d644b",
+   "meta": {
+    "title": "电力供应-计专",
+    "set": "2025",
+    "tags": [
+     "图论",
+     "最小生成树",
+     "贪心"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 3000,
+    "test_count": 12
+   }
+  },
+  {
+   "id": "2025-8",
+   "size": 22512,
+   "sha256": "a731bb9df8b40dc24d49e1437148fb5ef0380db4aac69b12e9282bbe31c07a33",
+   "meta": {
+    "title": "滑冰-计专",
+    "set": "2025",
+    "tags": [
+     "搜索",
+     "BFS",
+     "模拟"
+    ],
+    "difficulty": "medium",
+    "time_limit_ms": 2000,
+    "test_count": 12
+   }
+  }
+ ]
+}

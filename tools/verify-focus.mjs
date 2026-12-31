@@ -163,7 +163,7 @@ test('接线：脚本、首页挂载、全局函数、CSS、日志/备份声明�
   const workbenchSrc = fs.readFileSync(path.join(oj, 'public', 'js', 'workbench.js'), 'utf8');
   assert.ok(workbenchSrc.includes('wbFocusStart(this.dataset.min)'));
   assert.ok(workbenchSrc.includes('wbFocusSetGoal(this.value)'));
-  assert.ok(fs.readFileSync(path.join(oj, 'server.js'), 'utf8').includes("'focus.js'"));
+  assert.ok(JSON.parse(fs.readFileSync(path.join(oj, 'scripts-manifest.json'), 'utf8')).includes('focus.js'));
   assert.ok(css.includes('.wb-focus-card') && css.includes('.wb-focus-clock') && css.includes('.wb-focus-today-bar') && css.includes('.wb-focus-progress'));
   assert.ok(indexHtml.includes("focus: { label: '专注学习'") || fs.readFileSync(path.join(oj, 'public', 'js', 'journal.js'), 'utf8').includes("focus: { label: '专注学习'"));
   assert.ok(fs.readFileSync(path.join(oj, 'public', 'js', 'journal.js'), 'utf8').includes("['focus', '专注']"));

@@ -261,7 +261,8 @@ test('每日刷题目标：本地时间戳、今日计数、连续天数、目�
 
 test('页面接线与边界：脚本、tabs、侧栏、视图、Alt+B、存储同步、样式、无账号抓取', () => {
   for (const src of ['js/acwing-bank.js', 'js/acwing.js']) assert.ok(indexHtml.includes('<script src="' + src + '"></script>'), '缺脚本 ' + src);
-  assert.ok(serverSrc.includes("'acwing-bank.js'") && serverSrc.includes("'acwing.js'"));
+  const pageManifest = JSON.parse(fs.readFileSync(path.join(oj, 'scripts-manifest.json'), 'utf8'));
+  assert.ok(pageManifest.includes('acwing-bank.js') && pageManifest.includes('acwing.js'));
   assert.ok(navSrc.includes("'acwing'"));
   for (const marker of ['id="tab-acwing"', 'id="view-acwing"', 'id="acwingbox"', 'function wbRenderAcwingPlan', 'function wbAcwToggleDone', 'function wbOpenAcwNode', 'function wbAcwChapterToggle', 'function wbAcwSearchSubmit', 'function wbAcwSetStatus', 'function wbAcwHomeData', 'function wbAcwSetGoal', 'wbAcwDaily', 'function wbOpenTab(target)', "typeof target === 'string'", 'acw: wbAcwHomeData()', 'function wbAcwClearFilters', 'wbAcwQuery', 'wbAcwStatus', "problemNavigation.tab === 'acwing'", "k === 'acwingDone'", 'Alt + B', 'AcWing 刷题路线']) assert.ok(indexHtml.includes(marker), '缺接线 ' + marker);
   assert.ok(css.includes('.wb-acw-plan-page') && css.includes('.wb-acw-plan-tabs') && css.includes('.wb-acw-chapter') && css.includes('.wb-acw-check'));

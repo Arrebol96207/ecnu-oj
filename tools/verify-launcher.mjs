@@ -18,7 +18,7 @@ function makeProject(name) {
   const project = path.join(work, name);
   fs.mkdirSync(path.join(project, 'tools'), {recursive:true});
   fs.mkdirSync(path.join(project, 'public/js'), {recursive:true});
-  for (const file of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'public/js/output-compare.js', 'start.bat', 'tools/probe-instance.js']) {
+  for (const file of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'scripts-manifest.json', 'problem-catalog.json', 'public/js/output-compare.js', 'start.bat', 'tools/probe-instance.js']) {
     fs.copyFileSync(path.join(source, file), path.join(project, file));
   }
   return project;

@@ -4,7 +4,7 @@
   const edits = typeof module === 'object' && module.exports ? require('./edit-versions.js') : globalThis.OJEditVersions;
   const BACKUP_VERSION = 1;
   const BACKUP_PREFIXES = ['note-', 'draft-', 'runin-', 'mock-last-'];
-  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'customCases', 'focusGoal', 'acwingDone', 'acwingDoneAt', 'acwingGoal']);
+  const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'customCases', 'stressDrafts', 'focusGoal', 'acwingDone', 'acwingDoneAt', 'acwingGoal']);
   const PLAN_IDS = ['review8', 'days56', 'restart28'];
   const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'focus', 'ai_compare', 'mock_start', 'mock_end', 'mock_abort']);
   const AI_COMPARE_FIELDS = new Set(['t', 'k', 'id', 'methodIndex', 'methodTitle', 'submissionId']);
@@ -194,6 +194,24 @@
           }
         }
         if (total > 1500000) return '的自定义用例总体积超过上限';
+        return null;
+      }
+      case 'stressDrafts': {
+        if (value.length > 900000) return '的对拍草稿总体积超过上限';
+        let parsed;
+        try { parsed = JSON.parse(value); } catch { return '的对拍草稿 JSON 无效'; }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '的对拍草稿应为按题保存的对象';
+        let count = 0, total = 2;
+        for (const [pid, draft] of Object.entries(parsed)) {
+          if (!/^[\w-]{1,80}$/.test(pid)) return '的对拍草稿含非法题号';
+          if (++count > 80) return '的对拍草稿题数超过上限';
+          if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return '的对拍草稿条目格式无效';
+          for (const [key, limit] of [['generator', 300000], ['reference', 300000], ['seed', 80], ['rounds', 20], ['maxInput', 20]]) {
+            if (typeof draft[key] !== 'string' || draft[key].length > limit) return '的对拍草稿字段无效或过长';
+          }
+          total += JSON.stringify(draft).length + 8;
+        }
+        if (total > 900000) return '的对拍草稿总体积超过上限';
         return null;
       }
       case 'reviewQueue': {

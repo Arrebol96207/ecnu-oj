@@ -12,7 +12,7 @@ permissions:
 jobs:
   verify-and-build:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -39,12 +39,26 @@ jobs:
           if (-not $env:CHROME_PATH) { throw '找不到 Chrome，无法运行浏览器行为回归。' }
           node tools/verify-ai-ui.mjs
           node tools/verify-ui.mjs
+          node tools/verify-stress-ui.mjs
 
       - name: 安装构建期依赖 postject
         run: npm ci --prefix desktop --no-audit --no-fund
 
       - name: 构建单文件便携 EXE（验证可构建）
         run: node desktop/build.mjs
+
+      - name: 构建并验证个人版 EXE（源码全部来自仓库）
+        shell: pwsh
+        run: |
+          $candidates = @(
+            (Get-Command chrome.exe -ErrorAction SilentlyContinue).Source,
+            'C:\Program Files\Google\Chrome\Application\chrome.exe',
+            'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe'
+          ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+          $env:CHROME_PATH = $candidates | Select-Object -First 1
+          if (-not $env:CHROME_PATH) { throw '找不到 Chrome，无法运行个人版验证。' }
+          node personal/build.mjs
+          node personal/verify-personal.mjs
 
       - name: 上传便携 EXE 工件
         uses: actions/upload-artifact@v4
@@ -53,5 +67,15 @@ jobs:
           path: |
             desktop/dist/*.exe
             desktop/dist/*.exe.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: 上传个人版 EXE 工件
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-exe
+          path: |
+            personal/out/*.exe
+            personal/out/*.sha256
           if-no-files-found: error
           retention-days: 7

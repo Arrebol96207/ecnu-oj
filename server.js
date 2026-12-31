@@ -31,8 +31,11 @@ const DATA_DIR = process.env.OJ_DATA_DIR ? path.resolve(process.env.OJ_DATA_DIR)
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
 const AI_CONFIG_FILE = path.join(DATA_DIR, 'ai-config.json');
 const AI_BASE_URL = normalizeBaseUrl(process.env.OJ_AI_BASE_URL || DEFAULT_AI_BASE_URL);
-const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'testcases.js', 'editor-lines.js', 'code-highlight.js', 'code-complete.js', 'snapshot-client.js', 'output-compare.js', 'stress-test.js', 'workbench.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js', 'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js', 'template-data.js', 'route-acw.js']
-  .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
+const pageScripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts-manifest.json'), 'utf8'));
+if (!Array.isArray(pageScripts) || !pageScripts.every(name => typeof name === 'string' && /^[\w.-]+\.js$/.test(name))) {
+  throw new Error('scripts-manifest.json 无效：应为页面脚本文件名数组');
+}
+const publicScripts = new Map(pageScripts.map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
 const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
 // 判题以当前 Windows 用户权限运行。服务固定在回环地址，不能开放到其他设备。
 const HOST = '127.0.0.1';
@@ -106,6 +109,66 @@ const GXX_FOUND = GXX_INFO.found;
 
 // ── 题目缓存（按 mtime 失效：改完 problems/*.json 无需重启服务）──
 const cache = new Map();
+// 题库目录只保留元数据：列表/统计/首页不再把 35 题的完整 tests 常驻内存。
+const PROBLEM_CATALOG_FILE = path.join(ROOT, 'problem-catalog.json');
+const metaCache = new Map();
+let problemCatalogIndex = null;
+function getProblemCatalogIndex() {
+  if (problemCatalogIndex) return problemCatalogIndex;
+  problemCatalogIndex = new Map();
+  try {
+    const raw = JSON.parse(fs.readFileSync(PROBLEM_CATALOG_FILE, 'utf8'));
+    for (const item of (raw.problems || [])) {
+      if (item && typeof item.id === 'string' && item.sha256 && item.meta) problemCatalogIndex.set(item.id, item);
+    }
+  } catch {}
+  return problemCatalogIndex;
+}
+function catalogMeta(data) {
+  return {
+    title: data.title, set: data.set, tags: data.tags || [], difficulty: data.difficulty || 'medium',
+    time_limit_ms: data.time_limit_ms, test_count: Array.isArray(data.tests) ? data.tests.length : 0
+  };
+}
+function fileSha256(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const hash = crypto.createHash('sha256');
+    const buf = Buffer.allocUnsafe(65536);
+    let n;
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) hash.update(buf.subarray(0, n));
+    return hash.digest('hex');
+  } finally { fs.closeSync(fd); }
+}
+function readProblemMeta(id, file, st) {
+  const hit = metaCache.get(id);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit.result;
+  const full = cache.get(id);
+  if (full && full.mtimeMs === st.mtimeMs && full.size === st.size && full.ino === st.ino) {
+    const result = full.result.ok ? { ok: true, meta: catalogMeta(full.result.data) } : full.result;
+    metaCache.set(id, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, result });
+    return result;
+  }
+  let result;
+  try {
+    const entry = getProblemCatalogIndex().get(id);
+    if (entry && entry.size === st.size && entry.sha256 && fileSha256(file) === entry.sha256) {
+      result = { ok: true, meta: entry.meta };
+    } else {
+      const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const shapeErr = problemShapeError(p, id);
+      result = shapeErr ? { ok: false, reason: 'malformed', detail: shapeErr, set: p?.set } : { ok: true, meta: catalogMeta(p) };
+    }
+  } catch (e) {
+    result = { ok: false, reason: 'malformed', detail: 'JSON 解析失败：' + e.message };
+  }
+  if (!result.ok) {
+    const isProbe = /^(zz|__)/.test(id);
+    logErr((isProbe ? '[探针] 题目文件有问题 ' : '题目文件有问题 ') + id + '.json', new Error(result.detail));
+  }
+  metaCache.set(id, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, result });
+  return result;
+}
 // 正式套卷的清单独立于题目文件，题目缺失或无法解析时仍能识别原套卷。
 const OFFICIAL_ROSTERS = new Map([
   ['2020-套一', ['2020a1', '2020a2', '2020a3', '2020a4', '2020a5']],
@@ -156,13 +219,15 @@ function readCatalog() {
   for (const file of fs.readdirSync(problemsDir)) {
     if (!file.endsWith('.json')) continue;
     const id = file.slice(0, -5);
-    const result = readProblem(id);
+    const full = path.join(problemsDir, file);
+    let st;
+    try { st = fs.statSync(full); } catch { continue; }
+    const result = readProblemMeta(id, full, st);
     if (!result.ok) {
       if (result.reason === 'malformed') broken.push({id, set:result.set, detail:result.detail});
       continue;
     }
-    const {title, set, tags, difficulty, time_limit_ms, tests} = result.data;
-    problems.push({id, title, set, tags:tags || [], difficulty:difficulty || 'medium', time_limit_ms, test_count:tests.length});
+    problems.push({ id, ...result.meta });
   }
   const order = set => (SET_ORDER.indexOf(set) + 1) || 99;
   problems.sort((a, b) => order(a.set) - order(b.set) || compareProblemIds(a.id, b.id));

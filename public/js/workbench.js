@@ -672,7 +672,8 @@
     const cardHtml = (t, i) => {
       const idx = String(i + 1).padStart(2, '0');
       return '<details class="wb-tpl-card" data-index="' + i + '"><summary><span class="tpl-index">' + idx + '</span>' +
-        '<span class="tpl-name">' + esc(t.name) + '</span><span class="tpl-meta">' + esc(t.course || '') + '</span><span class="tpl-hint">' + esc(t.hint || '') + '</span></summary>' +
+        '<span class="tpl-main"><span class="tpl-title-row"><span class="tpl-name">' + esc(t.name) + '</span><span class="tpl-meta">' + esc(t.course || '') + '</span></span>' +
+        '<span class="tpl-hint">' + esc(t.hint || '') + '</span></span></summary>' +
         '<div class="wb-tpl-body"><pre tabindex="0" aria-label="' + esc(t.name) + ' 模板代码">' + esc(templateBody(t)) + '</pre>' +
         '<div class="wb-tpl-actions"><button type="button" class="tchip" data-index="' + i + '" onclick="wbCopyTemplate(this)">复制代码</button>' +
         '<button type="button" class="tchip" data-index="' + i + '" onclick="wbInsertTemplate(this)"' + (locked ? ' disabled title="模考期间模板已锁定"' : '') + '>去编辑器里插入 →</button></div></div></details>';
@@ -689,7 +690,7 @@
       '<div class="wb-tpl-grid">' + items.map(([t, i]) => cardHtml(t, i)).join('') + '</div></section>').join('');
     const cardsHtml = locked
       ? '<div class="wb-state" style="margin-bottom:14px"><b>模考进行中，模板已锁定</b>参考模板与速查在交卷或放弃模考后恢复。<br><button type="button" class="primary" onclick="wbOpenTab(this.dataset.tab)" data-tab="mock">查看模考</button></div>'
-      : (entries.length ? '<div class="wb-tpl-grid">' + cards + '</div>' : emptyTemplateHtml(false, source.length > 0));
+      : (entries.length ? cards : emptyTemplateHtml(false, source.length > 0));
     const manualHtml = (manual && manual.cards || []).map(card =>
       '<section class="wb-card"><h2>' + esc(card.name) + '</h2><ul class="wb-checklist">' +
       card.items.map(it => '<li>' + esc(it) + '</li>').join('') + '</ul></section>').join('');

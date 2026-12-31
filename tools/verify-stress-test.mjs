@@ -187,11 +187,15 @@ test('失败反例可保存到既有用例本并去重命名', () => {
 });
 
 test('页面接线：脚本白名单、页面加载顺序、面板控件与样式', () => {
-  assert.ok(serverJs.includes("'stress-test.js'"), 'server.js publicScripts 缺少 stress-test.js');
-  const whitelist = serverJs.slice(serverJs.indexOf('const publicScripts'), serverJs.indexOf(']', serverJs.indexOf('const publicScripts')) + 1);
-  assert.ok(whitelist.includes("'stress-test.js'"));
-  assert.ok(whitelist.includes("'output-compare.js'"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(oj, 'scripts-manifest.json'), 'utf8'));
+  assert.ok(serverJs.includes("path.join(ROOT, 'scripts-manifest.json')"), 'server.js 应从 scripts-manifest.json 读取白名单');
+  for (const name of ['stress-generators.js', 'stress-validate.js', 'stress-test.js', 'output-compare.js']) assert.ok(manifest.includes(name), 'scripts-manifest.json 缺少 ' + name);
+  assert.ok(manifest.indexOf('output-compare.js') < manifest.indexOf('stress-test.js'));
+  assert.ok(manifest.indexOf('stress-generators.js') < manifest.indexOf('stress-test.js'));
+  assert.ok(manifest.indexOf('stress-validate.js') < manifest.indexOf('stress-test.js'));
   assert.ok(indexHtml.includes('<script src="js/stress-test.js"></script>'));
+  assert.ok(indexHtml.includes('<script src="js/stress-generators.js"></script>'));
+  assert.ok(indexHtml.includes('<script src="js/stress-validate.js"></script>'));
   assert.ok(indexHtml.indexOf('js/output-compare.js') < indexHtml.indexOf('js/stress-test.js'), 'stress-test.js 必须在 output-compare.js 之后加载');
   for (const marker of [
     'id="stresscard"', 'id="stress-seed"', 'id="stress-rounds"', 'id="stress-max-input"', 'id="stress-ref-method"',
@@ -200,7 +204,7 @@ test('页面接线：脚本白名单、页面加载顺序、面板控件与样�
     'wbStressSyncProblem', 'wbStressSyncState'
   ]) assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   const stressJs = fs.readFileSync(path.join(oj, 'public', 'js', 'stress-test.js'), 'utf8');
-  for (const marker of ['wbStressSaveCase', 'wbStressLoadReference', 'wbStressSyncProblem', 'wbStressSyncState', 'wbStressStart']) {
+  for (const marker of ['wbStressSaveCase', 'wbStressLoadReference', 'wbStressSyncProblem', 'wbStressSyncState', 'wbStressStart', 'wbStressShrink']) {
     assert.ok(stressJs.includes('window.' + marker + ' ='), 'stress-test.js 未导出：' + marker);
   }
   for (const marker of [
@@ -209,13 +213,18 @@ test('页面接线：脚本白名单、页面加载顺序、面板控件与样�
   ]) assert.ok(css.includes(marker), 'workbench.css 缺少：' + marker);
 });
 
-test('运行控制：暂停只在轮次边界生效，停止取消后续轮次', () => {
+test('运行控制：暂停/停止可中断当前请求，参考与我的代码并行运行', () => {
   const js = fs.readFileSync(path.join(oj, 'public', 'js', 'stress-test.js'), 'utf8');
   assert.ok(js.includes('await waitWhilePaused()'));
   assert.ok(js.includes('if (state.cancel) break;'));
   assert.ok(js.includes('state.running = false; state.paused = false;'));
   assert.ok(js.includes('模考进行中，题解已锁定'));
-  assert.ok(js.includes("if (state.running) state.cancel = true;"));
+  assert.ok(js.includes('if (state.running) { state.cancel = true; abortActive(); }'));
+  assert.ok(js.includes('Promise.all(['));
+  assert.ok(js.includes("e.name === 'AbortError'"));
+  assert.ok(js.includes("const DRAFT_KEY = 'stressDrafts'"));
+  assert.ok(js.includes('validateInput(id, input)'));
+  assert.ok(js.includes('wbStressShrink'));
 });
 
 console.log('\n' + (process.exitCode ? '对拍中心校验未通过' : '对拍中心校验全部通过 ✓ (' + passed + ' 项)'));

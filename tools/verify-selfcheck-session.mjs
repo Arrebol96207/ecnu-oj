@@ -69,7 +69,7 @@ try {
   for (const name of ['problems', 'src', 'tests', 'ref', 'ref-bin', 'submissions', 'tools', 'public', 'public/js']) {
     fs.mkdirSync(path.join(bad, name));
   }
-  for (const name of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'start.bat', 'README.md', 'public/index.html']) {
+  for (const name of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'problem-catalog.json', 'scripts-manifest.json', 'package.json', 'start.bat', 'README.md', 'public/index.html']) {
     fs.copyFileSync(path.join(source, name), path.join(bad, name));
   }
   for (const dir of ['tools','public/js']) {

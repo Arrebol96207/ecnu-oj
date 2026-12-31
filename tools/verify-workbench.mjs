@@ -177,6 +177,10 @@ test('模板库渲染：分组卡片、锁定态、手册与转义', () => {
   const html = WB.renderTemplateLibrary(templates, study.manual, { locked: false });
   assert.match(html, /data-index="0"/);
   assert.match(html, /data-index="1"/);
+  // 每个分类自身应只占一个卡片网格；分类外面不能再套一层 wb-tpl-grid，否则每个分类会被挤成外层网格的一列。
+  assert.equal((html.match(/class="wb-tpl-grid"/g) || []).length, 1);
+  assert.ok(!html.includes('<div class="wb-tpl-grid"><section'));
+  assert.ok(html.includes('class="tpl-main"') && html.includes('class="tpl-title-row"'));
   assert.ok(html.includes('A&lt;b&gt;'));
   assert.ok(html.includes('struct S{};'));
   assert.ok(html.includes('常见工程坑'));

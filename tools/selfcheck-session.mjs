@@ -34,7 +34,7 @@ function copyProject(destination) {
     // 分别复制文件并保留时间戳，参考程序的新旧判定与原项目一致。
     else copyTree(from, to, name === 'submissions');
   }
-  for (const name of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'start.bat', 'README.md']) {
+  for (const name of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'problem-catalog.json', 'scripts-manifest.json', 'package.json', 'start.bat', 'README.md']) {
     fs.copyFileSync(path.join(project, name), path.join(destination, name));
   }
   const tools = path.join(destination, 'tools');

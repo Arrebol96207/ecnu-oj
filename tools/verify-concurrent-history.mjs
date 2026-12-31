@@ -70,7 +70,7 @@ try {
   fs.mkdirSync(path.join(project, 'problems'), {recursive:true});
   fs.mkdirSync(submissions);
   fs.mkdirSync(path.join(project, 'public/js'), {recursive:true});
-  for (const file of ['server.js','safe-remove.js','problem-schema.js','ai-match.js','public/js/output-compare.js']) fs.copyFileSync(path.join(source, file), path.join(project, file));
+  for (const file of ['server.js','safe-remove.js','problem-schema.js','ai-match.js','scripts-manifest.json','problem-catalog.json','public/js/output-compare.js']) fs.copyFileSync(path.join(source, file), path.join(project, file));
   write(path.join(project, 'problems', id + '.json'), {
     id, title:set, set, time_limit_ms:5000, statement_md:'输出 7。',
     tests:[{name:'样例', sample:true, input:'', output:'7\n'}]

@@ -1047,6 +1047,8 @@ int main(){
 <script src="js/testcases.js"></script>
 <script src="js/editor-lines.js"></script>
 <script src="js/output-compare.js"></script>
+<script src="js/stress-generators.js"></script>
+<script src="js/stress-validate.js"></script>
 <script src="js/stress-test.js"></script>
 <script src="js/workbench.js"></script>
 <script src="js/review.js"></script>
@@ -1659,6 +1661,7 @@ async function apiJson(url, options, isCurrent = () => true){
   let r;
   try { r = await fetch(url, options); }
   catch (e){
+    if (e && e.name === 'AbortError') throw e;
     if (isCurrent()){
       netDown = true;
       showNetBar("连不上判题服务（可能没启动或正在重启）", () => location.reload());
@@ -6658,7 +6661,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-  const APP_VERSION = '6.25.0';
+  const APP_VERSION = '6.26.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = false;
