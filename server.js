@@ -31,7 +31,7 @@ const DATA_DIR = process.env.OJ_DATA_DIR ? path.resolve(process.env.OJ_DATA_DIR)
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
 const AI_CONFIG_FILE = path.join(DATA_DIR, 'ai-config.json');
 const AI_BASE_URL = normalizeBaseUrl(process.env.OJ_AI_BASE_URL || DEFAULT_AI_BASE_URL);
-const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'testcases.js', 'editor-lines.js', 'code-highlight.js', 'code-complete.js', 'snapshot-client.js', 'output-compare.js', 'workbench.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js', 'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js', 'template-data.js', 'route-acw.js']
+const publicScripts = new Map(['problem-navigation.js', 'problem-notes.js', 'edit-versions.js', 'study-backup.js', 'testcases.js', 'editor-lines.js', 'code-highlight.js', 'code-complete.js', 'snapshot-client.js', 'output-compare.js', 'stress-test.js', 'workbench.js', 'review.js', 'coach.js', 'archive.js', 'updater.js', 'journal.js', 'focus.js', 'skills.js', 'acwing-bank.js', 'acwing.js', 'template-data.js', 'route-acw.js']
   .map(name => ['/js/' + name, path.join(ROOT, 'public', 'js', name)]));
 const PORT = process.env.OJ_PORT === '0' ? 0 : Number(process.env.OJ_PORT) || 8207;
 // 判题以当前 Windows 用户权限运行。服务固定在回环地址，不能开放到其他设备。

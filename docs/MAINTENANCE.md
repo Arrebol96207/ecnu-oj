@@ -167,7 +167,7 @@
 - 构建、提交档案回滚、判题用例与更新缓存的清理统一使用不依赖 `fs.rmSync` 的显式递归删除，以避开 Node 24 在 Windows 上对含中文路径静默跳过删除的问题；成功构建会确认 staging 与旧 `work/dist` 备份均已消失，否则明确报错。
 - `desktop/.build-staging-*` 是失败或中断构建留下的临时目录，已被 `.gitignore` 忽略；超过 24 小时的残留目录会在下一次成功预检后自动清理。工作区的 `.local-backup/` 与个人数据目录属于用户资料，不在构建脚本的自动清理范围内；如要释放空间，先关闭工作台并确认备份/迁移需求，再只清理已确认不需要的旧快照或旧备份。
 
-## 个人版（60 天复试计划）维护（v6.24.0）
+## 个人版（60 天复试计划）维护（v6.25.0）
 
 - 个人版在 `.local-backup/personal-plan-build/` 中构建：原始 `华师复试60天学习计划.html` 作为同源 iframe 内嵌，`personal-plan-shell.js` 提供外壳与首页摘要卡，`personal-plan-enhancements.js` 注入执行台、复习槽位、自适应容量和补做队列。原始 HTML 不改写，构建时校验其 SHA256。
 - iframe 的 `render()` 会在每次切日、搜索、筛选、重置后重建任务 DOM；增强脚本包装该函数，并在微任务中重新装饰。若包装不可用，使用带防重入判定的 MutationObserver。装饰过程必须保持幂等，不抢搜索框焦点。
@@ -199,6 +199,17 @@
 - Windows 清理统一走 `safe-remove.js` 的 `removeTree/removeFile`（逐级 `lstat/readdir/unlink/rmdir`），不直接依赖 `fs.rmSync`，避免中文路径下静默跳过删除；`server.js`、`desktop/build.mjs`、`desktop/sea-entry.cjs` 与个人版构建脚本均已接入，`verify-windows-cleanup.mjs` 在真实中文目录下验证清理、更新备份轮转、档案轮转与回滚。
 - 编译错误波浪线来源：`renderCustomResult()` 的自测 CE 结果和 `renderVerdict()` 的提交 CE 结果（仅在当前代码仍与错误来源代码一致时）；`setEditorDiagnostics()` 过滤无行号/重复项并区分 warning，`syncEditor()` 检测到代码变更、切换题目或重新运行后 `clearEditorDiagnostics()`。渲染只在 `renderCodeHighlight()` 的 rAF 中按视口更新，沿用语法高亮的字体、padding、滚动和缩放换算。
 - 周检视的完成任务、专注分钟、产物记录、活跃天数均按最近 7 天计算；“推进最少”按最近 7 天各分类实际完成数计算，平局时比较累计完成率。
+
+## 对拍 / 压力测试中心维护（v6.25.0）
+
+- 对拍面板位于题目自测区域 `#runcard` 内的折叠卡片 `#stresscard`，样式使用工作台主题变量；窄屏自动变为两列/单列。用户输入只保存在页面内存草稿中，不新增 localStorage 键；保存反例仍走既有 `OJTestCases`（`customCases`）。
+- 纯函数内核与浏览器控制器同在 `public/js/stress-test.js`。Node 环境导出 `parseSeed` / `mulberry32` / `clampSettings` / `parseReferenceMethods` / `normalizeGeneratedOutput` / `caseName` / `compareOutputs` / `GENERATORS`；浏览器环境另挂 `wbStressStart`、`wbStressSaveCase`、`wbStressSyncProblem`、`wbStressLoadReference`、`wbStressSyncState`。
+- 运行流程：每轮由全局 seed 派生确定性 seed（`(seed + imul(round - 1, 2654435761)) >>> 0`），作为生成器 stdin 的 `seed\nround\n`；生成器输出统一换行为 LF 并保留一个结尾换行，即测试输入。随后依次用 `/api/run/:id` 编译运行参考代码与编辑器代码；生成器、参考代码和我的代码分别受现有编译/运行限制约束。输出比较复用 `OJOutput.outputMismatch`（行尾空白与文末空行容忍），并与判题语义一致。
+- 首个输出不一致或“我的代码”非零退出/TLE 即停止并展示反例；参考/生成器编译或运行失败、生成器输出为空、超过 `最大输入字符`、或任一输出被现有捕获上限截断时终止并给出原因。对拍不调用 `/api/submit`、`/api/retest`，不写提交历史；`verify-stress-ui.mjs` 通过历史接口验证记录数不变。
+- “暂停/继续”在轮次边界生效：正在编译运行的一轮完成后停在下一轮前；“停止”在正在进行的请求返回后取消后续轮次，并显示已完成轮数。按钮禁用状态由 `syncState()` 统一更新，`syncProblemActions()` 与 `refreshRefLock()` 会调用 `wbStressSyncState()` 同步模考锁定。
+- 模考进行中或结束后（`getMock()` / `endedMockEditor()`）对拍开始按钮禁用、参考代码清空、方法选择列表只留手动项；切回练习或结束模考后恢复该题草稿并重新从 `/api/ref/:id` 载入参考实现。切题会取消正在运行的对拍、保存当前草稿、载入新题生成器模板并清空上一题反例。
+- 内置生成器覆盖全部 35 道真题（键为题目 id）加 `generic` 通用模板，均为符合题面数据范围的小规模确定性随机输入；`generic` 仅作自定义起点。新增题目时应在 `GENERATORS` 中补充对应模板，`verify-stress-test.mjs` 会检查题目覆盖与生成器仅依赖 seed。
+- 回归：`node tools/verify-stress-test.mjs`（15 项纯函数/接线/生成器静态检查）；`node tools/verify-stress-ui.mjs`（真实 Chrome 16 项：自动载入参考代码、错误代码反例与首处差异、保存/重复保存用例本、正确代码跑满轮次、暂停后轮数不变、继续、停止、生成器超限与编译失败、自定义参考代码、切题草稿、模考锁定与解锁）。`verify-stress-ui.mjs` 不纳入 `npm test` 聚合套件，需本机 Chrome 单独运行。
 
 ## 自检工具
 
@@ -255,6 +266,7 @@ pwsh -File .\tools\selfcheck.ps1 -WithUI -WithMutation     # 完整自检
 - `node tools/verify-template-library.mjs` — 扩展 53 个模板 / 用例编译运行校验；
 - `node tools/verify-ai-match.mjs` — AI 思路匹配纯逻辑 + 本地假 OpenAI 兼容服务集成校验；
 - `node tools/verify-ai-ui.mjs` — 真实 Chrome 中 AI 面板、Key 保存、匹配结果与 Markdown 下载回归；
+- `node tools/verify-stress-test.mjs` / `node tools/verify-stress-ui.mjs` — 对拍纯函数、页面接线与真实 Chrome 交互回归；
 - `node tools/verify-windows-cleanup.mjs` — 中文数据目录下的递归删除、更新缓存清理、档案备份轮转与回滚临时目录回归；
 - `node tools/verify-render.mjs` — 题面 + 题解渲染校验（35 题，约 1 秒）＝自检 5/7；
 - `node tools/verify-links.mjs [--online]` — 链接校验 ＝自检 6/7；

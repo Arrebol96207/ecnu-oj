@@ -24,6 +24,8 @@ node server.js            # http://127.0.0.1:8207/
 cd oj
 npm test                              # 纯 Node 聚合校验：模块、接口、题目、AI、历史、结算与多解
 npm run verify:ai-ui                  # 真实 Chrome：AI 面板与 Key 设置
+npm run verify:stress                 # Node：对拍纯函数、生成器覆盖与页面接线
+npm run verify:stress-ui              # 真实 Chrome：对拍反例、保存、暂停/停止与模考锁定
 npm run verify:ui                     # 真实 Chrome：154 项 UI 行为回归
 ```
 

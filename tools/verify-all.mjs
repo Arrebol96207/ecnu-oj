@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const excluded = new Set(['verify:all', 'verify:ui', 'verify:ai-ui', 'verify:release']);
+const excluded = new Set(['verify:all', 'verify:ui', 'verify:ai-ui', 'verify:stress-ui', 'verify:release']);
 const names = Object.keys(pkg.scripts || {}).filter(name => name.startsWith('verify:') && !excluded.has(name));
 const extraScripts = ['verify:solutions', 'verify:data', 'verify:template-library', 'verify:ai', 'verify:history', 'verify:settlement-compiler'];
 for (const name of extraScripts) if (!names.includes(name)) names.push(name);

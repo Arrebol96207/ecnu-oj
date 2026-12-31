@@ -949,6 +949,30 @@ int main(){
         <div id="run-source" class="note verdict-source hidden" role="status" tabindex="-1"></div>
         <div id="customout" class="runout" tabindex="-1" aria-label="自测结果"></div>
         <div id="wb-casebook" class="wb-casebook"></div>
+        <details class="stress-card" id="stresscard">
+          <summary>对拍 / 压力测试 <span class="lang">（独立运行，不判题、不写提交记录）</span></summary>
+          <div id="wb-stress">
+            <div class="stress-grid">
+              <label>随机种子<input id="stress-seed" type="text" value="1" spellcheck="false" autocomplete="off"></label>
+              <label>轮数<input id="stress-rounds" type="number" min="1" max="500" value="10"></label>
+              <label>最大输入字符<input id="stress-max-input" type="number" min="1000" max="1000000" value="200000"></label>
+              <label>本题参考实现<select id="stress-ref-method"><option value="-1">（手动粘贴参考代码）</option></select></label>
+            </div>
+            <div class="stress-note">生成器读取“种子/轮次”作为 stdin，输出一份测试输入；我的代码与参考代码用同一输入运行，输出不一致即找到反例。全部离线，只使用现有判题引擎。</div>
+            <label class="stress-label" for="stress-generator">生成器（C++，输出测试输入）</label>
+            <textarea id="stress-generator" class="stress-code" spellcheck="false" placeholder="点击“插入生成器模板”，或粘贴你自己的随机数据生成器（从 stdin 读 seed）"></textarea>
+            <div class="stress-actions"><button type="button" class="tchip" id="stress-gen-template">插入生成器模板</button><button type="button" class="tchip" id="stress-load-ref">重新载入本题参考代码</button></div>
+            <label class="stress-label" for="stress-ref-code">参考代码（标准/暴力程序）</label>
+            <textarea id="stress-ref-code" class="stress-code" spellcheck="false" placeholder="可点击“载入本题参考代码”，或粘贴暴力/标准程序"></textarea>
+            <div class="stress-actions">
+              <button type="button" class="primary" id="stress-start">开始对拍</button>
+              <button type="button" class="tchip" id="stress-pause" disabled>暂停</button>
+              <button type="button" class="tchip" id="stress-stop" disabled>停止</button>
+              <span id="stress-status" class="stress-status" role="status" aria-live="polite"></span>
+            </div>
+            <div id="stress-result" class="stress-result" aria-live="polite"></div>
+          </div>
+        </details>
 <div id="wb-acwing-links" class="wb-acwing-problem hidden"></div>
       </details>
       <div id="verdictbox" tabindex="-1" role="status" aria-live="polite" aria-label="判题结果"></div>
@@ -1023,6 +1047,7 @@ int main(){
 <script src="js/testcases.js"></script>
 <script src="js/editor-lines.js"></script>
 <script src="js/output-compare.js"></script>
+<script src="js/stress-test.js"></script>
 <script src="js/workbench.js"></script>
 <script src="js/review.js"></script>
 <script src="js/coach.js"></script>
@@ -2847,6 +2872,7 @@ function syncProblemActions(mock = getMock()){
   document.getElementById('runfill').disabled = held || !problemNavigation.ready || !CURSAMPLES.length;
   document.getElementById('closed-mock-editor').classList.toggle('hidden', !held);
   document.getElementById('solvepage').classList.toggle('holding-exam', held);
+  if (typeof wbStressSyncState === 'function') wbStressSyncState();
   if (held && !wasHeld){
     const ended = openedEditor.mock;
     document.getElementById('closed-mock-score').classList.toggle('hidden',
@@ -4034,6 +4060,7 @@ function wbRenderCasebook(){
   if (!box) return;
   wbRenderAcwingLinks();
   const id = wbCaseProblemId();
+  if (typeof wbStressSyncProblem === 'function') wbStressSyncProblem(id);
   if (!id){ box.innerHTML = ''; return; }
   const cases = OJTestCases.casesForProblem(wbCaseStorage(), id);
   const draft = wbCaseDrafts[id] || { name:'', expected:'' };
@@ -6051,6 +6078,7 @@ function refreshRefLock(){
   if (!problemNavigation.ready) return;
   if (getMock() && currentLeftTab() === 'ref') switchLeftTab('stmt');
   renderProblemReference(problemNavigation.problemId, problemNavigation.capture());
+  if (typeof wbStressSyncState === 'function') wbStressSyncState();
 }
 
 function renderProblemReference(id, isStillOpen){
@@ -6630,7 +6658,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-  const APP_VERSION = '6.24.0';
+  const APP_VERSION = '6.25.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = false;

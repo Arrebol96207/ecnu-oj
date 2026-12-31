@@ -1952,3 +1952,48 @@ html[data-theme="dark"] .cph-name,html[data-theme="dark"] .cph-param.on{color:va
   text-decoration-line:underline;text-decoration-style:wavy;text-decoration-color:#ff7b7b;
   text-decoration-skip-ink:none;text-underline-offset:3px;text-decoration-thickness:1.5px;pointer-events:none}
 .code-squiggle.is-warning{text-decoration-color:#e7b341}
+
+/* ══════════════════════════════════════════════════════════════════
+   v6.25.0 · 对拍 / 压力测试中心
+   ══════════════════════════════════════════════════════════════════ */
+.stress-card{margin:12px 18px 14px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--muted) 55%,var(--card));overflow:hidden}
+.stress-card>summary{cursor:pointer;list-style:none;padding:10px 13px;font-size:13px;font-weight:650;color:var(--ink);display:flex;align-items:center;gap:6px;flex-wrap:wrap;user-select:none}
+.stress-card>summary::-webkit-details-marker{display:none}
+.stress-card>summary::before{content:"▸";color:var(--accent);font-size:12px;transition:transform .16s ease}
+.stress-card[open]>summary::before{transform:rotate(90deg)}
+.stress-card>summary:hover{color:var(--accent)}
+.stress-card>summary .lang{font-weight:400;font-size:12px;color:var(--sub)}
+#wb-stress{padding:2px 13px 13px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:10px;min-width:0}
+.stress-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stress-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--sub);min-width:0}
+.stress-grid input,.stress-grid select{box-sizing:border-box;width:100%;min-width:0;height:32px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);font:inherit;font-size:12.5px;padding:4px 8px}
+.stress-grid input:focus-visible,.stress-grid select:focus-visible,.stress-code:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:1px;border-color:var(--accent)}
+.stress-note{font-size:12px;line-height:1.7;color:var(--sub)}
+.stress-label{font-size:12px;font-weight:600;color:var(--ink);margin-bottom:-6px}
+.stress-code{box-sizing:border-box;width:100%;min-height:112px;max-height:280px;resize:vertical;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:var(--code-bg);color:var(--code-ink);font:12.5px/1.55 Consolas,"Cascadia Mono","Microsoft YaHei",monospace;tab-size:4;white-space:pre;overflow:auto}
+.stress-code::placeholder{color:color-mix(in srgb,var(--code-ink) 55%,transparent)}
+.stress-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.stress-actions .primary{padding:6px 15px;font-size:13px;border-radius:7px}
+.stress-actions .tchip{min-height:30px}
+.stress-actions button:disabled{opacity:.48;cursor:not-allowed}
+.stress-status{font-size:12px;line-height:1.6;color:var(--sub);min-width:0;overflow-wrap:anywhere}
+.stress-result{min-width:0}
+.stress-result:empty{display:none}
+.stress-fail{display:flex;flex-direction:column;gap:8px;border:1px solid color-mix(in srgb,var(--tle) 38%,var(--line));border-radius:9px;padding:10px 12px;background:color-mix(in srgb,var(--tle-soft) 65%,var(--card));color:var(--ink);min-width:0}
+.stress-fail>b{font-size:12.5px;color:var(--tle)}
+.stress-fail pre{margin:0;padding:8px 10px;border-radius:7px;background:var(--code-bg);color:var(--code-ink);font:12px/1.55 Consolas,"Cascadia Mono","Microsoft YaHei",monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:190px;overflow:auto}
+.stress-cmp{border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:var(--card);font-size:12px;line-height:1.7;min-width:0}
+.stress-cmp b{color:var(--tle)}
+.stress-cmp p{margin:2px 0 0;overflow-wrap:anywhere}
+.stress-cmp code{padding:1px 5px;border-radius:4px;background:var(--muted);color:var(--ink);font:11.5px/1.5 Consolas,"Microsoft YaHei",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.stress-col{display:flex;flex-direction:column;gap:5px;min-width:0}
+.stress-col>b{font-size:12px;font-weight:650}
+.stress-col .tchip{align-self:flex-start;min-height:28px;font-size:12px}
+.stress-col .tchip:hover{border-color:var(--accent);color:var(--accent)}
+@media (max-width:900px){.stress-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){
+  .stress-card{margin:10px 10px 12px}
+  .stress-grid{grid-template-columns:1fr}
+  .stress-code{min-height:96px}
+}
+@media (prefers-reduced-motion:reduce){.stress-card>summary::before{transition:none}}

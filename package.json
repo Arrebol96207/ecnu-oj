@@ -1,6 +1,6 @@
 {
   "name": "ecnu-exam-workbench",
-  "version": "6.24.0",
+  "version": "6.25.0",
   "private": true,
   "description": "华师机考一体化备考工作台：本地 C++ 判题 OJ + 学习计划 + 模板速查 + 错题本 + 模考 + 统计，零 npm 依赖。",
   "license": "MIT",
@@ -22,6 +22,7 @@
     "verify:archive-hardening": "node tools/verify-archive-hardening.mjs",
     "verify:cleanup": "node tools/verify-windows-cleanup.mjs",
     "verify:testcases": "node tools/verify-testcases.mjs",
+    "verify:stress": "node tools/verify-stress-test.mjs",
     "verify:selfupdate": "node tools/verify-selfupdate.mjs",
     "verify:focus": "node tools/verify-focus.mjs",
     "verify:skills": "node tools/verify-skills.mjs",
@@ -32,6 +33,7 @@
     "verify:template-library": "node tools/verify-template-library.mjs",
     "verify:ai": "node tools/verify-ai-match.mjs",
     "verify:ai-ui": "node tools/verify-ai-ui.mjs",
+    "verify:stress-ui": "node tools/verify-stress-ui.mjs",
     "verify:render": "node tools/verify-render.mjs",
     "verify:snapshots": "node tools/verify-snapshots.mjs",
     "verify:code-intelligence": "node tools/verify-code-intelligence.mjs",

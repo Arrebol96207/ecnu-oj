@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Arrebol96207/ecnu-oj/actions/workflows/ci.yml/badge.svg)](https://github.com/Arrebol96207/ecnu-oj/actions/workflows/ci.yml)
 
-> 华东师范大学计算机 / 软件工程复试机考的一体化本地学习工作台：**今日任务中心 + 真题 OJ + 学习计划 + 模板速查（AcWing 基础课 / 提高课 66 个模板）与四档间隔默写 + 错题本与四问复盘 + 间隔复习 + 模考 + 学习统计 + 12 周热力图 + 自定义用例本与批量自测 + 外链题单 + 可复制学习报告（本地生成） + 可选 AI 思路匹配 + 完整学习档案迁移**，全部收进一个桌面侧栏布局，零 npm 依赖；学习数据只留在本机，AI 功能只有在用户填写 API Key 并点击匹配后才会把当次 AC 代码、题面和参考实现发往设定的 AI 接口。提供**单文件 Windows 便携 EXE**（不用装 Node，也保留源码 / 浏览器启动方式）。
+> 华东师范大学计算机 / 软件工程复试机考的一体化本地学习工作台：**今日任务中心 + 真题 OJ + 学习计划 + 模板速查（AcWing 基础课 / 提高课 66 个模板）与四档间隔默写 + 错题本与四问复盘 + 间隔复习 + 模考 + 学习统计 + 12 周热力图 + 自定义用例本、批量自测与本地对拍/压力测试 + 外链题单 + 可复制学习报告（本地生成） + 可选 AI 思路匹配 + 完整学习档案迁移**，全部收进一个桌面侧栏布局，零 npm 依赖；学习数据只留在本机，AI 功能只有在用户填写 API Key 并点击匹配后才会把当次 AC 代码、题面和参考实现发往设定的 AI 接口。提供**单文件 Windows 便携 EXE**（不用装 Node，也保留源码 / 浏览器启动方式）。
 
 ![工作台总览](docs/screenshots/home.png)
 
@@ -19,6 +19,7 @@
 - **v6.21.0 IDE 式补全：当前代码符号与函数参数提示** — 补全候选会从当前代码提取变量、函数参数、函数名、宏和自定义类型，显示类型与声明行号；支持 `int a = 1, b = 2`、`for (int i = 0, j = 0; ...)` 等逗号声明。输入 `函数名(` 或在参数间输入逗号时显示参数提示条，高亮当前参数并说明含义；支持内置函数（`sort`、`lower_bound`、`memset`、`printf` 等）、成员函数（`push_back`、`resize`、`substr` 等）以及当前代码里定义的函数签名，嵌套调用会显示最内层可识别函数。全部离线完成，不改变判题和编辑器输入行为。
 - **v6.22.0 IDE 式导航：跳转到定义与函数签名预览** — 在编辑器中 `F12` 或 `Ctrl+点击` 标识符可跳转到当前代码中的变量、参数、函数、宏和自定义类型定义，定义处自动选中便于识别；内置函数没有本地定义时会显示签名。鼠标悬停函数名约 0.3 秒后弹出函数签名卡，显示完整参数、类型/说明与声明行号；支持当前代码函数和内置函数，移出或输入时自动隐藏。全部离线实现，不改变编译器、判题和存储行为。
 - **v6.23.0 IDE 编辑器细节** — 编辑区增加当前行高亮（仅聚焦时显示，随光标与滚动实时移动）、按缩进层级绘制的括号/缩进引导线（只渲染视口内可见行）、以及编译错误波浪线。自测或提交出现编译错误时，波浪线按错误行列自动标在对应标识符下方；修改代码或重新运行后自动清除，警告使用不同颜色。所有叠加层与语法高亮、字号缩放、Tab 缩进和横向滚动对齐，不改变输入、编译与判题逻辑。
+- **v6.25.0 本地对拍 / 压力测试中心** — 在自测运行区内新增可折叠的「对拍 / 压力测试」面板：编辑器中的“我的代码”与本题参考实现或手动粘贴的暴力/标准程序使用同一份随机输入运行，支持固定随机种子、1–500 轮、最大输入字符限制、暂停/继续与停止；内置 35 道真题的确定性 C++ 生成器并允许自定义生成器。发现输出不一致或我的代码异常时，展示首个差异位置、测试输入、双方输出与可复现 seed，并可一键保存到自定义用例本（参考输出作为期望输出）。全部复用现有 `/api/run` 本地判题引擎，不提交、不写提交记录；模考进行中或结束后锁定对拍并收起参考代码，切题保留草稿。新增 `verify-stress-test.mjs` 15 项与真实 Chrome `verify-stress-ui.mjs` 16 项回归。
 - **v6.24.0 Windows 清理与构建可靠性修复** — 引入不依赖 `fs.rmSync` 的显式递归删除工具，修复 Node 24 在 Windows 上清理含中文路径时可能静默跳过的问题；构建暂存目录、旧 `work/dist` 备份、更新缓存和档案备份清理均改用该工具，成功构建后会确认暂存目录和旧备份已消失，否则明确报错。构建产物改为按个人版 / 便携版分组保留最近 3 份并继续清理 24 小时前的旧暂存目录；新增中文路径清理和构建保留策略回归测试。不改动题目、计划或学习数据逻辑。
 - **v6.15.0 个人计划页顶部控制栏** — 执行增强工具栏移动到 hero 下方、计划设置之前，打开个人计划后能先看到「今天 / 下个未完成」和复习状态；计划设置区压缩为轻量控制条，保留开始日期、视图、阶段、搜索和重置全部功能。个人计划原文、状态键和交互逻辑不变。
 - **v6.14.0 个人版 UI 层级与动效** — 首页执行台改为“容量统计条 + 双行负荷区 + 分类色任务行 + 统一详情面板”，今日任务和补做信息的主次更清楚；个人计划页压缩 hero、摘要卡、工具栏、日程卡与资料区，减少重复阴影和视觉噪音。动效采用纯 CSS/原生 JS：弹簧缓动按压、卡片入场、数字弹入、进度条与 details 展开过渡、按钮/任务行微交互，并尊重 `prefers-reduced-motion`。不引入 React 或第三方依赖，不改变既有交互。
@@ -210,6 +211,7 @@ node tools/verify-update.mjs             # 11 项：版本比较、偏好、提�
 node tools/verify-coach.mjs              # 5 项：今日任务优先级/截断/空数据/薄弱考点/到期模板/计划任务
 node tools/verify-archive.mjs            # 8 项：完整档案外壳校验/转义 + 真实服务 /api/archive/submissions（导出、非法拒绝、同源守卫、备份、恢复）
 node tools/verify-testcases.mjs          # 7 项：自定义用例本读写/清洗/上限/删除/存储失败 + 备份校验 + 页面接线
+node tools/verify-stress-test.mjs        # 15 项：确定性随机/参考代码解析/输出比较/生成器覆盖/页面接线
 node tools/verify-selfupdate.mjs         # 6 项：版内自更新（下载 / SHA256 / checksum 回退 / 启动器 PID 等待 / 清理与备份 / 替换 / 拒绝非法更新）
 node tools/verify-focus.mjs              # 9 项：专注计时器状态机 / 每日目标 / focus 日志与周报 / 备份校验 / 首页渲染
 node tools/verify-skills.mjs             # 6 项：能力地图技能树 / 掌握度公式 / 弱项推荐 / 模板过滤 / 渲染转义 / 页面接线
@@ -217,6 +219,7 @@ node tools/verify-acwing.mjs             # 9 项：题单完整性 / 官方 cont
 node tools/verify-template-library.mjs   # 扩展模板库 53 个知识点用例（模板库共 66 个模板）
 node tools/verify-ai-match.mjs           # AI 匹配：纯逻辑 + 本地假 OpenAI 服务 + AC 门控/Key/Markdown
 node tools/verify-ai-ui.mjs              # 真实 Chrome：AC 后面板、保存 Key、匹配结果与 Markdown 下载
+node tools/verify-stress-ui.mjs          # 真实 Chrome：对拍反例、保存用例本、暂停/继续、停止与模考锁定
 node tools/verify-solutions.mjs          # 编译并跑完全部主解与替代解，逐题对照所有测试输出
 ```
 
@@ -271,7 +274,7 @@ v3.0 / v4.0 的设计参考了以下公开项目/文章的产品思路（**只�
 - [XCPC Workstation](https://www.luogu.com.cn/article/h6pvqfar)：本地优先、训练看板与成长统计 → 对应我们坚持的本地优先与 12 周学习热力图（多平台同步 / 插件 / MCP 暂未纳入）；
 - [Hydro](https://github.com/hydro-dev/Hydro)：一键备份 / 恢复与数据管理 → 对应完整学习档案（含 submissions）的导出 / 导入与自动备份；
 - [QingdaoU/OnlineJudge](https://github.com/QingdaoU/OnlineJudge) / [Judge0](https://github.com/judge0/judge0)：判题与展示分离、可视化、沙箱 → 我们保持现有本地判题架构，不引入外部服务；
-- [OierToolKit](https://pkg.go.dev/github.com/Gr3yPh/OierToolKit/v2) / [CP Editor](https://cpeditor.org/)：本地评测、样例管理、自动保存 → 我们的草稿版本 / 模板插入 / 自测已覆盖基础体验，自定义测试用例集与对拍列为后续方向。
+- [OierToolKit](https://pkg.go.dev/github.com/Gr3yPh/OierToolKit/v2) / [CP Editor](https://cpeditor.org/)：本地评测、样例管理、自动保存 → 我们的草稿版本 / 模板插入 / 自测已覆盖基础体验，自定义测试用例集与对拍已分别由 v4.0 的用例本和 v6.25.0 的本地面板覆盖。
 - v5.0 补充：XCPC Workstation 的算法技能树 / 统一 0–100 熟练度 → 我们的「能力地图」；cpp-learning-system 的每日目标 / 学习 Session 计时器 → 我们的「专注训练」；BeeCode / Ankicode 的题目驱动间隔复习 → 我们保持真题、执行测试与复习队列结合；[AcWing 官方课程](https://www.acwing.com/activity/content/introduction/11/) → 轻量课程/加练外链（不读取账号或进度）。
 
 ## 判题与资料说明

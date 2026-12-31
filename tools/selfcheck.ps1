@@ -50,7 +50,7 @@ Set-Location -LiteralPath $oj
 $fail = 0
 $incomplete = 0
 $base = $context.base
-$webModules = @("problem-navigation.js", "problem-notes.js", "edit-versions.js", "study-backup.js", "editor-lines.js", "code-highlight.js", "code-complete.js", "snapshot-client.js", "output-compare.js")
+$webModules = @("problem-navigation.js", "problem-notes.js", "edit-versions.js", "study-backup.js", "editor-lines.js", "code-highlight.js", "code-complete.js", "snapshot-client.js", "output-compare.js", "stress-test.js")
 
 function Invoke-CheckNode {
     # Node 输出 UTF-8，按同样编码读取浏览器和接口检查的结果。
@@ -119,6 +119,11 @@ if ($LASTEXITCODE -ne 0) { $fail++ }
 Write-Output ""
 Write-Output "════════ 1.512/7 自定义用例本（保存 / 批量自测 / 备份）════════"
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-testcases.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
+Write-Output ""
+Write-Output "════════ 1.5121/7 对拍 / 压力测试中心（确定性 / 反例保存 / 运行控制）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-stress-test.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
 Write-Output ""
