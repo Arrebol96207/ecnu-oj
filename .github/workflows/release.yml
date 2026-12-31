@@ -15,6 +15,8 @@ permissions:
 
 jobs:
   build-release:
+    # 个人版预发布标签（vX.Y.Z-personal）也匹配 v*.*.*，但不能触发通用版 Release 构建。
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: windows-latest
     timeout-minutes: 25
     env:

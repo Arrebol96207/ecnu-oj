@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { loadPersonalPlan } from './extract-plan.mjs';
 
-const { removeTree } = createRequire(import.meta.url)('../../oj/safe-remove.js');
+const { removeTree } = createRequire(import.meta.url)('../safe-remove.js');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..');
