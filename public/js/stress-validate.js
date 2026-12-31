@@ -259,7 +259,41 @@
     return fn(String(text));
   }
 
-  const api = { validateInput, validators };
+  // 结构化缩小候选：目前用于网格题（删首/尾行或列并同步 n/m 与坐标）。
+  function structuralCandidates(id, text) {
+    if (id !== '2025-8') return [];
+    const lines = nonEmptyLines(text);
+    if (lines.length < 3) return [];
+    const [n, m] = lines[0].trim().split(/\s+/).map(Number);
+    if (!Number.isInteger(n) || !Number.isInteger(m) || n < 1 || m < 1 || lines.length !== n + 2) return [];
+    const grid = lines.slice(1, n + 1);
+    const coords = lines[n + 1].trim().split(/\s+/).map(Number);
+    if (coords.length !== 4 || !coords.every(Number.isInteger)) return [];
+    const out = [];
+    const seen = new Set();
+    const add = (nn, nm, g, sx, sy, ex, ey) => {
+      if (!(nn >= 1 && nm >= 1 && sx >= 1 && sx <= nn && ex >= 1 && ex <= nn && sy >= 1 && sy <= nm && ey >= 1 && ey <= nm)) return;
+      if (sx === ex && sy === ey) return;
+      const text = nn + ' ' + nm + '\n' + g.join('\n') + '\n' + [sx, sy, ex, ey].join(' ') + '\n';
+      if (seen.has(text) || validateInput('2025-8', text)) return;
+      seen.add(text); out.push(text);
+    };
+    if (n > 1) {
+      // 删最后一行（起点/终点若在末行则跳过）
+      add(n - 1, m, grid.slice(0, n - 1), coords[0], coords[1], coords[2], coords[3]);
+      // 删第一行并上移坐标
+      if (coords[0] > 1 && coords[2] > 1) add(n - 1, m, grid.slice(1), coords[0] - 1, coords[1], coords[2] - 1, coords[3]);
+    }
+    if (m > 1) {
+      // 删最后一列
+      add(n, m - 1, grid.map(row => row.slice(0, m - 1)), coords[0], coords[1], coords[2], coords[3]);
+      // 删第一列并左移坐标
+      if (coords[1] > 1 && coords[3] > 1) add(n, m - 1, grid.map(row => row.slice(1)), coords[0], coords[1] - 1, coords[2], coords[3] - 1);
+    }
+    return out;
+  }
+
+  const api = { validateInput, validators, structuralCandidates };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.OJStressValidate = api;
 })();

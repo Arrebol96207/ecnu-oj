@@ -476,11 +476,28 @@
 
   // ── 反例缩小：只在输入仍满足题面约束、且反例仍可复现时接受候选 ──
   function candidateValues(v) {
-    const out = [0, 1];
+    const out = [];
+    // 先尝试大幅缩小（通常能一次少好几位），失败后再退回小幅缩小。
+    for (const div of [1000000000, 1000000, 10000, 1000, 100, 10]) {
+      const q = Math.trunc(v / div);
+      if (q !== 0 && q !== v) out.push(q);
+    }
+    out.push(0, 1);
     if (v !== 0) out.push(v < 0 ? -1 : Math.trunc(v / 2));
     if (v > 1) out.push(v - 1);
     if (v < -1) out.push(v + 1);
     return [...new Set(out)].filter(x => x !== v && Number.isSafeInteger(x));
+  }
+
+  function numericWeight(text) {
+    let sum = 0;
+    for (const m of String(text).matchAll(/-?\d+/g)) {
+      const raw = m[0];
+      if (raw.length > 15) continue;
+      const v = Math.abs(Number(raw));
+      if (Number.isFinite(v)) sum += v;
+    }
+    return sum;
   }
 
   async function shrinkCounterexample() {
@@ -499,8 +516,8 @@
     const abort = new AbortController();
     state.shrinking = true; state.shrinkAbort = abort;
     let candidates = 0;
-    const maxCandidates = 60;
-    const maxMs = 25000;
+    const maxCandidates = 120;
+    const maxMs = 30000;
     const startedAt = Date.now();
     let current = { input: out.input, expected: out.expected, actual: out.actual, mismatch: out.mismatch, abnormalText: out.abnormalText };
     const shrinkStatus = text => { const el = $('stress-shrink-status'); if (el) el.textContent = text || ''; };
@@ -513,7 +530,8 @@
 
     const check = async input => {
       if (candidates >= maxCandidates || Date.now() - startedAt > maxMs || abort.signal.aborted) return null;
-      if (!input || input.length >= current.input.length || input.length > maxLen) return null;
+      if (!input || input.length > current.input.length || input.length > maxLen) return null;
+      if (input.length === current.input.length && numericWeight(input) >= numericWeight(current.input)) return null;
       if (validateInput(id, input)) return null;
       candidates++;
       try {
@@ -557,28 +575,82 @@
           chunk = Math.floor(chunk / 2);
         }
       }
+      // 1.5) 结构化缩小（例如网格题删首/尾行或列并同步 n/m 与坐标）。
+      const structural = globalThis.OJStressValidate && globalThis.OJStressValidate.structuralCandidates;
+      if (typeof structural === 'function' && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
+        let changed = true;
+        while (changed && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
+          changed = false;
+          for (const cand of structural(id, current.input)) {
+            const res = await check(cand);
+            if (res) { current = res; changed = true; shrinkStatus('已缩小到 ' + current.input.length + ' 字符'); break; }
+            if (candidates >= maxCandidates || abort.signal.aborted || Date.now() - startedAt > maxMs) break;
+          }
+        }
+      }
       // 2) 缩小数值（保持行结构，逐个替换整数 token）
       if (!abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
-        let improved = true;
-        while (improved && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
-          improved = false;
-          const curLines = current.input.replace(/\r\n?/g, '\n').split('\n');
-          for (let li = 0; li < curLines.length && !improved && !abort.signal.aborted && candidates < maxCandidates; li++) {
-            const line = curLines[li];
-            const re = /-?\d+/g; let m;
-            while ((m = re.exec(line)) && !abort.signal.aborted && candidates < maxCandidates) {
+        // 2.0) 整行数值缩放：数组/矩阵行同时缩小所有整数，往往一次就能缩短大量字符。
+        const scaleLines = current.input.replace(/\r\n?/g, '\n').split('\n');
+        for (let li = scaleLines.length - 1; li >= 0 && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs; li--) {
+          let lineChanged = true;
+          while (lineChanged && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
+            lineChanged = false;
+            const line = scaleLines[li];
+            const matches = [...line.matchAll(/-?\d+/g)];
+            if (!matches.length) break;
+            for (const factor of [1000, 100, 10]) {
+              let nextLine = line; let any = false;
+              for (let k = matches.length - 1; k >= 0; k--) {
+                const m = matches[k];
+                if (m[0].length > 12) continue;
+                const v = Number(m[0]);
+                if (!Number.isSafeInteger(v) || v === 0) continue;
+                const nv = v > 0 ? Math.max(1, Math.trunc(v / factor)) : Math.trunc(v / factor);
+                if (nv === v) continue;
+                nextLine = nextLine.slice(0, m.index) + String(nv) + nextLine.slice(m.index + m[0].length);
+                any = true;
+              }
+              if (!any || nextLine === line) continue;
+              const nextLines = scaleLines.slice(); nextLines[li] = nextLine;
+              const res = await check(nextLines.join('\n'));
+              if (res) {
+                current = res; scaleLines[li] = nextLine; lineChanged = true;
+                shrinkStatus('已缩小到 ' + current.input.length + ' 字符');
+                break;
+              }
+              if (candidates >= maxCandidates || abort.signal.aborted || Date.now() - startedAt > maxMs) break;
+            }
+          }
+        }
+        // 从后往前逐 token 缩小：同一 token 连续缩到不能再缩再前进，避免反复重试尾部最小 token。
+        // 数组/矩阵值通常位于后面的行，先缩小它们往往能保留更多可缩空间。
+        const curLines = current.input.replace(/\r\n?/g, '\n').split('\n');
+        for (let li = curLines.length - 1; li >= 0 && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs; li--) {
+          let tokenCount = [...curLines[li].matchAll(/-?\d+/g)].length;
+          for (let mi = tokenCount - 1; mi >= 0 && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs; mi--) {
+            let tokenImproved = true;
+            while (tokenImproved && !abort.signal.aborted && candidates < maxCandidates && Date.now() - startedAt < maxMs) {
+              tokenImproved = false;
+              const line = curLines[li];
+              const matches = [...line.matchAll(/-?\d+/g)];
+              const m = matches[mi];
+              if (!m) break;
               const raw = m[0];
-              if (raw.length > 12) continue;
+              if (raw.length > 12) break;
               const v = Number(raw);
-              if (!Number.isSafeInteger(v)) continue;
+              if (!Number.isSafeInteger(v)) break;
               for (const nv of candidateValues(v)) {
                 const nextLine = line.slice(0, m.index) + String(nv) + line.slice(m.index + raw.length);
                 const nextLines = curLines.slice(); nextLines[li] = nextLine;
                 const res = await check(nextLines.join('\n'));
-                if (res) { current = res; improved = true; shrinkStatus('已缩小到 ' + current.input.length + ' 字符'); break; }
+                if (res) {
+                  current = res; curLines[li] = nextLine; tokenImproved = true;
+                  shrinkStatus('已缩小到 ' + current.input.length + ' 字符');
+                  break;
+                }
                 if (candidates >= maxCandidates || abort.signal.aborted || Date.now() - startedAt > maxMs) break;
               }
-              if (improved) break;
             }
           }
         }
