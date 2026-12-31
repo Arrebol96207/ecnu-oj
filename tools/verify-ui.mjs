@@ -316,15 +316,20 @@ async function checkEditorFeel(send) {
     const clearedUndoable = await state() === '';
     await key('z', 'KeyZ', 90, 2);
     const clearUndone = await state() === 'int keep = 1;';
+    await seed('int saveProbe = 1;', 0);
+    await key('s', 'KeyS', 83, 2);
+    const saveNotice = await evaluate("document.getElementById('editorstatus').textContent.includes('草稿已保存') && editStore.current('draft-2020a1').text === 'int saveProbe = 1;'");
+    const shortcutHint = await evaluate("document.getElementById('editorkeys').textContent.includes('自测') && document.getElementById('editorkeys').textContent.includes('保存')");
     check.pass = braceOk && dedentOk && pairDeleteOk && commented && uncommented && movedUp && movedDown && duplicated &&
       findOpen && count1 === '1 / 3' && count2 === '2 / 3' && replaced && replaceStatus === '已替换 3 处' && undone && closed && selectionFindOk &&
-      homeFirst && homeStart && fontUp && fontReset && clearedUndoable && clearUndone;
+      homeFirst && homeStart && fontUp && fontReset && clearedUndoable && clearUndone && saveNotice && shortcutHint;
     check.detail = '自动缩进' + braceOk + ' 退格缩进' + dedentOk + ' 成对删除' + pairDeleteOk + ' 注释' + (commented && uncommented) +
       ' 移动行' + (movedUp && movedDown) + ' 复制行' + duplicated + ' 查找' + (findOpen && count1 === '1 / 3' && count2 === '2 / 3') +
-      ' 替换全部' + replaced + ' 一次撤销' + undone + ' 关闭' + closed + ' 选词查找' + selectionFindOk + ' Home' + (homeFirst && homeStart) + ' 字号' + (fontUp && fontReset) + ' 清空可撤销' + (clearedUndoable && clearUndone);
+      ' 替换全部' + replaced + ' 一次撤销' + undone + ' 关闭' + closed + ' 选词查找' + selectionFindOk + ' Home' + (homeFirst && homeStart) + ' 字号' + (fontUp && fontReset) +
+      ' 清空可撤销' + (clearedUndoable && clearUndone) + ' Ctrl+S 保存' + saveNotice + ' 快捷键提示' + shortcutHint;
   } catch (error) { check.detail = error.message; }
   finally {
-    await evaluate("(() => {closeCodeFind(); backToList();" +
+    await evaluate("(() => {closeCodeFind(); clearEditorStatusNotice(); backToList();" +
       "for (const k of OJEditVersions.storageKeys(localStorage)) {" +
       "if (k === 'draft-2020a1' || OJEditVersions.versionBase(k) === 'draft-2020a1') lsDel(k);}" +
       "for (const [k, v] of " + JSON.stringify(draftKeys) + ") lsSet(k, v);" +
@@ -384,12 +389,92 @@ async function checkEditorIntelligence(send) {
     await key(' ', 'Space', 32, 2);
     const manualOpen = await waitUntil(() => popupOpen()) && (await items()).length > 0;
     await key('Escape', 'Escape', 27);
-    check.pass = opened && accepted && undone && tabAccepted && reOpened && escClosed && escDoesNotAccept && commentSuppressed && manualOpen;
+    const memberBase = 'vector<int> v;\nv';
+    await seed(memberBase, memberBase.length);
+    await insert('.');
+    const memberOpened = await waitUntil(() => popupOpen());
+    const memberItems = await items();
+    await key('Enter', 'Enter', 13);
+    const memberAccepted = await state() === memberBase + '.size' && !await popupOpen();
+    const localBase = 'int main(){\n    long long answerCount = 0;\n    ';
+    await seed(localBase, localBase.length);
+    await insert('an');
+    const localOpened = await waitUntil(() => popupOpen());
+    const localItems = await items();
+    const localKind = await evaluate("document.querySelector('#code-complete .cc-kind')?.textContent || ''");
+    await key('Enter', 'Enter', 13);
+    const localAccepted = await state() === localBase + 'answerCount' && !await popupOpen();
+    const localCandidate = localOpened && localItems[0] === 'answerCount' && localKind === '变量' && localAccepted;
+    const paramBase = 'int main(){ sort(a, ';
+    await seed(paramBase, paramBase.length);
+    const paramOpened = await waitUntil(() => evaluate("!document.getElementById('code-param-hint').classList.contains('hidden')"));
+    const paramState = await evaluate(`(() => {
+      const hint = document.getElementById('code-param-hint');
+      return { name: hint.querySelector('.cph-name')?.textContent || '', active: hint.querySelector('.cph-param.on')?.textContent || '', detail: hint.querySelector('.cph-detail')?.textContent || '' };
+    })()`);
+    const paramShown = paramOpened && paramState.name === 'sort' && paramState.active === 'last' && /第 2\/3 个参数/.test(paramState.detail);
+    const closedBase = 'int main(){ sort(a, b); ';
+    await seed(closedBase, closedBase.length);
+    const paramClosed = await waitUntil(() => evaluate("document.getElementById('code-param-hint').classList.contains('hidden')"));
+    const defBase = 'int solve(int n){\n    return n;\n}\nint main(){\n    int answer = solve(2);\n    return answer;\n}';
+    const solveDef = defBase.indexOf('solve(int');
+    const solveUse = defBase.indexOf('solve(2)');
+    await seed(defBase, solveUse);
+    await key('F12', 'F12', 123);
+    const f12Jumped = await evaluate(`(() => {
+      const e = document.getElementById('code');
+      return e.selectionStart === ${solveDef} && e.selectionEnd === ${solveDef + 5} && document.getElementById('editorstatus').textContent.includes('已跳转到定义');
+    })()`);
+    const answerDef = defBase.indexOf('int answer') + 4;
+    const answerUse = defBase.indexOf('return answer') + 7;
+    await seed(defBase, answerUse);
+    const clickPoint = await evaluate(`(() => {
+      const ta = document.getElementById('code');
+      const a = codeCompletionAnchor(ta, ${answerUse});
+      return { x: a.x + codeCompletionCharWidth(ta) * 2, y: a.y - a.lineHeight / 2 };
+    })()`);
+    await send('Input.dispatchMouseEvent', { type:'mousePressed', x:clickPoint.x, y:clickPoint.y, button:'left', clickCount:1, modifiers:2 });
+    await send('Input.dispatchMouseEvent', { type:'mouseReleased', x:clickPoint.x, y:clickPoint.y, button:'left', clickCount:1, modifiers:2 });
+    const ctrlClicked = await evaluate(`(() => {
+      const e = document.getElementById('code');
+      return e.selectionStart === ${answerDef} && e.selectionEnd === ${answerDef + 6} && document.getElementById('editorstatus').textContent.includes('已跳转到定义');
+    })()`);
+    const hoverBase = 'sort(a, b);';
+    await seed(hoverBase, 0);
+    const hoverPoint = await evaluate(`(() => {
+      const ta = document.getElementById('code');
+      const a = codeCompletionAnchor(ta, 0);
+      return { x: a.x + codeCompletionCharWidth(ta) * 2, y: a.y - a.lineHeight / 2 };
+    })()`);
+    await send('Input.dispatchMouseEvent', { type:'mouseMoved', x:hoverPoint.x, y:hoverPoint.y });
+    const signatureVisible = await waitUntil(() => evaluate("!document.getElementById('code-sig-preview').classList.contains('hidden')"), 2000);
+    const signatureState = await evaluate(`(() => {
+      const box = document.getElementById('code-sig-preview');
+      return { name: box.querySelector('.cph-name')?.textContent || '', params: [...box.querySelectorAll('.cph-param')].map(x => x.textContent), detail: box.querySelector('.cph-detail')?.textContent || '' };
+    })()`);
+    const signatureShown = signatureVisible && signatureState.name === 'sort' && signatureState.params.join(',') === 'first,last,comp?' && signatureState.detail.includes('排序区间');
+    await evaluate("document.getElementById('code').dispatchEvent(new MouseEvent('mouseleave'))");
+    const signatureClosed = await waitUntil(() => evaluate("document.getElementById('code-sig-preview').classList.contains('hidden')"));
+    const decorBase = 'int main(){\n    if (true) {\n        int x = 1;\n    }\n}';
+    await seed(decorBase, decorBase.indexOf('int x'));
+    const decorationsVisible = await waitUntil(() => evaluate(`(() => {
+      const line = document.getElementById('code-current-line'), guides = document.getElementById('code-guides'), ta = document.getElementById('code');
+      const lr = line.getBoundingClientRect(), tr = ta.getBoundingClientRect();
+      return !line.classList.contains('hidden') && lr.height > 0 && lr.top >= tr.top - 1 && lr.bottom <= tr.bottom + 1 &&
+        guides.querySelectorAll('.code-guide-line i').length >= 2;
+    })()`));
+    check.pass = opened && accepted && undone && tabAccepted && reOpened && escClosed && escDoesNotAccept && commentSuppressed && manualOpen &&
+      memberOpened && memberItems[0] === 'size' && memberItems.includes('push_back') && memberAccepted &&
+      localCandidate && paramShown && paramClosed && f12Jumped && ctrlClicked && signatureShown && signatureClosed && decorationsVisible;
     check.detail = '输入 fo 弹出' + opened + ' Enter 接受片段' + accepted + ' Ctrl+Z 撤销' + undone + ' Tab 接受 whilecin' + tabAccepted +
-      ' Esc 关闭' + (reOpened && escClosed) + ' Esc 后 Tab 仍缩进' + escDoesNotAccept + ' 注释内不补全' + commentSuppressed + ' Ctrl+Space' + manualOpen;
+      ' Esc 关闭' + (reOpened && escClosed) + ' Esc 后 Tab 仍缩进' + escDoesNotAccept + ' 注释内不补全' + commentSuppressed + ' Ctrl+Space' + manualOpen +
+      ' 点号后成员补全' + (memberOpened && memberItems[0] === 'size' && memberItems.includes('push_back')) + ' 接受成员' + memberAccepted +
+      ' 局部变量补全' + localCandidate + ' 参数提示' + paramShown + ' 离开调用后隐藏' + paramClosed +
+      ' F12 跳转定义' + f12Jumped + ' Ctrl+点击跳转定义' + ctrlClicked + ' 悬停签名预览' + signatureShown + ' 移出后隐藏' + signatureClosed +
+      ' 当前行与缩进引导线' + decorationsVisible;
   } catch (error) { check.detail = error.message; }
   finally {
-    await evaluate("(() => {closeCodeComplete(); backToList();" +
+    await evaluate("(() => {closeCodeComplete(); closeParamHint(); hideSignaturePreview(); backToList();" +
       "for (const k of OJEditVersions.storageKeys(localStorage)) {" +
       "if (k === 'draft-2020a1' || OJEditVersions.versionBase(k) === 'draft-2020a1') lsDel(k);}" +
       "for (const [k, v] of " + JSON.stringify(draftKeys) + ") lsSet(k, v);" +

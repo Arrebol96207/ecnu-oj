@@ -1,48 +1,30 @@
-#include <iostream>
-#include <stdio.h>
-#include <cstring>
-#include <string>
-#include <cmath>
-#include <map>
-#include <unordered_map>
-#include <unordered_set>
-#include <set>
-#include <stack>
-#include <queue>
-#include <algorithm>
-#include <iomanip>
-#include <sstream>
-#include <numeric>
-#include <vector>
-#include <bitset>
-#include <climits>
-std::string s;
+#include <bits/stdc++.h>
+using namespace std;
 
-bool cmp(char c1, char c2){
-    return c1 > c2;
-}
+typedef long long ll;
 
-void solve(){
-    std::sort(s.begin(), s.end(), cmp);
-    if(s[s.size()-1] != '0'){
-        std::cout<<"-1\n";
-        return;
-    }
-    int sum = 0;
-    for(int i=0; i<(int)s.size(); i++){
-        sum += s[i]-'0';
-    }
-    if(sum % 3 != 0){
-        std::cout<<"-1\n";
-        return;
-    }
-    std::cout<<s<<"\n";
-}
+char s[110];
+int cnt[10];
 
 int main(){
-    std::ios::sync_with_stdio(false);
-    std::cin.tie(nullptr);
-    std::cin>>s;
-    solve();
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    cin >> s;
+    int i, j, sum = 0;
+    int len = strlen(s);
+    for (i = 0; i < len; i++){
+        cnt[s[i] - '0']++;
+        sum += s[i] - '0';
+    }
+    if (cnt[0] == 0 || sum % 3 != 0){
+        cout << -1 << endl;
+        return 0;
+    }
+    for (i = 9; i >= 0; i--){
+        for (j = 0; j < cnt[i]; j++){
+            cout << i;
+        }
+    }
+    cout << endl;
     return 0;
 }

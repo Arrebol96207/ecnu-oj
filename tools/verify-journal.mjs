@@ -133,13 +133,17 @@ test('学习报告（Markdown）：包含给 AI 的任务、概况、能力地�
     includeCode: true, exportedAt: T0 + 30 * MIN, appVersion: '2.1.0'
   };
   const md = J.buildMarkdown(data);
+  const model = J.buildModel(data);
+  assert.equal(J.buildMarkdown(data, { model }), md);
+  assert.deepEqual(J.buildJson(data, { model }), J.buildJson(data));
+  assert.equal(J.renderPage(data, { model }), J.renderPage(data));
   for (const needle of [
     '# 华师机考 · 学习诊断报告', '## 使用说明（给 AI）', '薄弱考点排序', '未来 7 天计划',
     '## 一、学习概况', '已通过 **0 / 35**', '## 二、能力地图摘要', '## 三、AcWing 本地刷题进度',
     '## 四、考点掌握度', '## 五、错题与四问复盘摘要', '## 六、按题证据表', '2020a1', '骑车路线',
-    '## 七、过程信号', '## 八、最近未通过提交与代码', '最近未通过：CE', 'int main(){ broken',
-    '## 九、学习过程时间线', '提交判题', '查看题解', '56 天详细日程 2/56', '最近一场：2024',
-    '## 十、建议向 AI 提问', '## 十一、使用提示'
+    '## 七、AI 题解对比', '暂无 AI 题解对比记录', '## 八、过程信号', '## 九、最近未通过提交与代码', '最近未通过：CE', 'int main(){ broken',
+    '## 十、学习过程时间线', '提交判题', '查看题解', '56 天详细日程 2/56', '最近一场：2024',
+    '## 十一、建议向 AI 提问', '## 十二、使用提示'
   ]) assert.ok(md.includes(needle), '缺少内容：' + needle);
   assert.ok(!md.includes('undefined'));
   const noCode = J.buildMarkdown({ ...data, includeCode: false });
@@ -244,6 +248,7 @@ test('index.html 已接入日志：脚本、入口、视图、记录钩子、导
   for (const marker of ['js/journal.js', 'id="tab-journal"', 'id="view-journal"', 'id="journalbox"',
     "if (t==='journal') wbRenderJournal();", "else if (tab === 'journal') wbRenderJournal();",
     "journalRecord('open'", "journalRecord('ref'", "journalRecord('template'", "journalRecord('plan'", "journalRecord('mock_start'", "journalRecord('mock_end'", "journalRecord('mock_abort'",
+    "journalRecord('ai_compare'",
     'journalRecordSubmit', 'journalRecordRun', 'journalCodeEdit', 'function wbRenderJournal', 'function wbJournalExport', 'function wbJournalCopy', 'function wbJournalClear',
     "'9': 'journal'", 'Alt + 6 ~ 9']) {
     assert.ok(indexHtml.includes(marker), '缺少接线：' + marker);
@@ -343,5 +348,185 @@ test('四问复盘进入学习报告：Markdown / JSON 包含四项，空复盘�
   const mdOld = J.buildMarkdown({ events, problems, status, exportedAt: T0, mistakes: { '2020a1': { tags: ['边界'], note: '旧备注' } } });
   assert.ok(mdOld.includes('备注：旧备注'));
   assert.ok(!mdOld.includes('做法：')); assert.ok(!mdOld.includes('复杂度：')); assert.ok(!mdOld.includes('卡点：'));
+});
+
+test('AI 题解对比事件：只保存轻量元数据，非法 methodIndex 拒绝，标题截断，未知/损坏事件兼容', () => {
+  assert.equal(J.KINDS.ai_compare.group, 'ref');
+  assert.equal(J.LOG_KINDS.includes('ai_compare'), true);
+  const s = memoryStorage();
+  assert.equal(J.add(s, 'ai_compare', {
+    id: '2020a1', methodIndex: 2, methodTitle: 'T'.repeat(300), submissionId: 'sub-1',
+    code: 'SECRET_CODE()', note: '完整对比正文', apiKey: 'sk-secret', key: 'k', extra: { deep: 1 }
+  }, T0), true);
+  const list = J.read(s);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].k, 'ai_compare');
+  assert.equal(list[0].methodIndex, 2);
+  assert.equal(list[0].methodTitle.length, J.MAX_AI_METHOD_TITLE);
+  assert.equal(list[0].submissionId, 'sub-1');
+  for (const key of ['code', 'note', 'apiKey', 'key', 'extra']) assert.equal(key in list[0], false, '不应保存 ' + key);
+  // 非法方法编号 / 题号：add 拒绝，不污染已有日志
+  for (const bad of [
+    { id: '2020a1', methodIndex: 0 },
+    { id: '2020a1', methodIndex: -1 },
+    { id: '2020a1', methodIndex: 1.5 },
+    { id: '2020a1', methodIndex: '2' },
+    { methodIndex: 1 },
+    { id: 'bad id', methodIndex: 1 }
+  ]) assert.equal(J.add(s, 'ai_compare', bad, T0 + 1), false, JSON.stringify(bad));
+  assert.equal(J.read(s).length, 1);
+  // 已有损坏数据：read 过滤掉非法 ai_compare，保留合法记录
+  const tampered = memoryStorage({ studyLog: JSON.stringify([
+    { t: T0, k: 'ai_compare', id: '2020a1', methodIndex: 0, methodTitle: 'x' },
+    { t: T0, k: 'ai_compare', id: '2020a1', methodIndex: 1, methodTitle: 'ok', submissionId: 's', code: 'SECRET' },
+    { t: T0, k: 'hack', id: '2020a1' }
+  ]) });
+  const cleaned = J.read(tampered);
+  assert.equal(cleaned.length, 1);
+  assert.equal(cleaned[0].methodIndex, 1);
+  assert.equal('code' in cleaned[0], false);
+});
+
+test('AI 题解对比：按题聚合次数与最近一次信息，周报分桶计数，概览汇总', () => {
+  const s = memoryStorage();
+  J.add(s, 'ai_compare', { id: '2020a1', methodIndex: 1, methodTitle: '方法一：前缀和', submissionId: 'sub-a' }, T0);
+  J.add(s, 'ai_compare', { id: '2020a1', methodIndex: 3, methodTitle: '方法三：差分', submissionId: 'sub-b' }, T0 + 10 * MIN);
+  J.add(s, 'ai_compare', { id: '2020a2', methodIndex: 2, methodTitle: '方法二：贪心', submissionId: 'sub-c' }, T0 + 20 * MIN);
+  const events = J.read(s);
+  const agg = J.aggregate(events);
+  assert.equal(agg.aiCompares, 3);
+  assert.equal(agg.kindCounts.ai_compare, 3);
+  const p1 = agg.perProblem.get('2020a1');
+  assert.equal(p1.aiCompareCount, 2);
+  assert.deepEqual(p1.lastAiCompare, { methodIndex: 3, methodTitle: '方法三：差分', submissionId: 'sub-b', t: T0 + 10 * MIN });
+  const p2 = agg.perProblem.get('2020a2');
+  assert.equal(p2.aiCompareCount, 1);
+  const { rows } = J.problemRows(events, problems, {});
+  const r1 = rows.find(r => r.id === '2020a1');
+  assert.equal(r1.aiCompareCount, 2);
+  assert.equal(r1.lastAiCompare.methodTitle, '方法三：差分');
+  // 当前 7 天与之前 7 天分开计数
+  const now = new Date(2026, 11, 30, 12, 0, 0).getTime();
+  const weekEvents = [
+    { t: now - 24 * 60 * MIN, k: 'ai_compare', id: '2020a1', methodIndex: 1, methodTitle: 'A', submissionId: 's1' },
+    { t: now - 8 * 24 * 60 * MIN, k: 'ai_compare', id: '2020a2', methodIndex: 2, methodTitle: 'B', submissionId: 's2' }
+  ];
+  const w = J.weekSummary(weekEvents, now);
+  assert.equal(w.aiCompares, 1);
+  assert.equal(w.prev.aiCompares, 1);
+  assert.equal(w.days.reduce((n, d) => n + (d.aiCompares || 0), 0), 1);
+  const model = J.buildModel({ events, problems, status: {}, exportedAt: T0 + 30 * MIN });
+  assert.equal(model.overview.aiCompareCount, 3);
+  assert.equal(model.aiCompare.total, 3);
+  assert.equal(model.aiCompare.problemCount, 2);
+});
+
+test('学习报告 AI 题解对比：完整版按题记录，精简版仅计数，JSON 汇总且不含代码/密钥', () => {
+  const s = memoryStorage();
+  const SECRET = 'SECRET_AI_COMPARE_CODE_42';
+  J.add(s, 'ai_compare', {
+    id: '2020a1', methodIndex: 2, methodTitle: '方法二：贪心', submissionId: 'sub-1',
+    code: SECRET, note: '完整对比正文 ' + SECRET, apiKey: 'sk-' + SECRET
+  }, T0);
+  J.add(s, 'ai_compare', { id: '2020a1', methodIndex: 1, methodTitle: '方法一：暴力', submissionId: 'sub-0' }, T0 - 5 * MIN);
+  const events = J.read(s);
+  const problems2 = [{ id: '2020a1', title: '骑车路线', tags: ['前缀和'], difficulty: 'medium', set: '2020-套一' }];
+  const data = { events, problems: problems2, status: {}, includeCode: false, exportedAt: T0 + 10 * MIN, histories: {} };
+  const md = J.buildMarkdown(data);
+  assert.ok(md.includes('## 七、AI 题解对比'));
+  assert.match(md, /AI 题解对比：共 \*\*2\*\* 次/);
+  assert.ok(md.includes('2020a1 骑车路线'));
+  assert.ok(md.includes('方法二：贪心'));
+  assert.ok(md.includes('sub-1'));
+  assert.ok(md.includes(J.fmtTime(T0)));
+  assert.ok(!md.includes(SECRET));
+  assert.ok(!md.includes('完整对比正文 ' + SECRET));
+  const compact = J.buildMarkdown({ ...data, reportMode: 'compact' });
+  assert.ok(compact.includes('精简速诊版'));
+  assert.match(compact, /AI 题解对比：\*\*2\*\* 次/);
+  assert.ok(!compact.includes('方法二：贪心'), '精简模式不应包含匹配方法明细');
+  assert.ok(!compact.includes('sub-1'), '精简模式不应包含提交编号明细');
+  assert.ok(!compact.includes('| 题目 | 匹配方法 |'));
+  const json = J.buildJson(data);
+  assert.equal(json.version, 4);
+  assert.equal(json.aiCompare.total, 2);
+  assert.equal(json.aiCompare.problemCount, 1);
+  assert.equal(json.aiCompare.problems[0].id, '2020a1');
+  assert.equal(json.aiCompare.problems[0].title, '骑车路线');
+  assert.equal(json.aiCompare.problems[0].count, 2);
+  assert.deepEqual(json.aiCompare.problems[0].lastAiCompare, { methodIndex: 2, methodTitle: '方法二：贪心', submissionId: 'sub-1', t: T0 });
+  assert.equal(json.overview.aiCompareCount, 2);
+  assert.equal(json.weekSummary.aiCompares, 2);
+  const parsed = JSON.stringify(json);
+  assert.ok(!parsed.includes(SECRET));
+  assert.ok(!parsed.includes('sk-'));
+  assert.ok(!parsed.includes('完整对比正文'));
+});
+
+test('备份往返：ai_compare 可导出导入；坏字段/密钥字段/未知字段被拒绝', () => {
+  const s = memoryStorage();
+  assert.equal(J.add(s, 'ai_compare', {
+    id: '2020a1', methodIndex: 2, methodTitle: '方法二：贪心', submissionId: 'sub-1',
+    code: 'SECRET_CODE', apiKey: 'sk-secret'
+  }, T0), true);
+  const api = backup.createStudyBackup(() => s);
+  const exported = api.collect();
+  assert.equal(exported.data.studyLog.includes('"k":"ai_compare"'), true);
+  assert.ok(!exported.data.studyLog.includes('SECRET_CODE'));
+  assert.deepEqual(Object.keys(JSON.parse(exported.data.studyLog)[0]).sort(), ['id', 'k', 'methodIndex', 'methodTitle', 'submissionId', 't']);
+  const s2 = memoryStorage();
+  const api2 = backup.createStudyBackup(() => s2);
+  assert.equal(api2.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data: { studyLog: exported.data.studyLog } }), () => true), 1);
+  const back = J.read(s2);
+  assert.equal(back.length, 1);
+  assert.equal(back[0].methodIndex, 2);
+  assert.equal(back[0].methodTitle, '方法二：贪心');
+  const badLog = events => assert.throws(() => api2.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data: { studyLog: JSON.stringify(events) } }), () => true), /AI 对比事件无效|事件无效/);
+  badLog([{ t: T0, k: 'ai_compare', id: '2020a1', methodIndex: 0 }]);
+  badLog([{ t: T0, k: 'ai_compare', id: '2020a1', methodIndex: 1.5 }]);
+  badLog([{ t: T0, k: 'ai_compare', id: '2020a1', methodIndex: '1' }]);
+  badLog([{ t: T0, k: 'ai_compare', id: '2020a1', methodIndex: 1, methodTitle: 'x'.repeat(201) }]);
+  badLog([{ t: T0, k: 'ai_compare', id: '2020a1', methodIndex: 1, methodTitle: 123 }]);
+  badLog([{ t: T0, k: 'ai_compare', id: '2020a1', methodIndex: 1, code: 'SECRET' }]);
+  badLog([{ t: T0, k: 'ai_compare', id: '2020a1', methodIndex: 1, apiKey: 'sk-secret' }]);
+  badLog([{ t: T0, k: 'ai_compare', id: '2020a1', methodIndex: 1, key: 'sk-secret' }]);
+  badLog([{ t: T0, k: 'ai_compare', methodIndex: 1 }]);
+  badLog([{ t: T0, k: 'open', id: '2020a1', apiKey: 'sk-secret' }]);
+  // 旧事件与合法 ai_compare 仍可导入
+  const old = JSON.stringify({ app: 'ecnu-oj', version: 1, data: { studyLog: JSON.stringify([
+    { t: T0, k: 'open', id: '2020a1' }, { t: T0 + 1, k: 'submit', id: '2020a1', verdict: 'WA' },
+    { t: T0 + 2, k: 'ai_compare', id: '2020a1', methodIndex: 1 }
+  ]) } });
+  assert.equal(api2.importText(old, () => true), 1);
+  assert.equal(J.read(s2).length, 3);
+});
+
+test('报告 v4 兼容：无 AI 对比的旧数据仍可生成报告，旧 v3 JSON 字段保持可读', () => {
+  const s = memoryStorage();
+  J.add(s, 'open', { id: '2020a1', mode: 'practice' }, T0);
+  J.add(s, 'submit', { id: '2020a1', verdict: 'WA', passed: 1, total: 2 }, T0 + 1000);
+  const data = { events: J.read(s), problems, status: { '2020a1': { total_attempts: 1, verdict: 'WA' } }, includeCode: false, exportedAt: T0 + 2000 };
+  const json = J.buildJson(data);
+  assert.equal(json.version, 4);
+  assert.deepEqual(json.aiCompare, { total: 0, problemCount: 0, problems: [] });
+  assert.equal(json.overview.aiCompareCount, 0);
+  assert.equal(json.weekSummary.aiCompares, 0);
+  const md = J.buildMarkdown(data);
+  assert.ok(md.includes('## 七、AI 题解对比'));
+  assert.ok(md.includes('暂无 AI 题解对比记录'));
+  // 模拟旧版 v3 报告（缺少新增字段）：作为 JSON 仍可读取，原有字段保持完整
+  const old = JSON.parse(JSON.stringify(json));
+  old.version = 3;
+  delete old.aiCompare;
+  delete old.overview.aiCompareCount;
+  delete old.weekSummary.aiCompares;
+  const reparsed = JSON.parse(JSON.stringify(old));
+  assert.equal(reparsed.version, 3);
+  assert.equal(reparsed.kind, 'study-report');
+  assert.equal(reparsed.problems[0].id, '2020a1');
+  assert.ok(Array.isArray(reparsed.events));
+  for (const key of ['app', 'kind', 'reportMode', 'exportedAt', 'overview', 'tags', 'problems', 'events', 'weekSummary', 'mistakeSummary', 'mistakes', 'histories']) {
+    assert.ok(key in json, 'v4 应保留旧字段 ' + key);
+  }
 });
 console.log('\n' + (process.exitCode ? '学习日志校验未通过' : '学习日志校验全部通过 ✓ (' + passed + ' 项)'));

@@ -22,19 +22,9 @@ node server.js            # http://127.0.0.1:8207/
 
 ```powershell
 cd oj
-node tools/verify-workbench.mjs
-node tools/verify-journal.mjs
-node tools/verify-review.mjs
-node tools/verify-report.mjs
-node tools/verify-update.mjs
-node tools/verify-coach.mjs
-node tools/verify-archive.mjs
-node tools/verify-testcases.mjs
-node tools/verify-selfupdate.mjs
-node tools/verify-focus.mjs
-node tools/verify-skills.mjs
-node tools/verify-acwing.mjs
-node --test --test-reporter=spec tools/verify-browser-modules.mjs
+npm test                              # 纯 Node 聚合校验：模块、接口、题目、AI、历史、结算与多解
+npm run verify:ai-ui                  # 真实 Chrome：AI 面板与 Key 设置
+npm run verify:ui                     # 真实 Chrome：154 项 UI 行为回归
 ```
 
 完整校验：
@@ -43,7 +33,6 @@ node --test --test-reporter=spec tools/verify-browser-modules.mjs
 # PowerShell 7
 pwsh -NoProfile -File tools/selfcheck.ps1 -Quick   # 模块、数据、判题冒烟等（不需要 Chrome）
 pwsh -NoProfile -File tools/selfcheck.ps1           # 全量（含独立实现交叉验证）
-node tools/verify-ui.mjs                            # 154 项真实 Chrome 回归（需要 Chrome 与 g++）
 ```
 
 说明：
@@ -70,8 +59,8 @@ npm install        # 只安装构建期依赖 postject（小包；不是运行�
 npm run build      # 需 Node 24 + csc.exe；产物在 desktop/dist/
 ```
 
-构建会把 `public / problems / server.js / problem-schema.js / links.json / package.json / README / LICENSE` 打入 Node SEA 引擎，再用 C# 启动器压缩嵌入为单文件 EXE。`dist/`、`work/`、`node_modules/` 均被 `.gitignore` 排除。发布时上传 `desktop/dist/*.exe`、校验和与 `git archive` 源码 zip。
+构建会把 `public / problems / server.js / safe-remove.js / problem-schema.js / ai-match.js / links.json / package.json / README / LICENSE` 打入 Node SEA 引擎，再用 C# 启动器压缩嵌入为单文件 EXE。`dist/`、`work/`、`node_modules/`、`.build-staging-*` 均被 `.gitignore` 排除。成功构建后按个人版、便携版和无后缀旧产物分组，每组只保留最近 3 份 EXE 与对应校验和，并清理 staging 与旧 `work/dist` 备份；若清理后仍有残留，构建会明确报错，不会静默成功。`work/` 可整个删除后重建，`dist/` 可按保留数量手工清理。成功发布后将根目录旧 EXE 替换为新构建并核对 SHA256。发布时上传 `desktop/dist/*.exe`、校验和与 `git archive` 源码 zip。
 
 ## CI
 
-`.github/workflows/ci.yml` 在 `windows-latest` 上运行无 g++ 依赖的模块与接口测试，并实际构建 EXE 作为工件。依赖 Chrome / g++ 的 154 项 UI 回归与全量自检仍在本地/发版前运行。
+`.github/workflows/ci.yml` 在 `windows-latest` 上运行 `npm test`（纯 Node 聚合验证），接着用 `verify-ui.mjs`、`verify-ai-ui.mjs` 跑真实 Chrome 行为回归，并实际构建 EXE 作为工件。依赖本机 `g++` 的完整自检仍在发版前运行。

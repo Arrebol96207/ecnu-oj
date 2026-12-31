@@ -1,15 +1,19 @@
-// 位运算（参考实现；读取两位，不同则异或互换）
-#include <iostream>
+#include <bits/stdc++.h>
 using namespace std;
 
-int main() {
+typedef long long ll;
+
+int main(){
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
     int x, i, j;
     cin >> x >> i >> j;
     int biti = (x >> i) & 1;
     int bitj = (x >> j) & 1;
-    if (biti == bitj) {
+    if (biti == bitj){
         cout << x;
-    } else {
+    }
+    else{
         x = x ^ (1 << i);
         x = x ^ (1 << j);
         cout << x;

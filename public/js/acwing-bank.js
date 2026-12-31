@@ -1216,30 +1216,49 @@
     }
   }
   Object.freeze(PROBLEMS);
+  // 课程、章节与考点清单在模块初始化时建立一次索引，渲染筛选时不再反复扫描 324 道题。
+  const BY_COURSE = new Map(COURSE_ORDER.map(course => [course, PROBLEMS.filter(p => p.course === course)]));
+  const CHAPTER_IDS = new Map();
+  for (const course of COURSE_ORDER) {
+    for (const chapter of CHAPTERS[course]) {
+      const ids = [];
+      for (const section of chapter.sections) for (const id of section.ids) if (BY_ID[id]) ids.push(id);
+      CHAPTER_IDS.set(chapter, ids);
+    }
+  }
+  const NODE_IDS = Object.create(null);
+  for (const nodeId of new Set([...PROBLEMS.map(p => p.node).filter(Boolean), ...Object.keys(NODE_EXTRA)])) {
+    const ids = new Set();
+    for (const p of PROBLEMS) if (p.node === nodeId) ids.add(p.id);
+    for (const id of (NODE_EXTRA[nodeId] || [])) if (BY_ID[id]) ids.add(id);
+    NODE_IDS[nodeId] = Object.freeze([...ids]);
+  }
+  const NODE_PROBLEMS = new Map(Object.entries(NODE_IDS).map(([nodeId, ids]) => {
+    const members = new Set(ids);
+    return [nodeId, PROBLEMS.filter(p => members.has(p.id))];
+  }));
   function contentIdFor(id) { const n = Number(id); return Number.isInteger(n) && n > 0 && n <= 9999999 ? (n <= 12 ? n : n + CONTENT_OFFSET) : 0; }
   function problemById(id) { return BY_ID[Number(id)] || null; }
   function titleOf(id) { const p = problemById(id); return p ? p.title : ""; }
   function courseProblems(course, doneSet) {
     const done = doneSet instanceof Set ? doneSet : new Set(Array.isArray(doneSet) ? doneSet.map(Number) : []);
-    return PROBLEMS.filter(p => (course === "all" || p.course === course)).map(p => ({ ...p, done: done.has(p.id) }));
+    const source = course === "all" ? PROBLEMS : (BY_COURSE.get(course) || []);
+    return source.map(p => ({ ...p, done: done.has(p.id) }));
   }
   function nodeIdsFor(nodeId) {
-    const set = new Set();
-    for (const p of PROBLEMS) if (p.node === nodeId) set.add(p.id);
-    for (const id of (NODE_EXTRA[nodeId] || [])) if (BY_ID[id]) set.add(id);
-    return [...set];
+    return (NODE_IDS[nodeId] || []).slice();
   }
   function nodeProblems(nodeId, doneSet) {
     const done = doneSet instanceof Set ? doneSet : new Set(Array.isArray(doneSet) ? doneSet.map(Number) : []);
-    const ids = new Set(nodeIdsFor(nodeId));
-    return PROBLEMS.filter(p => ids.has(p.id)).map(p => ({ ...p, done: done.has(p.id) }));
+    return (NODE_PROBLEMS.get(nodeId) || []).map(p => ({ ...p, done: done.has(p.id) }));
   }
   function courseSummary(course, doneSet) {
     const done = doneSet instanceof Set ? doneSet : new Set(Array.isArray(doneSet) ? doneSet.map(Number) : []);
     const chapters = (course === "all" ? [...CHAPTERS.basic, ...CHAPTERS.improve] : CHAPTERS[course] || []).map(ch => {
-      const ps = []; for (const sec of ch.sections) for (const id of sec.ids) ps.push(BY_ID[id]);
-      const doneCount = ps.filter(p => done.has(p.id)).length;
-      return { ...ch, total: ps.length, done: doneCount };
+      const ids = CHAPTER_IDS.get(ch) || [];
+      let doneCount = 0;
+      for (const id of ids) if (done.has(id)) doneCount++;
+      return { ...ch, total: ids.length, done: doneCount };
     });
     return { total: chapters.reduce((n, c) => n + c.total, 0), done: chapters.reduce((n, c) => n + c.done, 0), chapters };
   }

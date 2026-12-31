@@ -13,6 +13,18 @@ const testsDir = path.join(oj, 'tests');
 const SETS = ['2020-套一', '2020-套二', '2021', '2022', '2023', '2024', '2025'];
 const need = ['## 题目描述', '## 输入描述', '## 输出描述', '## 样例', '## 数据范围', '## 来源', '## 参考实现'];
 const lf = s => String(s).replace(/\r\n/g, '\n');
+const cleanCode = s => lf(s).replace(/\s+$/, '');
+function referenceMethods(md) {
+  const head = md.match(/^##\s*参考实现\s*$/m);
+  if (!head) return null;
+  const rest = md.slice(head.index + head[0].length);
+  const next = rest.search(/^##\s/m);
+  const section = next >= 0 ? rest.slice(0, next) : rest;
+  const titles = [...section.matchAll(/^###\s+(.+?)\s*$/gm)].map(m => m[1].trim());
+  const codes = [...section.matchAll(/```cpp\r?\n([\s\S]*?)```/g)].map(m => cleanCode(m[1]));
+  const fences = (section.match(/^```/gm) || []).length;
+  return { titles, codes, fences };
+}
 // 与判题一致：行尾空白与文末空行不影响比较
 const normOut = s => lf(s).split('\n').map(l => l.replace(/[ \t]+$/, '')).join('\n').replace(/\n+$/, '');
 let problems = 0, tests = 0;
@@ -57,6 +69,30 @@ for (const f of files) {
   const srcFile = path.join(srcDir, id + '.statement.md');
   if (!fs.existsSync(srcFile)) bad.push('缺 src/' + id + '.statement.md');
   else if (lf(fs.readFileSync(srcFile, 'utf8')).trimEnd() !== lf(md).trimEnd()) bad.push('src/' + id + '.statement.md 与 statement_md 不一致（改完 md 需重新装配 JSON）');
+  else {
+    const methods = referenceMethods(md);
+    const primaryFile = path.join(oj, 'ref', id + '.cpp');
+    const multiDir = path.join(oj, 'ref', 'multi');
+    const altRe = new RegExp('^' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '-(\\d+)\\.cpp$');
+    const altFiles = fs.existsSync(multiDir) ? fs.readdirSync(multiDir).filter(f => altRe.test(f)).sort((a, b) => Number(a.match(altRe)[1]) - Number(b.match(altRe)[1])) : [];
+    const expectedFiles = [primaryFile, ...altFiles.map(f => path.join(multiDir, f))];
+    if (!methods) bad.push('题面缺「## 参考实现」小节');
+    else if (methods.codes.length < 2) bad.push('参考实现少于两份完整代码');
+    else if (methods.titles.length !== methods.codes.length) bad.push('参考实现的解法标题与代码块数量不一致');
+    else if (methods.fences !== methods.codes.length * 2) bad.push('参考实现中存在非 cpp 代码块或围栏不配对');
+    else if (methods.codes.length !== expectedFiles.length) bad.push('参考实现代码块数与 ref 文件数不一致（应为 ' + expectedFiles.length + ' 份）');
+    else {
+      let solutionsMatch = true;
+      for (let i = 0; i < expectedFiles.length; i++) {
+        if (!fs.existsSync(expectedFiles[i])) { bad.push('缺参考源码 ' + path.relative(oj, expectedFiles[i])); solutionsMatch = false; continue; }
+        if (methods.codes[i] !== cleanCode(fs.readFileSync(expectedFiles[i], 'utf8'))) {
+          bad.push('参考实现第 ' + (i + 1) + ' 份代码与 ' + path.relative(oj, expectedFiles[i]) + ' 不一致');
+          solutionsMatch = false;
+        }
+      }
+      if (solutionsMatch && methods.titles.some(t => !t)) bad.push('参考实现存在空解法标题');
+    }
+  }
 
   // 题面「样例」小节里的两段代码块必须与 tests[0] 逐字一致（题面和数据不能各说各话）
   const si = md.indexOf('## 样例');

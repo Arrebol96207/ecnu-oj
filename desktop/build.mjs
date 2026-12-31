@@ -8,11 +8,15 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import safeRemove from '../safe-remove.js';
 
+const { removeTree } = safeRemove;
 const desktop = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(desktop, '..');
 const targetWork = path.join(desktop, 'work');
 const targetDist = path.join(desktop, 'dist');
+const DIST_RETENTION = 3;
+const ARTIFACT_NAME = /^.+?\d+\.\d+\.\d+(?:-(?:personal|portable))?\.exe(?:\.sha256)?$/;
 const buildToken = `${process.pid}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
 const stageRoot = path.join(desktop, `.build-staging-${buildToken}`);
 const work = path.join(stageRoot, 'work');
@@ -45,7 +49,7 @@ const cscCandidates = [
 const csc = cscCandidates.find(isFile);
 const missing = [];
 for (const dir of ['public', 'problems']) if (!isDirectory(path.join(root, dir))) missing.push('目录 ' + path.join(root, dir));
-for (const file of ['server.js', 'problem-schema.js', 'links.json', 'package.json', 'README.md', 'LICENSE']) {
+for (const file of ['server.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'README.md', 'LICENSE']) {
   if (!isFile(path.join(root, file))) missing.push('文件 ' + path.join(root, file));
 }
 for (const file of ['sea-entry.cjs', 'launcher.cs']) if (!isFile(path.join(desktop, file))) missing.push('文件 ' + path.join(desktop, file));
@@ -76,6 +80,63 @@ function copyTree(from, to) {
   }
 }
 
+function cleanupOldStaging() {
+  for (const entry of fs.readdirSync(desktop, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith('.build-staging-') || path.join(desktop, entry.name) === stageRoot) continue;
+    try {
+      const ageMs = Date.now() - fs.statSync(path.join(desktop, entry.name)).mtimeMs;
+      if (ageMs > 24 * 60 * 60 * 1000) removeTree(path.join(desktop, entry.name));
+    } catch (error) {
+      console.warn('旧构建暂存目录未能清理：' + entry.name + ' · ' + error.message);
+    }
+  }
+}
+
+function carryRetainedArtifacts() {
+  if (!isDirectory(targetDist)) return;
+  for (const entry of fs.readdirSync(targetDist, { withFileTypes: true })) {
+    if (!entry.isFile() || !ARTIFACT_NAME.test(entry.name)) continue;
+    const source = path.join(targetDist, entry.name);
+    const dest = path.join(dist, entry.name);
+    if (fs.existsSync(dest)) continue;
+    const stat = fs.statSync(source);
+    fs.copyFileSync(source, dest);
+    fs.utimesSync(dest, stat.atime, stat.mtime);
+  }
+}
+
+function pruneDistArtifacts(dir) {
+  if (!isDirectory(dir)) return;
+  const groups = new Map();
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const match = entry.name.match(ARTIFACT_NAME);
+    if (!entry.isFile() || !match || !match[0].endsWith('.exe')) continue;
+    const edition = match[0].includes('-portable') ? 'portable' : match[0].includes('-personal') ? 'personal' : 'plain';
+    const key = edition;
+    const list = groups.get(key) || [];
+    list.push({ name: match[0], mtimeMs: fs.statSync(path.join(dir, entry.name)).mtimeMs });
+    groups.set(key, list);
+  }
+  const keep = new Set();
+  for (const entries of groups.values()) {
+    entries.sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name, undefined, { numeric: true }));
+    for (const entry of entries.slice(0, DIST_RETENTION)) {
+      keep.add(entry.name);
+      keep.add(entry.name + '.sha256');
+    }
+  }
+  let keptExe = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !ARTIFACT_NAME.test(entry.name)) continue;
+    if (keep.has(entry.name)) {
+      if (entry.name.endsWith('.exe')) keptExe++;
+      continue;
+    }
+    fs.unlinkSync(path.join(dir, entry.name));
+  }
+  if (keptExe) console.log('      保留最近构建产物 ' + keptExe + ' 份（按个人版 / 便携版 / 无后缀分组，各含 .sha256）。');
+}
+
 function commitStaging() {
   const backupWork = targetWork + `.backup-${buildToken}`;
   const backupDist = targetDist + `.backup-${buildToken}`;
@@ -87,26 +148,37 @@ function commitStaging() {
     fs.renameSync(dist, targetDist); newDist = true;
   } catch (error) {
     const rollbackErrors = [];
-    try { if (newDist && fs.existsSync(targetDist)) fs.rmSync(targetDist, { recursive: true, force: true }); } catch (e) { rollbackErrors.push(e.message); }
-    try { if (newWork && fs.existsSync(targetWork)) fs.rmSync(targetWork, { recursive: true, force: true }); } catch (e) { rollbackErrors.push(e.message); }
+    try { if (newDist && fs.existsSync(targetDist)) removeTree(targetDist); } catch (e) { rollbackErrors.push(e.message); }
+    try { if (newWork && fs.existsSync(targetWork)) removeTree(targetWork); } catch (e) { rollbackErrors.push(e.message); }
     try { if (oldDist && fs.existsSync(backupDist)) fs.renameSync(backupDist, targetDist); } catch (e) { rollbackErrors.push(e.message); }
     try { if (oldWork && fs.existsSync(backupWork)) fs.renameSync(backupWork, targetWork); } catch (e) { rollbackErrors.push(e.message); }
     const suffix = rollbackErrors.length ? `（回滚也失败，备份可能保留在 ${backupWork} / ${backupDist}）` : '';
     throw new Error(`替换构建产物失败：${error.message}${suffix}`);
   }
-  // 新产物已经接管目标目录。旧备份清理失败不影响新产物可用性，只留下提示供后续清理。
-  for (const backup of [backupWork, backupDist]) {
-    try { if (fs.existsSync(backup)) fs.rmSync(backup, { recursive: true, force: true }); }
-    catch (error) { console.warn('旧构建备份未能清理：' + backup + ' · ' + error.message); }
+}
+
+function cleanupCommittedBuild(backupWork, backupDist) {
+  const failures = [];
+  for (const [label, target] of [['staging', stageRoot], ['旧 work 备份', backupWork], ['旧 dist 备份', backupDist]]) {
+    if (!fs.existsSync(target)) continue;
+    try { removeTree(target); } catch (error) { failures.push(label + '：' + error.message); }
+  }
+  const leftovers = [stageRoot, backupWork, backupDist].filter(target => fs.existsSync(target));
+  if (leftovers.length) {
+    throw new Error('新产物已安装，但构建目录未完全清理：' + leftovers.join('；') +
+      (failures.length ? '（' + failures.join('；') + '）' : ''));
   }
 }
 
 let committed = false;
+let backupWork = targetWork + `.backup-${buildToken}`;
+let backupDist = targetDist + `.backup-${buildToken}`;
 try {
+  cleanupOldStaging();
   // 1) 复制运行时文件（只带运行所需内容）
   copyTree(path.join(root, 'public'), path.join(runtime, 'public'));
   copyTree(path.join(root, 'problems'), path.join(runtime, 'problems'));
-  for (const file of ['server.js', 'problem-schema.js', 'links.json', 'package.json', 'README.md', 'LICENSE']) {
+  for (const file of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'README.md', 'LICENSE']) {
     copyFile(path.join(root, file), path.join(runtime, file));
   }
 
@@ -120,7 +192,7 @@ try {
     }
   }
   for (const dir of ['public', 'problems']) walk(runtime, dir);
-  for (const file of ['server.js', 'problem-schema.js', 'links.json', 'package.json', 'README.md', 'LICENSE']) files.push(file);
+  for (const file of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'README.md', 'LICENSE']) files.push(file);
   const assets = {};
   const manifestFiles = [];
   let index = 0;
@@ -178,14 +250,19 @@ try {
   const sha256 = crypto.createHash('sha256').update(fs.readFileSync(stagedExe)).digest('hex');
   fs.writeFileSync(stagedExe + '.sha256', sha256 + '  ' + outputName + '\n');
 
-  // 只有全部步骤与校验和完成后才替换旧产物。
+  // 只有全部步骤、校验和与历史产物合并完成后才替换旧产物。
+  carryRetainedArtifacts();
+  pruneDistArtifacts(dist);
   commitStaging();
   committed = true;
+  cleanupCommittedBuild(backupWork, backupDist);
   const finalExe = path.join(targetDist, outputName);
   console.log('[5/5] 完成：' + finalExe);
   console.log(`      ${(size / 1048576).toFixed(1)} MB · sha256 ${sha256}`);
 } finally {
   // staging 目录不作为下一次构建的输入，也不覆盖旧的可用产物。
-  try { fs.rmSync(stageRoot, { recursive: true, force: true }); }
-  catch (error) { if (committed) console.warn('staging 清理失败：' + stageRoot + ' · ' + error.message); }
+  if (!committed && fs.existsSync(stageRoot)) {
+    try { removeTree(stageRoot); }
+    catch (error) { console.warn('staging 清理失败：' + stageRoot + ' · ' + error.message); }
+  }
 }

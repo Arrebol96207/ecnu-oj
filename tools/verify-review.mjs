@@ -325,6 +325,30 @@ test('周报统计：最近 7 天与之前 7 天分桶、AC/自测/题解/模板
   assert.equal(J.deltaText(2, 2), '持平');
 });
 
+test('AI 题解对比：周报计数、按题最近一次与备份白名单往返', () => {
+  const now = new Date(2026, 11, 21, 10, 0, 0).getTime();
+  const evs = [
+    { t: addDays(now, -1), k: 'ai_compare', id: '2020a1', methodIndex: 1, methodTitle: '方法一：前缀和', submissionId: 's1' },
+    { t: addDays(now, -8), k: 'ai_compare', id: '2020a2', methodIndex: 2, methodTitle: '方法二：贪心', submissionId: 's2' }
+  ];
+  const w = J.weekSummary(evs, now);
+  assert.equal(w.aiCompares, 1);
+  assert.equal(w.prev.aiCompares, 1);
+  const agg = J.aggregate(evs);
+  assert.equal(agg.aiCompares, 2);
+  assert.equal(agg.perProblem.get('2020a1').lastAiCompare.methodTitle, '方法一：前缀和');
+  const s = memoryStorage();
+  const api = backup.createStudyBackup(() => s);
+  assert.equal(api.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data: { studyLog: JSON.stringify(evs) } }), () => true), 1);
+  const saved = J.read(s);
+  assert.equal(saved.length, 2);
+  assert.equal(saved[0].k, 'ai_compare');
+  assert.equal(saved[0].methodTitle, '方法一：前缀和');
+  assert.throws(() => api.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data: { studyLog: JSON.stringify([
+    { t: now, k: 'ai_compare', id: '2020a1', methodIndex: 0 }
+  ]) } }), () => true), /AI 对比事件无效|事件无效/);
+});
+
 test('总览渲染：今日任务卡片（优先级/空状态/连续天数/转义）', () => {
   const base = { problems: [], status: {}, plans: [], templates: [], planProgress: {}, activePlan: 'days56' };
   const empty = WB.renderHome({ ...base, streak: 4, today: { tasks: [], hiddenReviewCount: 0, estimatedTotal: 0 } });
@@ -452,7 +476,7 @@ test('页面接线：脚本、错因选择器、复习队列、提交/存储事�
     'function wbSaveMistakeNote', 'function wbReviewAfterSubmit', 'function wbToggleReviewForProblem', 'function wbRemoveReview', 'function renderReviewQueue', 'function wbTodayTasks', 'function wbOpenDrillCard',
     'wbReviewAfterSubmit(id, d, mock);', 'wbMistakePickerHtml(problemNavigation.problemId)', 'renderReviewQueue();', 'wbMistakeEditorHtml(p.id)',
     'wbMistakeControlsHtml', 'wbToggleMistakeTag(this.dataset.mtag, this.dataset.mistakeId)', 'wbSaveMistakeNote(this.value, this.dataset.mistakeId)',
-    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', "mistakes: OJReview.readMistakes(wbSafeStorage('local'))", 'today: wbTodayTasks()', "const APP_VERSION = '6.10.1'", 'OJCoach.buildTodayTasks', 'wbOpenDrillCard', 'wbArchiveExport', 'wbArchiveImport']) {
+    'OJReview.MISTAKE_KEY || k === OJReview.REVIEW_KEY', "mistakes: OJReview.readMistakes(wbSafeStorage('local'))", 'today: wbTodayTasks()', "const APP_VERSION = '6.24.0'", 'OJCoach.buildTodayTasks', 'wbOpenDrillCard', 'wbArchiveExport', 'wbArchiveImport']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
   assert.ok(workbenchJs.includes('id="wb-daily-tasks"'));

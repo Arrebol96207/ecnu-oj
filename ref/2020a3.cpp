@@ -1,44 +1,51 @@
-#include <iostream>
-#include <stdio.h>
-#include <cstring>
-#include <string>
-#include <cmath>
-#include <map>
-#include <unordered_map>
-#include <unordered_set>
-#include <set>
-#include <stack>
-#include <queue>
-#include <algorithm>
-#include <iomanip>
-#include <sstream>
-#include <numeric>
-#include <vector>
-#include <bitset>
-#include <climits>
-int n,x;
-int a[1000001];
+#include <bits/stdc++.h>
+using namespace std;
 
-void solve(){
-    long long result = 0;
-    std::unordered_map<int,int> m;
-    for(int i=0; i<n; i++){
-        m[a[i]]++;
+typedef long long ll;
+
+int n;
+ll x;
+ll a[1000005];
+
+int lower(ll v){
+    int l = 0, r = n;
+    while(l < r){
+        int mid = (l + r) / 2;
+        if(a[mid] >= v){
+            r = mid;
+        } else {
+            l = mid + 1;
+        }
     }
-    for(int i=0; i<n; i++){
-        int t = a[i]+x;
-        result += m[t];
+    return l;
+}
+
+int upper(ll v){
+    int l = 0, r = n;
+    while(l < r){
+        int mid = (l + r) / 2;
+        if(a[mid] > v){
+            r = mid;
+        } else {
+            l = mid + 1;
+        }
     }
-    std::cout<<result<<"\n";
+    return l;
 }
 
 int main(){
-    std::ios::sync_with_stdio(false);
-    std::cin.tie(nullptr);
-    std::cin>>n>>x;
-    for(int i=0; i<n; i++){
-        std::cin>>a[i];
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    cin >> n >> x;
+    for(int i = 0; i < n; i++){
+        cin >> a[i];
     }
-    solve();
+    sort(a, a + n);
+    ll ans = 0;
+    for(int i = 0; i < n; i++){
+        ll t = a[i] + x;
+        ans += upper(t) - lower(t);
+    }
+    cout << ans << endl;
     return 0;
 }

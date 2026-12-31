@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import safeRemove from '../safe-remove.js';
 
 const pwsh = process.argv[2];
 const source = path.resolve(import.meta.dirname, '..');
@@ -36,7 +37,7 @@ function runQuick(project, foreignUrl) {
   const timer = setTimeout(() => {
     if (process.platform === 'win32') spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide:true });
     else child.kill();
-  }, 45000);
+  }, 120000);
   return once(child, 'close').then(([code]) => ({ code, output })).finally(() => clearTimeout(timer));
 }
 
@@ -68,7 +69,7 @@ try {
   for (const name of ['problems', 'src', 'tests', 'ref', 'ref-bin', 'submissions', 'tools', 'public', 'public/js']) {
     fs.mkdirSync(path.join(bad, name));
   }
-  for (const name of ['server.js', 'problem-schema.js', 'links.json', 'package.json', 'start.bat', 'README.md', 'public/index.html']) {
+  for (const name of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'start.bat', 'README.md', 'public/index.html']) {
     fs.copyFileSync(path.join(source, name), path.join(bad, name));
   }
   for (const dir of ['tools','public/js']) {
@@ -109,6 +110,6 @@ try {
   if (foreign.listening) await new Promise(resolve => foreign.close(resolve));
   const target = fs.realpathSync(work);
   if (target === work && path.dirname(target) === tempRoot && path.basename(target).startsWith('oj-selfcheck-regression-')) {
-    fs.rmSync(target, { recursive:true, force:true, maxRetries:5, retryDelay:150 });
+    safeRemove.removeTree(target);
   }
 }

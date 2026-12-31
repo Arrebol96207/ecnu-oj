@@ -1,4 +1,4 @@
-﻿// tools/verify-skills.mjs —— v5.0 能力地图（算法技能树、掌握度、弱项推荐与外链接线）
+// tools/verify-skills.mjs —— v5.0 能力地图（算法技能树、掌握度、弱项推荐与外链接线）
 // 用法：node tools/verify-skills.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,7 +27,8 @@ const problems = fs.readdirSync(path.join(oj, 'problems')).filter(f => f.endsWit
   const p = JSON.parse(fs.readFileSync(path.join(oj, 'problems', f), 'utf8'));
   return { id: p.id, title: p.title, tags: p.tags || [], difficulty: p.difficulty || 'medium' };
 });
-const names = [...indexHtml.matchAll(/^\s+"name": "([^"]+)",/gm)].slice(0, 13).map(m => m[1]);
+const templateData = require(path.join(oj, 'public', 'js', 'template-data.js'));
+const names = templateData.map(t => t.name);
 const templateObjs = names.map(name => ({ name }));
 
 console.log('\n能力地图：算法技能树与掌握度');
@@ -36,7 +37,8 @@ test('4 领域 / 12 节点：结构、标签、模板名均有效且与实际题
   assert.equal(SK.SKILL_DOMAINS.length, 4);
   assert.equal(SK.SKILL_NODES.length, 12);
   assert.equal(new Set(SK.SKILL_NODES.map(n => n.id)).size, 12);
-  assert.equal(names.length, 13, '应从 index.html 读到 13 个模板名');
+  assert.equal(names.length, 66, '模板库应包含 66 个基础课 / 提高课模板，当前有 ' + names.length + ' 个');
+  assert.equal(new Set(names).size, names.length, '模板名称不应重复');
   for (const node of SK.SKILL_NODES) {
     assert.ok(SK.SKILL_DOMAINS.some(d => d.id === node.domain), node.id + ' domain');
     assert.ok(node.tags.length > 0 && node.tags.every(t => typeof t === 'string' && t));
@@ -49,6 +51,54 @@ test('4 领域 / 12 节点：结构、标签、模板名均有效且与实际题
   assert.equal(SK.nodeById('nope'), null);
 });
 
+test('模板全量覆盖：66 个模板至少归入一个能力节点，节点模板名全部存在且不重复', () => {
+  assert.equal(names.length, 66);
+  const nodes = new Map(SK.SKILL_NODES.map(node => [node.id, node]));
+  const owners = new Map();
+  let assignments = 0;
+  for (const node of SK.SKILL_NODES) {
+    assert.equal(new Set(node.templates).size, node.templates.length, node.id + ' 模板名重复');
+    assignments += node.templates.length;
+    for (const name of node.templates) {
+      assert.ok(names.includes(name), node.id + ' 模板不存在: ' + name);
+      if (!owners.has(name)) owners.set(name, []);
+      owners.get(name).push(node.id);
+    }
+  }
+  const uncovered = names.filter(name => !owners.has(name));
+  assert.deepEqual(uncovered, [], '以下模板没有归入任何能力节点：' + uncovered.join(' / '));
+  assert.equal(owners.size, 66, '所有 66 个模板都应被至少一个节点引用');
+  assert.equal(assignments, 71, '12 个节点的模板引用总数（含跨节点复用）应为 71');
+  // 各节点模板数量（与 SKILL_NODES 保持一致；跨领域模板允许多归）。
+  assert.deepEqual(Object.fromEntries(SK.SKILL_NODES.map(node => [node.id, node.templates.length])), {
+    simulation: 4, 'sorting-greedy': 8, strings: 6, bitwise: 2,
+    'two-pointers': 2, 'prefix-hash': 6, 'binary-search': 4, dp: 14,
+    'monotonic-stack': 2, 'number-counting': 9, graph: 12, search: 2
+  });
+  // 跨领域模板：应同时出现在两个合理节点，便于从不同入口找到。
+  assert.deepEqual(owners.get('字符串哈希').slice().sort(), ['prefix-hash', 'strings']);
+  assert.deepEqual(owners.get('单调队列（滑动窗口最值）').slice().sort(), ['monotonic-stack', 'two-pointers']);
+  assert.deepEqual(owners.get('最长上升子序列（贪心+二分）').slice().sort(), ['binary-search', 'dp']);
+  assert.deepEqual(owners.get('DFS 连通块').slice().sort(), ['graph', 'search']);
+  assert.deepEqual(owners.get('Nim 游戏').slice().sort(), ['bitwise', 'number-counting']);
+  // 原有 13 个模板的归属不丢：仍留在原节点（可多归）。
+  const legacy = {
+    'sorting-greedy': ['结构体排序'], strings: ['万能开头'], bitwise: ['位运算技巧'],
+    'two-pointers': ['滑动窗口'], 'prefix-hash': ['前缀和'], 'binary-search': ['二分答案'],
+    dp: ['完全背包'], 'monotonic-stack': ['单调栈'], 'number-counting': ['素数筛 + gcd'],
+    graph: ['并查集 DSU', 'Kruskal 最小生成树', 'LCA 倍增'], search: ['BFS 网格']
+  };
+  for (const [nodeId, list] of Object.entries(legacy)) {
+    for (const name of list) assert.ok(nodes.get(nodeId).templates.includes(name), nodeId + ' 丢失原有模板：' + name);
+  }
+  // 所有节点的模板名都能在模板库中反查到真实模板（无拼写漂移）。
+  const byName = new Map(templateData.map(t => [t.name, t]));
+  for (const [name, ids] of owners) {
+    assert.ok(byName.has(name), '节点引用了不存在的模板：' + name);
+    assert.ok(ids.length >= 1 && ids.every(id => nodes.has(id)), '模板归属节点无效：' + name);
+  }
+});
+
 test('标签映射：实际 35 道题按考点进入节点，重叠题保留在多节点', () => {
   const map = SK.buildSkillMap({ problems, status: {}, templates: templateObjs, now: 1 });
   const node = id => map.nodes.find(n => n.id === id);
@@ -59,9 +109,23 @@ test('标签映射：实际 35 道题按考点进入节点，重叠题保留在�
   assert.ok(node('simulation').items.some(i => i.id === '2020a2'));
   assert.ok(node('search').items.some(i => i.id === '2025-5'), '递归题也应进入搜索节点');
   assert.equal(map.overall.total, map.nodes.reduce((s, n) => s + n.total, 0));
+  assert.equal(map.problemCount, problems.length);
   assert.equal(map.domains.reduce((s, d) => s + d.nodes.length, 0), 12);
   assert.deepEqual(SK.nodeIdsForTags(['递归', '位运算']).sort(), ['bitwise', 'search']);
   assert.deepEqual(SK.nodeIdsForTags(null), []);
+});
+
+test('同一题挂了多个匹配标签时每个节点只出现一次，题数文案来自实际题库', () => {
+  const map = SK.buildSkillMap({ problems: [
+    { id: 'x', title: '重复标签题', tags: ['双指针', '双指针', '滑动窗口'] }
+  ], status: {}, templates: [] });
+  const node = map.nodes.find(n => n.id === 'two-pointers');
+  assert.equal(node.items.length, 1);
+  assert.equal(node.total, 1);
+  assert.equal(map.problemCount, 1);
+  const html = SK.renderPage(map);
+  assert.ok(html.includes('把 1 道真题，练成一张能力地图'));
+  assert.ok(!html.includes('把 35 道真题'));
 });
 
 test('掌握度公式与边界：覆盖 60% + 独立 20% + 保持 20%，无 NaN', () => {

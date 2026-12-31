@@ -1,60 +1,48 @@
-#include <iostream>
-#include <vector>
-#include <algorithm>
+#include <bits/stdc++.h>
 using namespace std;
-typedef long long ll;
 
-int main() {
+typedef long long ll;
+int n, m;
+ll a[1005];
+
+int main(){
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-
-    // 步骤1：输入特征并计算总和S
-    int n;
     cin >> n;
-    vector<ll> a(n);
-    ll S = 0;
-    for (int i = 0; i < n; ++i) {
+    ll sum = 0;
+    for (int i = 1; i <= n; i++){
         cin >> a[i];
-        S += a[i];
+        sum += a[i];
     }
-
-    // 步骤2：求score（最大的a_i满足S % a_i == 0）
     ll score = 0;
-    for (ll ai : a) {
-        if (S % ai == 0) {
-            if (ai > score) {
-                score = ai;
+    for (int i = 1; i <= n; i++){
+        if (sum % a[i] == 0){
+            if (a[i] > score){
+                score = a[i];
             }
         }
     }
-
-    // 步骤3：计算Filter = min(max(score,1),7)
-    ll Filter;
-    if (score < 1) {
-        Filter = 1;
-    } else if (score <= 7) {
-        Filter = score;
-    } else {
-        Filter = 7;
+    ll filter;
+    if (score < 1){
+        filter = 1;
     }
-
-    // 步骤4：输入矩阵A并计算Filter·A（下三角矩阵）
-    int m;
+    else if (score <= 7){
+        filter = score;
+    }
+    else{
+        filter = 7;
+    }
     cin >> m;
-    vector<vector<ll>> mat(m, vector<ll>(m));
-    for (int i = 0; i < m; ++i) {
-        for (int j = 0; j < m; ++j) {
-            cin >> mat[i][j];
-            mat[i][j] *= Filter; // 每个元素乘以Filter
+    ll det = 1;
+    for (int i = 1; i <= m; i++){
+        for (int j = 1; j <= m; j++){
+            ll x;
+            cin >> x;
+            if (i == j){
+                det *= x * filter;
+            }
         }
     }
-
-    // 步骤5：计算下三角矩阵的行列式（主对角线元素的乘积）
-    ll det = 1;
-    for (int i = 0; i < m; ++i) {
-        det *= mat[i][i];
-    }
-
     cout << det << endl;
     return 0;
 }

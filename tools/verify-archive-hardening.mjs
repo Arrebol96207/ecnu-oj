@@ -58,6 +58,7 @@ try {
       [{ path: '_PENDING-JUDGES/x.json', content: '[]' }],
       [{ path: 'x.TMP', content: '[]' }],
       [{ path: '2020a1.json', content: '{}' }],
+      [{ path: 'x.json', content: '[]' }, { path: 'X.json', content: '[]' }],
       [{ path: '_totals.json', content: '[]' }],
       [{ path: '_mock-events/x.json', content: '{}' }],
       [{ path: '_unknown/x.json', content: '{}' }]

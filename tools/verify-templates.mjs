@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// tools/verify-templates.mjs —— 校验「模板库」里 13 个模板的算法正确性（不只是能不能编译）。
+// tools/verify-templates.mjs —— 校验核心模板的算法正确性（不只是能不能编译）。
 //
-// 做法：从 public/index.html 抽出 TEMPLATES，按下面的用例表拼成完整程序，用 g++ 编译并运行，
+// 做法：读取 public/js/template-data.js，按下面的用例表拼成完整程序，用 g++ 编译并运行，
 // 把输出与期望逐字比对。用例表里的「期望值」都在本文件里用 JS 独立算过一遍，不是抄模板的结果。
 //
 // 用法: node tools/verify-templates.mjs        （退出码 0 = 全部通过）
@@ -9,20 +9,16 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { createRequire } from "module";
 import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ojDir = path.resolve(here, "..");
-const indexPath = path.join(ojDir, "public", "index.html");
+const require = createRequire(import.meta.url);
 
 // ── 抽 TEMPLATES ──────────────────────────────────────────────
-const html = fs.readFileSync(indexPath, "utf8");
-const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
-const i0 = script.indexOf("const TEMPLATES = [");
-const i1 = script.indexOf("\n];", i0) + 3;
-if (i0 < 0 || i1 < 2) { console.error("找不到 TEMPLATES 数组"); process.exit(2); }
-const TEMPLATES = new Function(script.slice(i0, i1) + "; return TEMPLATES;")();
+const TEMPLATES = require(path.join(ojDir, "public", "js", "template-data.js"));
 const get = n => { const t = TEMPLATES.find(x => x.name === n); if (!t) throw new Error("模板缺失: " + n); return t; };
 const preOf = n => get(n).pre || "";
 // 取「前几行」曾经写成 slice(0, 3)：那是**隐式的行号契约**——谁在模板前面插一行注释或空行，
@@ -177,10 +173,13 @@ for (const c of CASES){
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 
-// 覆盖率提示：哪些模板没有自动化用例
+// 覆盖率提示：核心 13 个模板在这里校验，其余扩展模板由 verify-template-library.mjs 校验。
 const covered = new Set(CASES.map(c => c.name));
-const uncovered = TEMPLATES.map(t => t.name).filter(n => !covered.has(n));
+const CORE = new Set(["万能开头", "前缀和", "滑动窗口", "二分答案", "单调栈", "并查集 DSU", "Kruskal 最小生成树", "LCA 倍增", "BFS 网格", "结构体排序", "素数筛 + gcd", "完全背包", "位运算技巧"]);
+const uncovered = TEMPLATES.map(t => t.name).filter(n => CORE.has(n) && !covered.has(n));
+const extended = TEMPLATES.length - CORE.size;
 console.log("");
-if (uncovered.length) console.log("未覆盖（需人工核对）: " + uncovered.join(" / "));
+if (uncovered.length) console.log("核心模板未覆盖: " + uncovered.join(" / "));
+console.log("另有 " + extended + " 个扩展模板由 verify-template-library.mjs 自动校验。");
 console.log(fail === 0 ? "模板算法校验：全部通过 ✓" : "模板算法校验： " + fail + " 项失败 ✗");
 process.exit(fail === 0 ? 0 : 1);

@@ -20,7 +20,7 @@ function makeProject(name) {
   fs.mkdirSync(problems,{recursive:true});
   fs.mkdirSync(path.join(project,'submissions'));
   fs.mkdirSync(path.join(project, 'public/js'), {recursive:true});
-  for (const file of ['server.js','problem-schema.js','public/js/output-compare.js']) fs.copyFileSync(path.join(source,file),path.join(project,file));
+  for (const file of ['server.js','safe-remove.js','problem-schema.js','ai-match.js','public/js/output-compare.js']) fs.copyFileSync(path.join(source,file),path.join(project,file));
   const writeProblem = (id,tests=[{name:'样例',input:'',output:'7\n',sample:true}]) => {
     fs.writeFileSync(path.join(problems,id+'.json'),JSON.stringify({
       id, title:id, set:suite, statement_md:'输出 7。', time_limit_ms:20000, tests
@@ -374,7 +374,7 @@ async function compilerTest() {
     "  if (name !== 'g++' || !args.includes('c++-header')) return spawn(name,args,options);",
     "  fs.appendFileSync(process.env.OJ_PROBE_PCH, 'started\\n');",
     "  fs.writeFileSync(args[args.indexOf('-o')+1], 'partial');",
-    "  return spawn(process.execPath, ['-e','setTimeout(() => process.exit(1), 45000)'], options);",
+    "  return spawn(process.execPath, ['-e','setTimeout(() => process.exit(1), 60000)'], options);",
     '};'
   ].join('\n'));
   const judge = await serve(project,'compiler-scratch',{preload,env:{OJ_PROBE_PCH:marker}});
@@ -401,7 +401,8 @@ async function compilerTest() {
     assert.equal(result.data.exit_code,0);
     assert.equal(result.data.out.trim(),output);
   }
-  assert.ok(elapsed >= 29000 && elapsed < 44500,'等待与回退用时 '+Math.round(elapsed)+'ms');
+  // 模拟预编译进程 60 秒后才自然失败；仍须在 30 秒编译超时后回退，给繁忙机器留出清理与重跑余量。
+  assert.ok(elapsed >= 29000 && elapsed < 59000,'等待与回退用时 '+Math.round(elapsed)+'ms');
   assert.equal(fs.readFileSync(marker,'utf8').trim().split('\n').length,1,'排队的自测不应立刻再次尝试预编译');
   assert.equal(fs.readdirSync(pchDir).some(name=>name.startsWith('pch.hpp.gch')),false);
   console.log('  ✓ 预编译超时回退           两个自测用普通编译完成，失败的预编译文件已清理');

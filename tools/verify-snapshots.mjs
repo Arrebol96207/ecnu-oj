@@ -7,6 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -43,6 +44,7 @@ function rawRequest(method, route, headers = {}, body = '') {
 const localA = { app: 'ecnu-oj', version: 1, exportedAt: '2026-12-25T10:00:00.000Z', data: { 'draft-2020a1': '// A 版草稿', theme: 'dark', studyLog: '[]' } };
 const localB = { app: 'ecnu-oj', version: 1, exportedAt: '2026-12-25T11:00:00.000Z', data: { 'draft-2020a1': '// B 版草稿', theme: 'light' } };
 let baseSeq = 0;
+let oldestTargetId = '';
 
 try {
   const [ready] = await once(child, 'message', { signal: AbortSignal.timeout(10000) });
@@ -59,6 +61,8 @@ try {
     assert.equal(r.data.ok, true);
     assert.deepEqual(r.data.snapshots, []);
     assert.equal(r.data.policy.max, 20);
+    assert.equal(r.data.policy.preRestoreMax, 3);
+    assert.equal(r.data.policy.totalMax, 23);
     assert.equal(r.data.policy.intervalMinutes, 5);
   });
 
@@ -216,6 +220,120 @@ try {
     }
     const after = await getSnapshots();
     assert.equal(after.data.snapshots.length, before.data.snapshots.length);
+  });
+
+  await test('旧索引缺少 reason 时重建兼容，旧 pre-restore 仍可识别', async () => {
+    const indexFile = path.join(snapDir, 'index.json');
+    const oldIndex = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+    const oldSafety = oldIndex.snapshots.find(s => s.reason === 'pre-restore');
+    assert.ok(oldSafety, '前置条件：已有恢复前安全快照');
+    const legacy = {
+      version: 1, updatedAt: oldIndex.updatedAt,
+      snapshots: oldIndex.snapshots.map(({ id, createdAt, appVersion, bytes, localItems, submissionFiles }) => ({
+        id, createdAt, ...(appVersion !== undefined && { appVersion }), bytes,
+        ...(localItems !== undefined && { localItems }),
+        ...(submissionFiles !== undefined && { submissionFiles })
+      }))
+    };
+    fs.writeFileSync(indexFile, JSON.stringify(legacy), 'utf8');
+    const r = await getSnapshots();
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.ok, true);
+    assert.ok(r.data.snapshots.every(s => typeof s.reason === 'string' && s.reason));
+    assert.equal(r.data.snapshots.find(s => s.id === oldSafety.id).reason, 'pre-restore');
+    const rebuilt = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+    assert.equal(rebuilt.snapshots.length, r.data.snapshots.length);
+    assert.equal(rebuilt.snapshots.find(s => s.id === oldSafety.id).reason, 'pre-restore');
+  });
+
+  await test('常规满载时恢复旧目标：目标与本次安全快照均保留，常规仍 20 份', async () => {
+    // 当前已有 20 份常规快照。创建目标后再补 19 份常规，使目标成为最旧的一份。
+    const target = await postSnapshot({ local: { ...localA, data: { ...localA.data, marker: 'OLDEST-TARGET' } }, reason: 'manual' });
+    assert.equal(target.status, 200, JSON.stringify(target.data));
+    oldestTargetId = target.data.snapshot.id;
+    await delay(5);
+    for (let i = 0; i < 19; i++) {
+      const r = await postSnapshot({ local: { ...localA, data: { ...localA.data, seq: 'oldest-' + i } }, reason: 'interval' });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+    }
+    let list = await getSnapshots();
+    let regular = list.data.snapshots.filter(s => s.reason !== 'pre-restore');
+    assert.equal(regular.length, 20);
+    assert.equal(regular.at(-1).id, oldestTargetId, '前置条件：目标是最旧常规快照');
+    const r = await postRestore({ id: oldestTargetId, currentLocal: localB });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    list = await getSnapshots();
+    regular = list.data.snapshots.filter(s => s.reason !== 'pre-restore');
+    const safety = list.data.snapshots.filter(s => s.reason === 'pre-restore');
+    assert.equal(regular.length, 20);
+    assert.equal(regular.some(s => s.id === oldestTargetId), true);
+    assert.equal(fs.existsSync(path.join(snapDir, oldestTargetId + '.json')), true);
+    assert.equal(safety.some(s => s.id === r.data.safetySnapshotId), true);
+    assert.equal(fs.existsSync(path.join(snapDir, r.data.safetySnapshotId + '.json')), true);
+    assert.ok(safety.length <= 3);
+    assert.ok(list.data.snapshots.length <= 23);
+  });
+
+  await test('pre-restore 独立保留最近 3 份：连续恢复不挤占常规快照', async () => {
+    assert.ok(oldestTargetId, '前置条件：已有最旧常规目标');
+    const before = await getSnapshots();
+    const regularBefore = before.data.snapshots.filter(s => s.reason !== 'pre-restore').map(s => s.id).sort();
+    const safetyIds = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await postRestore({ id: oldestTargetId, currentLocal: localB });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+      safetyIds.push(r.data.safetySnapshotId);
+      await delay(5);
+    }
+    const after = await getSnapshots();
+    const regularAfter = after.data.snapshots.filter(s => s.reason !== 'pre-restore').map(s => s.id).sort();
+    const safetyAfter = after.data.snapshots.filter(s => s.reason === 'pre-restore').map(s => s.id);
+    assert.deepEqual(regularAfter, regularBefore);
+    assert.equal(regularAfter.length, 20);
+    assert.equal(safetyAfter.length, 3);
+    assert.ok(safetyAfter.includes(safetyIds.at(-1)));
+    assert.ok(safetyAfter.includes(safetyIds.at(-2)));
+    assert.ok(safetyAfter.includes(safetyIds.at(-3)));
+    assert.equal(safetyAfter.includes(safetyIds[0]), false, '更早的安全快照应被独立轮转');
+    assert.equal(fs.existsSync(path.join(snapDir, oldestTargetId + '.json')), true);
+    assert.ok(after.data.snapshots.length <= 23);
+  });
+
+  await test('恢复旧 pre-restore 目标：目标与新安全快照均保留，安全仍最多 3 份', async () => {
+    const before = await getSnapshots();
+    const safetyBefore = before.data.snapshots.filter(s => s.reason === 'pre-restore');
+    assert.equal(safetyBefore.length, 3);
+    const oldSafety = safetyBefore.at(-1);
+    const r = await postRestore({ id: oldSafety.id, currentLocal: localB });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const after = await getSnapshots();
+    const regularAfter = after.data.snapshots.filter(s => s.reason !== 'pre-restore');
+    const safetyAfter = after.data.snapshots.filter(s => s.reason === 'pre-restore');
+    assert.equal(regularAfter.length, 20);
+    assert.equal(safetyAfter.length, 3);
+    assert.equal(safetyAfter.some(s => s.id === oldSafety.id), true, '旧安全目标不能被本次安全快照轮转删除');
+    assert.equal(safetyAfter.some(s => s.id === r.data.safetySnapshotId), true);
+    assert.equal(fs.existsSync(path.join(snapDir, oldSafety.id + '.json')), true);
+    assert.equal(after.data.snapshots.length, 23);
+  });
+
+  await test('恢复失败不删除旧快照，旧目标与安全快照仍在', async () => {
+    const before = await getSnapshots();
+    const idsBefore = before.data.snapshots.map(s => s.id).sort();
+    const filesBefore = fs.readdirSync(snapDir).filter(n => /^snap-.*\.json$/.test(n)).sort();
+    const sourceId = before.data.snapshots.find(s => s.reason !== 'pre-restore').id;
+    const badId = 'snap-20990101000004-feed';
+    const bad = JSON.parse(fs.readFileSync(path.join(snapDir, sourceId + '.json'), 'utf8'));
+    bad.server.files = [{ path: '../evil.json', content: '[]' }];
+    fs.writeFileSync(path.join(snapDir, badId + '.json'), JSON.stringify(bad), 'utf8');
+    const r = await postRestore({ id: badId, currentLocal: localB });
+    assert.equal(r.status, 422);
+    assert.equal(r.data.ok, false);
+    for (const id of idsBefore) assert.equal(fs.existsSync(path.join(snapDir, id + '.json')), true, id);
+    fs.unlinkSync(path.join(snapDir, badId + '.json'));
+    const after = await getSnapshots();
+    assert.deepEqual(after.data.snapshots.map(s => s.id).sort(), idsBefore);
+    assert.deepEqual(fs.readdirSync(snapDir).filter(n => /^snap-.*\.json$/.test(n)).sort(), filesBefore);
   });
 } catch (error) {
   console.error('测试运行失败：' + (error && error.stack || error));

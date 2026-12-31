@@ -1,44 +1,30 @@
-#include <iostream>
-#include <stdio.h>
-#include <cstring>
-#include <string>
-#include <cmath>
-#include <map>
-#include <unordered_map>
-#include <unordered_set>
-#include <set>
-#include <stack>
-#include <queue>
-#include <algorithm>
-#include <iomanip>
-#include <sstream>
-#include <numeric>
-#include <vector>
-#include <bitset>
-#include <climits>
-std::map<char, int> m = {{'J',1},{'Q',2},{'K',3},{'A',4}};
+#include <bits/stdc++.h>
+using namespace std;
 
-void solve(){
+typedef long long ll;
+
+char s[105];
+
+int main(){
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
     int n;
-    std::cin>>n;
-    int result = 0;
-    while(n-- > 0){
-        std::string s;
-        std::cin>>s;
-        for(int i=0; i<(int)s.size(); i++){
-            if(s[i]>='0' && s[i]<='9'){
-                // digit cards are worth 0
-            } else {
-                result += m[s[i]];
+    cin >> n;
+    int ans = 0;
+    while(n--){
+        cin >> s;
+        for(int i = 0; s[i] != '\0'; i++){
+            if(s[i] == 'J'){
+                ans += 1;
+            } else if(s[i] == 'Q'){
+                ans += 2;
+            } else if(s[i] == 'K'){
+                ans += 3;
+            } else if(s[i] == 'A'){
+                ans += 4;
             }
         }
     }
-    std::cout<<result<<"\n";
-}
-
-int main(){
-    std::ios::sync_with_stdio(false);
-    std::cin.tie(nullptr);
-    solve();
+    cout << ans << endl;
     return 0;
 }

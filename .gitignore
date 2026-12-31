@@ -1,6 +1,7 @@
 # 运行时产生的本机数据（个人提交记录、日志、缓存）——绝不提交
 /submissions/*
 !/submissions/.gitkeep
+/ai-config.json
 /server.log
 *.log
 /npm-debug.log*
@@ -28,4 +29,5 @@ Thumbs.db
 /desktop/runtime/
 /desktop/work/
 /desktop/dist/
+/desktop/.build-staging-*/
 *.tmp

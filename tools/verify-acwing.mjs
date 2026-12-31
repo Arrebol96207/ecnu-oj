@@ -1,4 +1,4 @@
-﻿// tools/verify-acwing.mjs —— v5.1 AcWing 基础课 + 提高课刷题路线（数据、URL 映射、进度、页面、备份）
+// tools/verify-acwing.mjs —— v5.1 AcWing 基础课 + 提高课刷题路线（数据、URL 映射、进度、页面、备份）
 // 用法：node tools/verify-acwing.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -92,6 +92,9 @@ test('能力节点映射：12 个节点都有加练，题号均在题单内，�
   assert.ok(BANK.nodeIdsFor('dp').length >= 80);
   assert.ok(BANK.nodeIdsFor('graph').length >= 70);
   assert.ok(BANK.nodeIdsFor('search').length >= 20);
+  const dpIds = BANK.nodeIdsFor('dp'); dpIds.push(999999);
+  assert.equal(BANK.nodeIdsFor('dp').includes(999999), false);
+  assert.equal(new Set(BANK.nodeProblems('dp', new Set([2, 1015])).filter(p => p.done).map(p => p.id)).size, 2);
   const firstBasic = BANK.PROBLEMS.findIndex(p => p.course === 'basic');
   const firstImprove = BANK.PROBLEMS.findIndex(p => p.course === 'improve');
   assert.ok(firstBasic < firstImprove, '基础课应排在提高课前面');

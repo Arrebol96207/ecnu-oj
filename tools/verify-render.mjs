@@ -48,10 +48,11 @@ function auditSrc(src, md){
   const probs = [];
   if (/[\u0000\u0001]/.test(h)) probs.push("残留内部占位符");
   const prose = stripFences(src);
-  for (const m of prose.matchAll(/^##\s*(.+?)\s*$/gm)){
-    const hd = m[1].trim();
+  for (const m of prose.matchAll(/^(#{2,3})\s+(.+?)\s*$/gm)){
+    const tag = m[1].length === 3 ? "h3" : "h2";
+    const hd = m[2].trim();
     if (hd === "样例") continue;
-    if (!h.includes("<h2>" + hd + "</h2>")) probs.push("缺小节: " + hd);
+    if (!h.includes("<" + tag + ">" + hd + "</" + tag + ">")) probs.push("缺小节: " + hd);
   }
   for (const m of prose.matchAll(/^\s*-\s+(.+?)\s*$/gm)){
     const b = norm(m[1].replace(/\*\*/g, "").replace(/`/g, ""));

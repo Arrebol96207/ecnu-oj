@@ -1,48 +1,39 @@
-// 整数排序（参考实现；getline 解析恰好一行，位数降序、同位数数值升序）
-#include <iostream>
-#include <algorithm>
-#include <string>
-#include <vector>
+#include <bits/stdc++.h>
 using namespace std;
 
-struct node {
-    int num, size;
+typedef long long ll;
+
+struct node{
+    int num, sz;
 };
 
-bool operator<(const node& x, const node& y) {
-    if (x.size != y.size) return x.size > y.size;
+node a[5005];
+
+bool cmp(node x, node y){
+    if (x.sz != y.sz) return x.sz > y.sz;
     return x.num < y.num;
 }
 
-int main() {
+int main(){
     ios::sync_with_stdio(false);
-    cin.tie(0);
-
-    string line;
-    getline(cin, line);
-
-    vector<node> as;
-    size_t pos = 0;
-    while (pos < line.size()) {
-        while (pos < line.size() && line[pos] == ' ') pos++;
-        if (pos >= line.size()) break;
-        bool neg = false;
-        if (line[pos] == '-') { neg = true; pos++; }
-        long long b = 0;
-        while (pos < line.size() && line[pos] >= '0' && line[pos] <= '9') {
-            b = b * 10 + (line[pos] - '0');
-            pos++;
+    cin.tie(nullptr);
+    int x, cnt = 0, i, u, d;
+    while (cin >> x){
+        u = x < 0 ? -x : x;
+        d = 0;
+        while (u > 0){
+            u /= 10;
+            d++;
         }
-        int val = neg ? (int)-b : (int)b;
-        int sz = 0, u = val;
-        while (u) { u /= 10; sz++; }
-        node nd;
-        nd.num = val;
-        nd.size = sz;
-        as.push_back(nd);
+        a[cnt].num = x;
+        a[cnt].sz = d;
+        cnt++;
     }
-
-    sort(as.begin(), as.end());
-    for (size_t i = 0; i < as.size(); i++) cout << as[i].num << " ";
+    sort(a, a + cnt, cmp);
+    for (i = 0; i < cnt; i++){
+        if (i > 0) cout << ' ';
+        cout << a[i].num;
+    }
+    cout << endl;
     return 0;
 }

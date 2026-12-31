@@ -4,15 +4,25 @@ import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
+import { once } from 'node:events';
+import { fork, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 
-const base = process.argv[2] || 'http://127.0.0.1:8207';
 const tmpId = 'zz-selfcheck-history';
 const set = '自检套卷';
 const dir = path.resolve(import.meta.dirname, '..');
-const profileFile = path.join(dir, 'problems', tmpId + '.json');
-const recordsFile = path.join(dir, 'submissions', tmpId + '.json');
-const totalsFile = path.join(dir, 'submissions', '_totals.json');
-const eventsFile = path.join(dir, 'submissions', '_mock-events', tmpId + '.json');
+const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'oj-history-verify-'));
+const problemsDir = path.join(scratchRoot, 'problems');
+const dataDir = path.join(scratchRoot, 'data');
+const judgeScratch = path.join(scratchRoot, 'judge');
+fs.mkdirSync(problemsDir, { recursive: true });
+fs.mkdirSync(path.join(dataDir, 'submissions'), { recursive: true });
+fs.mkdirSync(judgeScratch, { recursive: true });
+fs.copyFileSync(path.join(dir, 'problems', '2020a1.json'), path.join(problemsDir, '2020a1.json'));
+const profileFile = path.join(problemsDir, tmpId + '.json');
+const recordsFile = path.join(dataDir, 'submissions', tmpId + '.json');
+const totalsFile = path.join(dataDir, 'submissions', '_totals.json');
+const eventsFile = path.join(dataDir, 'submissions', '_mock-events', tmpId + '.json');
 const problem = JSON.parse(fs.readFileSync(path.join(dir, 'problems', '2020a1.json'), 'utf8'));
 const probe = {
   ...problem, id:tmpId, title:'提交记录回归', set, time_limit_ms:5000,
@@ -21,6 +31,20 @@ const probe = {
 
 const jsonHeaders = {'Content-Type':'application/json'};
 const history = '/api/history/' + tmpId;
+const child = fork(path.join(dir, 'server.js'), [], {
+  cwd: dir,
+  env: { ...process.env, OJ_HOST: '127.0.0.1', OJ_PORT: '0', OJ_DATA_DIR: dataDir, OJ_PROBLEMS_DIR: problemsDir, OJ_JUDGE_TMP: judgeScratch, TEMP: judgeScratch, TMP: judgeScratch, TMPDIR: judgeScratch, OJ_NO_BROWSER: '1' },
+  stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true
+});
+let base = '';
+function stopChild(proc = child) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    const result = spawnSync('taskkill.exe', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 15000 });
+    if (result.status === 0) return;
+  }
+  try { proc.kill(); } catch {}
+}
 async function request(url, options={}, status=200) {
   const r = await fetch(base+url, {signal:AbortSignal.timeout(120000), ...options});
   const body = await r.json();
@@ -31,7 +55,6 @@ async function request(url, options={}, status=200) {
 const post = (url, value, status=200) =>
   request(url, {method:'POST', headers:jsonHeaders, body:JSON.stringify(value)}, status);
 const code = '#include <cstdio>\n/* 很长的代码注释 ' + 'x'.repeat(21000) + ' */\nint main(){std::puts("7");}\n';
-const originalTotals = fs.existsSync(totalsFile) ? fs.readFileSync(totalsFile) : null;
 const start = Date.now() - 10000;
 const deadline = start + 5000;
 const old = {
@@ -44,6 +67,10 @@ const summaryBody = {set,start,durMs:deadline-start,end:Date.now()};
 
 if ([profileFile, recordsFile, eventsFile].some(file => fs.existsSync(file))) throw new Error('已有同名自检文件');
 try {
+  const [ready] = await once(child, 'message', { signal: AbortSignal.timeout(15000) });
+  assert.equal(ready?.type, 'oj-ready');
+  assert.ok(Number.isInteger(ready.port) && ready.port > 0 && ready.port <= 65535);
+  base = 'http://127.0.0.1:' + ready.port;
   const originalCount = (await request('/api/stats')).total_problems;
   const badFields = [
     ['tags', { name: '模拟' }],
@@ -123,11 +150,10 @@ try {
     submitted = true;
     return result;
   });
-  const scratch = path.join(os.tmpdir(),'ecnu-oj-judge');
   for (let i = 0; i < 100 && !submitted; i++) {
-    const compiling = fs.readdirSync(scratch).some(file => {
+    const compiling = fs.readdirSync(judgeScratch).some(file => {
       if (!file.endsWith('.cpp')) return false;
-      try { return fs.readFileSync(path.join(scratch,file),'utf8') === queuedSource; } catch { return false; }
+      try { return fs.readFileSync(path.join(judgeScratch,file),'utf8') === queuedSource; } catch { return false; }
     });
     if (compiling) break;
     await delay(80);
@@ -284,7 +310,7 @@ try {
     '  std::puts(n==2 || n==6 ? "ok" : "no");',
     '}'
   ].join('\n');
-  const previousFiles = fs.readdirSync(scratch).filter(name => name.startsWith('case-')).sort();
+  const previousFiles = fs.readdirSync(judgeScratch).filter(name => name.startsWith('case-')).sort();
   const resultMixed = await post('/api/submit/' + tmpId, {code:mixedProgram});
   assert.equal(resultMixed.verdict,'WA',JSON.stringify(resultMixed).slice(0,240));
   assert.deepEqual(resultMixed.cases.map(t => t.name),mixed.map(t => t.name));
@@ -295,8 +321,143 @@ try {
   const recordedMixed = await request(history + '?submission_id=' + savedMixed.submission_id);
   assert.equal(recordedMixed.fail.case_index,0);
   assert.equal(recordedMixed.fail.name,'parallel-0');
-  assert.deepEqual(fs.readdirSync(scratch).filter(name => name.startsWith('case-')).sort(),previousFiles);
+  assert.deepEqual(fs.readdirSync(judgeScratch).filter(name => name.startsWith('case-')).sort(),previousFiles);
   console.log('  ✓ 多用例判题              工作目录隔离，超时、非零退出、首错、历史与三份预览按题库顺序返回');
+
+  // 练习提交在历史写入失败时也必须保留完整判题结果，之后可经接口或重启恢复且只补记一次。
+  for (const [suffix, source, verdict] of [
+    ['wa', '#include <cstdio>\nint main(){std::puts("8");}\n', 'WA'],
+    ['ac', '#include <cstdio>\nint main(){std::puts("7");}\n', 'AC']
+  ]) {
+    const rid = tmpId + '-recover-' + suffix;
+    const recFile = path.join(dataDir, 'submissions', rid + '.json');
+    fs.writeFileSync(path.join(problemsDir, rid + '.json'), JSON.stringify({ ...probe, id: rid, title: '提交恢复回归' }));
+    fs.mkdirSync(recFile, { recursive: true });
+    const failed = await post('/api/submit/' + rid, { code: source });
+    assert.equal(failed.verdict, verdict);
+    assert.equal(failed.saved, false);
+    assert.equal(failed.recorded, false);
+    assert.match(failed.submission_id, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    const marker = path.join(dataDir, 'submissions', '_pending-judges', failed.submission_id + '.json');
+    const markerEntry = JSON.parse(fs.readFileSync(marker, 'utf8'));
+    assert.equal(markerEntry.id, rid);
+    assert.equal(markerEntry.record.submission_id, failed.submission_id);
+    assert.equal(markerEntry.record.verdict, verdict);
+    assert.equal(markerEntry.record.code, source);
+    assert.equal(markerEntry.record.time, markerEntry.time);
+
+    const blocked = await post('/api/submissions/recover', { id: rid, submissionId: failed.submission_id }, 409);
+    assert.match(blocked.error, /待补记|补记/);
+    assert.equal(fs.existsSync(marker), true, '恢复失败时 marker 必须保留');
+    assert.equal((await request('/api/history/' + rid + '?full=1')).length, 0);
+
+    fs.rmSync(recFile, { recursive: true, force: true });
+    const recovered = await post('/api/submissions/recover', { id: rid, submissionId: failed.submission_id });
+    assert.deepEqual(recovered, { ok: true, recovered: true, saved: true });
+    assert.equal(fs.existsSync(marker), false);
+    const rows = await request('/api/history/' + rid + '?full=1');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].submission_id, failed.submission_id);
+    assert.equal(rows[0].verdict, verdict);
+    assert.equal(rows[0].code, source);
+    const repeated = await post('/api/submissions/recover', { id: rid, submissionId: failed.submission_id });
+    assert.deepEqual(repeated, { ok: true, recovered: false, saved: true });
+    assert.equal((await request('/api/history/' + rid + '?full=1')).length, 1);
+  }
+  console.log('  ✓ 练习追加失败可恢复      WA/AC 均保留完整 marker，响应含 submission_id，重复 recover 不重复入档');
+
+  // 独立数据目录验证启动扫描：补记练习/模考、清理无结果练习、保留无结果模考并继续阻塞结算。
+  {
+    const recoveryData = path.join(scratchRoot, 'recovery-data');
+    const recoverySubs = path.join(recoveryData, 'submissions');
+    const recoveryPending = path.join(recoverySubs, '_pending-judges');
+    fs.mkdirSync(recoveryPending, { recursive: true });
+    const rid = tmpId + '-startup';
+    fs.writeFileSync(path.join(problemsDir, rid + '.json'), JSON.stringify({ ...probe, id: rid, title: '启动恢复回归' }));
+    const t0 = Date.now() - 60000;
+    const practiceToken = randomUUID();
+    const alreadyToken = randomUUID();
+    const emptyPracticeToken = randomUUID();
+    const emptyMockToken = randomUUID();
+    const mockToken = randomUUID();
+    const mockSessionId = randomUUID();
+    const emptyMockSessionId = randomUUID();
+    const practiceRecord = {
+      verdict: 'AC', time: t0, submission_id: practiceToken, cases: 1,
+      max_ms: 1, compile_ms: 0, cached: false, code: 'int main(){return 0;}'
+    };
+    const alreadyRecord = {
+      verdict: 'WA', time: t0 + 1, submission_id: alreadyToken, cases: 1,
+      max_ms: 1, compile_ms: 0, cached: false, code: 'int main(){return 1;}', total_attempts: 1
+    };
+    const mockRecord = {
+      verdict: 'AC', time: t0 + 4, submission_id: mockToken, sessionId: mockSessionId,
+      cases: 1, max_ms: 1, compile_ms: 0, cached: false, code: 'int main(){return 0;}'
+    };
+    fs.writeFileSync(path.join(recoverySubs, rid + '.json'), JSON.stringify([alreadyRecord]));
+    fs.writeFileSync(path.join(recoverySubs, '_totals.json'), JSON.stringify({ [rid]: { n: 1, ac: true } }));
+    fs.writeFileSync(path.join(recoveryPending, practiceToken + '.json'), JSON.stringify({ id: rid, time: t0, record: practiceRecord }));
+    fs.writeFileSync(path.join(recoveryPending, alreadyToken + '.json'), JSON.stringify({ id: rid, time: t0 + 1, record: alreadyRecord }));
+    fs.writeFileSync(path.join(recoveryPending, emptyPracticeToken + '.json'), JSON.stringify({ id: rid, time: t0 + 2 }));
+    fs.writeFileSync(path.join(recoveryPending, emptyMockToken + '.json'), JSON.stringify({ id: rid, time: t0 + 3, sessionId: emptyMockSessionId }));
+    fs.writeFileSync(path.join(recoveryPending, mockToken + '.json'), JSON.stringify({ id: rid, time: t0 + 4, sessionId: mockSessionId, record: mockRecord }));
+    fs.mkdirSync(path.join(recoverySubs, '_mock-sessions'), { recursive: true });
+    fs.writeFileSync(path.join(recoverySubs, '_mock-sessions', emptyMockSessionId + '.json'), JSON.stringify({
+      sessionId: emptyMockSessionId, set, start: t0 - 5000, durMs: 60000, problemIds: [rid]
+    }));
+    const startRecovery = async () => {
+      const proc = fork(path.join(dir, 'server.js'), [], {
+        cwd: dir,
+        env: { ...process.env, OJ_HOST: '127.0.0.1', OJ_PORT: '0', OJ_DATA_DIR: recoveryData, OJ_PROBLEMS_DIR: problemsDir,
+          OJ_JUDGE_TMP: judgeScratch, TEMP: judgeScratch, TMP: judgeScratch, TMPDIR: judgeScratch, OJ_NO_BROWSER: '1' },
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true
+      });
+      const [ready] = await once(proc, 'message', { signal: AbortSignal.timeout(15000) });
+      assert.equal(ready?.type, 'oj-ready');
+      return { proc, base: 'http://127.0.0.1:' + ready.port };
+    };
+    const stopAndWait = async proc => {
+      if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+      const closed = once(proc, 'close');
+      stopChild(proc);
+      await closed;
+    };
+    let recoveryChild = null;
+    const mainBase = base;
+    try {
+      let started = await startRecovery();
+      recoveryChild = started.proc;
+      base = started.base;
+      const rows = await request('/api/history/' + rid + '?full=1');
+      const ids = rows.map(row => row.submission_id);
+      assert.equal(ids.filter(id => id === practiceToken).length, 1);
+      assert.equal(ids.filter(id => id === alreadyToken).length, 1);
+      assert.equal(ids.filter(id => id === mockToken).length, 1);
+      assert.equal(ids.includes(emptyPracticeToken), false);
+      assert.equal(fs.existsSync(path.join(recoveryPending, practiceToken + '.json')), false);
+      assert.equal(fs.existsSync(path.join(recoveryPending, alreadyToken + '.json')), false);
+      assert.equal(fs.existsSync(path.join(recoveryPending, mockToken + '.json')), false);
+      assert.equal(fs.existsSync(path.join(recoveryPending, emptyPracticeToken + '.json')), false, '无结果练习 marker 应安全清理');
+      assert.equal(fs.existsSync(path.join(recoveryPending, emptyMockToken + '.json')), true, '无结果模考 marker 必须保留');
+      const blocked = await post('/api/mock/summary', { sessionId: emptyMockSessionId, end: t0 + 5000 }, 409);
+      assert.match(blocked.error, /判题结果未能保存|待补记|尚未入档/);
+      assert.equal(fs.existsSync(path.join(recoveryPending, emptyMockToken + '.json')), true);
+
+      await stopAndWait(recoveryChild);
+      recoveryChild = null;
+      started = await startRecovery();
+      recoveryChild = started.proc;
+      base = started.base;
+      const again = await request('/api/history/' + rid + '?full=1');
+      assert.equal(again.length, rows.length);
+      assert.deepEqual(again.map(row => row.submission_id), ids);
+      assert.equal(fs.existsSync(path.join(recoveryPending, emptyMockToken + '.json')), true);
+    } finally {
+      await stopAndWait(recoveryChild).catch(() => {});
+      base = mainBase;
+    }
+  }
+  console.log('  ✓ 启动恢复幂等            补记练习/模考各一次，清理无结果练习，保留无结果模考并继续阻塞结算');
 
   await request('/api/run/'+tmpId, {
     method:'POST', headers:{...jsonHeaders,Origin:'https://local-check.invalid'}, body:'{}'
@@ -315,13 +476,6 @@ try {
   assert.equal(rejectedHost,403);
   console.log('  ✓ 本机访问限制           拒绝非本机站点来源和非 JSON 判题请求');
 } finally {
-  if (originalTotals) fs.writeFileSync(totalsFile,originalTotals);
-  else fs.rmSync(totalsFile,{force:true});
-  fs.rmSync(profileFile,{force:true});
-  fs.rmSync(recordsFile,{force:true});
-  fs.rmSync(eventsFile,{force:true});
-  try { fs.rmdirSync(path.dirname(eventsFile)); } catch (e) {
-    if (e.code !== 'ENOENT' && e.code !== 'ENOTEMPTY') throw e;
-  }
+  stopChild();
+  try { fs.rmSync(scratchRoot, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 }); } catch {}
 }
-

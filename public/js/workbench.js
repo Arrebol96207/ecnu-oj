@@ -342,9 +342,10 @@
     const acwCard = renderAcwCard(data.acw);
 
     // 模板快捷入口
-    const tplChips = (data.templates || []).map((t, i) =>
+    const quickNames = ['万能开头', '前缀和', '滑动窗口', '二分答案', '并查集 DSU', 'Kruskal 最小生成树', 'LCA 倍增', '完全背包'];
+    const tplChips = (data.templates || []).map((t, i) => ({ t, i })).filter(x => quickNames.includes(x.t.name)).map(({ t, i }) =>
       '<button type="button" class="wb-tpl-chip" data-index="' + i + '" onclick="wbOpenTemplate(this.dataset.index)" title="查看 ' + esc(t.name) + ' 模板">' + esc(t.name) + '</button>').join('');
-    const tplCard = '<section class="wb-card" id="wb-tpl-quick"><div class="wb-card-head"><h2>13 个考点模板</h2>' +
+    const tplCard = '<section class="wb-card" id="wb-tpl-quick"><div class="wb-card-head"><h2>' + (data.templates || []).length + ' 个考点模板</h2>' +
       '<button type="button" class="wb-btn-arrow" onclick="wbOpenTab(this.dataset.tab)" data-tab="templates">进入模板库 →</button></div>' +
       '<div class="wb-tpl-chips">' + tplChips + '</div>' +
       '<div class="wb-muted" style="margin-top:10px">点一个模板可查看代码、复制，或去编辑器里直接插入。</div></section>';
@@ -477,7 +478,7 @@
       '<div class="wb-home-grid wb-home-main" id="wb-home-primary"><div class="wb-home-col">' + dailyCard + '</div>' +
       '<div class="wb-home-col wb-home-side">' + focusCard + acwCard + '</div></div>' +
       '<details class="wb-home-more" id="wb-home-more"><summary><span class="wb-home-more-title">学习路线、模板与积累</span>' +
-      '<span class="wb-home-more-sub">三条路线 · 13 个模板 · 今日路线 · 薄弱考点 · 错题 · 模考</span></summary>' +
+      '<span class="wb-home-more-sub">三条路线 · ' + (data.templates || []).length + ' 个模板 · 今日路线 · 薄弱考点 · 错题 · 模考</span></summary>' +
       '<div class="wb-home-grid wb-home-more-grid"><div class="wb-home-col">' + routeCard + tplCard + today + '</div>' +
       '<div class="wb-home-col">' + weakCard + wrongCard + mockCard + '</div></div></details>';
   }
@@ -572,19 +573,123 @@
     return (t.pre ? t.pre + '\n\n' : '') + t.code;
   }
 
+  // ── 模板筛选（纯函数，供 index.html 与测试共用）──
+  // opts: { query, category, course, only, drill, drills, now }
+  // - query：名称 / hint / 分类 / 课程，不区分大小写包含匹配
+  // - category / course：''、'all'、'全部' 表示不过滤
+  // - only：'all' | 'unmastered' | 'due'，只在默写模式（drill: true / mode: 'drill'）生效，查看模式忽略
+  // - drills：review.js 的 templateDrills 记录（按模板名索引）；due 以当天 23:59:59 为界（与 review.dueTemplateDrills 一致）
+  // 返回新数组，每项是模板浅拷贝并带原始下标 index（用于 wbOpenTemplate / insertTemplateAt）。
+  function normalizeAll(value) {
+    const s = String(value == null ? '' : value).trim();
+    return (!s || s.toLowerCase() === 'all' || s === '全部') ? '' : s;
+  }
+
+  function normalizeOnly(value) {
+    const s = String(value == null ? '' : value).trim().toLowerCase();
+    return s === 'unmastered' || s === 'due' ? s : 'all';
+  }
+
+  function endOfLocalDay(now) {
+    const d = new Date(Number.isFinite(now) ? now : Date.now());
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - 1;
+  }
+
+  function filterTemplates(templates, opts = {}) {
+    const list = Array.isArray(templates) ? templates : [];
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const query = String(o.query == null ? '' : o.query).trim().toLowerCase();
+    const category = normalizeAll(o.category);
+    const course = normalizeAll(o.course);
+    const drill = o.drill === true || o.mode === 'drill';
+    const only = drill ? normalizeOnly(o.only) : 'all';
+    const drills = o.drills && typeof o.drills === 'object' && !Array.isArray(o.drills) ? o.drills : {};
+    const dueLimit = endOfLocalDay(Number.isFinite(o.now) ? o.now : Date.now());
+    const out = [];
+    list.forEach((t, i) => {
+      if (!t || typeof t !== 'object') return;
+      if (category && (t.category || '其他') !== category) return;
+      if (course && (t.course || '') !== course) return;
+      if (query) {
+        const hay = [t.name, t.hint, t.category, t.course]
+          .map(v => String(v == null ? '' : v)).join('\n').toLowerCase();
+        if (!hay.includes(query)) return;
+      }
+      if (only !== 'all') {
+        const item = drills[t.name];
+        if (only === 'unmastered') {
+          if (item && Number(item.streak) >= masteredStreak()) return;
+        } else if (only === 'due') {
+          if (!(item && Number.isFinite(item.due) && item.due <= dueLimit)) return;
+        }
+      }
+      // 已经带 index 的列表（filterTemplates 的输出）再次过滤时保留原始下标，保证幂等。
+      const index = Number.isInteger(t.index) && t.index >= 0 ? t.index : i;
+      out.push({ ...t, index });
+    });
+    return out;
+  }
+
+  function templateCategories(templates) {
+    const seen = new Set();
+    for (const t of (Array.isArray(templates) ? templates : [])) {
+      if (!t || typeof t !== 'object') continue;
+      seen.add(t.category || '其他');
+    }
+    return Array.from(seen);
+  }
+
+  function templateCourses(templates) {
+    const seen = new Set();
+    for (const t of (Array.isArray(templates) ? templates : [])) {
+      if (t && typeof t === 'object' && t.course) seen.add(t.course);
+    }
+    const ordered = ['基础课', '提高课'].filter(c => seen.has(c));
+    for (const c of seen) if (!ordered.includes(c)) ordered.push(c);
+    return ordered;
+  }
+
+  function resolveTemplateEntries(templates, opts, drillMode) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    if (Array.isArray(o.list)) return o.list;
+    return filterTemplates(templates, {
+      query: o.query, category: o.category, course: o.course, only: o.only,
+      drill: drillMode === true, drills: o.drills, now: o.now
+    });
+  }
+
+  function emptyTemplateHtml(drill, hadSource) {
+    if (drill && !hadSource) return '<div class="wb-empty-line">模板加载后开始默写。</div>';
+    if (!hadSource) return '<div class="wb-tpl-empty"><b>暂时没有可显示的模板</b><span>模板数据加载后会自动显示。</span></div>';
+    const scope = drill ? '分类 / 课程 / 默写范围' : '分类 / 课程';
+    return '<div class="wb-tpl-empty"><b>没有符合筛选条件的模板</b><span>换个关键词，或把' + scope + '切回「全部」。</span></div>';
+  }
+
   function renderTemplateLibrary(templates, manual, opts = {}) {
     const locked = !!opts.locked;
-    const cards = templates.map((t, i) => {
+    const source = Array.isArray(templates) ? templates : [];
+    const entries = resolveTemplateEntries(source, opts, false);
+    const cardHtml = (t, i) => {
       const idx = String(i + 1).padStart(2, '0');
       return '<details class="wb-tpl-card" data-index="' + i + '"><summary><span class="tpl-index">' + idx + '</span>' +
-        '<span class="tpl-name">' + esc(t.name) + '</span><span class="tpl-hint">' + esc(t.hint || '') + '</span></summary>' +
+        '<span class="tpl-name">' + esc(t.name) + '</span><span class="tpl-meta">' + esc(t.course || '') + '</span><span class="tpl-hint">' + esc(t.hint || '') + '</span></summary>' +
         '<div class="wb-tpl-body"><pre tabindex="0" aria-label="' + esc(t.name) + ' 模板代码">' + esc(templateBody(t)) + '</pre>' +
         '<div class="wb-tpl-actions"><button type="button" class="tchip" data-index="' + i + '" onclick="wbCopyTemplate(this)">复制代码</button>' +
         '<button type="button" class="tchip" data-index="' + i + '" onclick="wbInsertTemplate(this)"' + (locked ? ' disabled title="模考期间模板已锁定"' : '') + '>去编辑器里插入 →</button></div></div></details>';
-    }).join('');
+    };
+    const groups = new Map();
+    entries.forEach((t, pos) => {
+      const i = Number.isInteger(t.index) && t.index >= 0 ? t.index : pos;
+      const cat = t.category || '其他';
+      if (!groups.has(cat)) groups.set(cat, []);
+      groups.get(cat).push([t, i]);
+    });
+    const cards = Array.from(groups, ([cat, items]) =>
+      '<section class="wb-tpl-group"><h2 class="wb-tpl-group-title">' + esc(cat) + '<span>' + items.length + ' 个</span></h2>' +
+      '<div class="wb-tpl-grid">' + items.map(([t, i]) => cardHtml(t, i)).join('') + '</div></section>').join('');
     const cardsHtml = locked
       ? '<div class="wb-state" style="margin-bottom:14px"><b>模考进行中，模板已锁定</b>参考模板与速查在交卷或放弃模考后恢复。<br><button type="button" class="primary" onclick="wbOpenTab(this.dataset.tab)" data-tab="mock">查看模考</button></div>'
-      : '<div class="wb-tpl-grid">' + cards + '</div>';
+      : (entries.length ? '<div class="wb-tpl-grid">' + cards + '</div>' : emptyTemplateHtml(false, source.length > 0));
     const manualHtml = (manual && manual.cards || []).map(card =>
       '<section class="wb-card"><h2>' + esc(card.name) + '</h2><ul class="wb-checklist">' +
       card.items.map(it => '<li>' + esc(it) + '</li>').join('') + '</ul></section>').join('');
@@ -593,6 +698,46 @@
       '<li>先自己默写，卡住了再展开对照；看懂后合上重写一遍。</li>' +
       '<li>做题时也可以在编辑器的「模板库」里一键插入，片段会按作用域放进 <code>main()</code> 或文件顶部。</li>' +
       '<li>模考进行中模板与速查会锁定，交卷或放弃后恢复。</li></ul></section></aside></div>';
+  }
+
+  // 模板筛选栏（纯 HTML，不持有状态）。index.html 只需保存 state 并在控件回调里重新渲染。
+  // state: { query, category, course, only }；opts: { mode: 'view'|'drill', locked, drills, now, chipHandler, queryHandler }
+  // 分类 / 课程 / 默写范围按钮调用 chipHandler(this)（读 this.dataset.tplFilter / this.dataset.value），
+  // 搜索框调用 queryHandler(this.value)。默认函数名为 wbTplFilter / wbTplFilterQuery，可用 opts 改名。
+  function renderTemplateFilterBar(templates, state = {}, opts = {}) {
+    const list = Array.isArray(templates) ? templates : [];
+    const o = opts && typeof opts === 'object' ? opts : {};
+    if (o.locked) return '';
+    const s = state && typeof state === 'object' ? state : {};
+    const drill = o.mode === 'drill' || o.drill === true;
+    const query = s.query == null ? '' : String(s.query);
+    const category = normalizeAll(s.category) || '全部';
+    const course = normalizeAll(s.course) || '全部';
+    const only = normalizeOnly(s.only);
+    const chipHandler = String(o.chipHandler || 'wbTplFilter');
+    const queryHandler = String(o.queryHandler || 'wbTplFilterQuery');
+    const shown = filterTemplates(list, {
+      query, category, course, only, drill, drills: o.drills, now: o.now
+    }).length;
+    const chip = (kind, value, label, on) =>
+      '<button type="button" class="tchip wb-tpl-filter-chip' + (on ? ' on' : '') + '" data-tpl-filter="' + esc(kind) +
+      '" data-value="' + esc(value) + '" aria-pressed="' + (on ? 'true' : 'false') + '" onclick="' + esc(chipHandler) + '(this)">' + esc(label) + '</button>';
+    const row = (label, kind, values, current) =>
+      '<div class="wb-tpl-filter-row" role="group" aria-label="按' + esc(label) + '筛选"><span class="wb-tpl-filter-label">' + esc(label) + '</span>' +
+      [['全部', '全部']].concat(values.map(v => [v, v]))
+        .map(([value, text]) => chip(kind, value, text, current === value)).join('') + '</div>';
+    const onlyRow = '<div class="wb-tpl-filter-row" role="group" aria-label="按默写范围筛选"><span class="wb-tpl-filter-label">默写范围</span>' +
+      [['all', '全部'], ['unmastered', '未掌握'], ['due', '今日到期']]
+        .map(([value, text]) => chip('only', value, text, only === value)).join('') + '</div>';
+    return '<section class="wb-tpl-filterbar" id="wb-tpl-filterbar" aria-label="模板筛选">' +
+      '<div class="wb-tpl-filter-main">' +
+      '<input type="search" class="wb-tpl-search-input" id="wb-tpl-query" value="' + esc(query) + '" placeholder="搜索模板名 / 提示 / 分类 / 课程" aria-label="搜索模板" autocomplete="off" spellcheck="false" oninput="' + esc(queryHandler) + '(this.value)">' +
+      '<span class="wb-tpl-filter-count" id="wb-tpl-filter-count" role="status" aria-live="polite">显示 <b>' + shown + '</b> / ' + list.length + ' 个</span>' +
+      '</div>' +
+      row('分类', 'category', templateCategories(list), category) +
+      row('课程', 'course', templateCourses(list), course) +
+      (drill ? onlyRow : '') +
+      '</section>';
   }
 
   // 模板脱稿默写：不展示答案，凭记忆写完后展开对照，自评「默写正确 / 再练一次」。
@@ -611,16 +756,19 @@
     }
     return text;
   }
-  function renderDrillLibrary(templates, drills) {
+  function renderDrillLibrary(templates, drills, opts = {}) {
     const list = Array.isArray(templates) ? templates : [];
     const map = drills || {};
+    const o = opts && typeof opts === 'object' ? opts : {};
     let mastered = 0, tried = 0;
     for (const t of list) {
       const it = map[t.name];
       if (it && it.attempts > 0) tried++;
       if (it && it.streak >= masteredStreak()) mastered++;
     }
-    const cards = list.map((t, i) => {
+    // 统计始终基于传入的完整模板列表（与 index.html 的 wbDrillRate 更新一致）；卡片按筛选结果展示。
+    const entries = resolveTemplateEntries(list, { ...o, drills: o.drills || map }, true);
+    const cardHtml = (t, i) => {
       const idx = String(i + 1).padStart(2, '0');
       const it = map[t.name];
       const streak = it ? it.streak : 0;
@@ -636,16 +784,27 @@
           '<button type="button" class="tchip wb-rate-' + value + '" data-drill-name="' + esc(t.name) + '" data-drill-result="' + value + '" onclick="wbDrillRate(this.dataset.drillName, this.dataset.drillResult)">' + label + '</button>'
         ).join('') + '</div></div>' +
         '<div class="wb-drill-state wb-muted">' + esc(drillStateText(it)) + (it && it.attempts ? ' · 已练 ' + it.attempts + ' 次' : '') + '</div></article>';
-    }).join('');
+    };
+    const groups = new Map();
+    entries.forEach((t, pos) => {
+      const i = Number.isInteger(t.index) && t.index >= 0 ? t.index : pos;
+      const cat = t.category || '其他';
+      if (!groups.has(cat)) groups.set(cat, []);
+      groups.get(cat).push([t, i]);
+    });
+    const cards = Array.from(groups, ([cat, items]) =>
+      '<section class="wb-tpl-group"><h2 class="wb-tpl-group-title">' + esc(cat) + '<span>' + items.length + ' 个</span></h2>' +
+      '<div class="wb-drill-grid">' + items.map(([t, i]) => cardHtml(t, i)).join('') + '</div></section>').join('');
     return '<div class="wb-drill-summary"><div><b>默写模式</b><span class="wb-muted">先遮住答案自己写，再展开对照，诚实四档自评（间隔重复）。连续 ' + masteredStreak() + ' 次「记住了 / 很简单」记为已掌握。</span></div><span class="np-pill" id="wb-drill-progress">已掌握 ' + mastered + ' / ' + list.length + ' · 练过 ' + tried + '</span></div>' +
-      (list.length ? '<div class="wb-drill-grid">' + cards + '</div>' : '<div class="wb-empty-line">模板加载后开始默写。</div>');
+      (entries.length ? cards : emptyTemplateHtml(true, list.length > 0));
   }
 
   const api = {
     PLAN_IDS, PROGRESS_KEY, ACTIVE_KEY, DEFAULT_PLAN,
     parsePlan, daysOf, totalOf, sanitizeProgress, readPlanProgress, togglePlanItem, clearPlanProgress,
     doneCount, activePlanId, setActivePlan, findNextDay, weakTags, renderFocusCard, renderHome,
-    renderPlanBody, renderPlanSwitch, renderTemplateLibrary, renderDrillLibrary, drillStateText, templateBody, esc
+    renderPlanBody, renderPlanSwitch, renderTemplateLibrary, renderDrillLibrary, drillStateText, templateBody, esc,
+    filterTemplates, templateCategories, templateCourses, renderTemplateFilterBar
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.OJWorkbench = api;

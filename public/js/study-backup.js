@@ -6,7 +6,9 @@
   const BACKUP_PREFIXES = ['note-', 'draft-', 'runin-', 'mock-last-'];
   const BACKUP_KEYS = new Set(['linkDone', 'mockHistory', 'mockSummary', 'mock', 'codeSize', 'splitRatio', 'theme', 'leftTab', 'lastProblem', 'planProgress', 'activePlan', 'studyLog', 'mistakeTags', 'reviewQueue', 'templateDrills', 'customCases', 'focusGoal', 'acwingDone', 'acwingDoneAt', 'acwingGoal']);
   const PLAN_IDS = ['review8', 'days56', 'restart28'];
-  const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'focus', 'mock_start', 'mock_end', 'mock_abort']);
+  const LOG_KINDS = new Set(['open', 'code', 'run', 'submit', 'ref', 'template', 'plan', 'focus', 'ai_compare', 'mock_start', 'mock_end', 'mock_abort']);
+  const AI_COMPARE_FIELDS = new Set(['t', 'k', 'id', 'methodIndex', 'methodTitle', 'submissionId']);
+  const SECRET_FIELDS = new Set(['apikey', 'api_key', 'api-key', 'key', 'secret', 'token', 'accesstoken', 'access_token', 'access-token', 'authorization']);
   const MISTAKE_TAGS = new Set(['边界', '溢出', '复杂度', '审题', '输入输出', '多组数据', '语法/模板', '实现失误']);
   const REVIEW_SOURCES = new Set(['fail', 'manual']);
   const LINK_MARK_PREFIX = 'linkDone:';
@@ -31,6 +33,20 @@
   }
 
   const isMockSessionId = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
+  function aiCompareEventError(ev, index) {
+    const prefix = '的第 ' + index + ' 条 AI 对比事件无效';
+    for (const key of Object.keys(ev)) if (!AI_COMPARE_FIELDS.has(key)) return prefix + '（含不应保存的字段）';
+    if (typeof ev.id !== 'string' || !/^[\w-]{1,80}$/.test(ev.id)) return prefix + '（题号）';
+    if (!Number.isSafeInteger(ev.methodIndex) || ev.methodIndex < 1) return prefix + '（方法编号）';
+    if (ev.methodTitle !== undefined && (typeof ev.methodTitle !== 'string' || ev.methodTitle.length > 200 || /[\u0000-\u001f\u007f]/.test(ev.methodTitle))) return prefix + '（方法标题无效或过长）';
+    if (ev.submissionId !== undefined && (typeof ev.submissionId !== 'string' || ev.submissionId.length > 200 || !/^[\w-]*$/.test(ev.submissionId))) return prefix + '（提交编号）';
+    return null;
+  }
+
+  function hasSecretField(ev) {
+    return Object.keys(ev).some(key => SECRET_FIELDS.has(String(key).toLowerCase()));
+  }
 
   function isMockSession(mock) {
     return isDataObject(mock) && typeof mock.set === 'string' && !!mock.set.trim() &&
@@ -126,6 +142,10 @@
         for (let i = 0; i < parsed.length; i++) {
           const ev = parsed[i];
           if (!ev || typeof ev !== 'object' || Array.isArray(ev) || !Number.isFinite(ev.t) || typeof ev.k !== 'string' || !LOG_KINDS.has(ev.k)) return '的第 ' + (i + 1) + ' 条事件无效';
+          if (ev.k === 'ai_compare') {
+            const error = aiCompareEventError(ev, i + 1);
+            if (error) return error;
+          } else if (hasSecretField(ev)) return '的第 ' + (i + 1) + ' 条事件无效（含不应保存的字段）';
         }
         return null;
       }

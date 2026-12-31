@@ -39,6 +39,24 @@
     if (!m) return null;
     return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre: m[4] || '' };
   }
+  function comparePrerelease(a, b) {
+    const left = a.split('.'), right = b.split('.');
+    for (let i = 0; i < Math.max(left.length, right.length); i++) {
+      if (i >= left.length) return -1;
+      if (i >= right.length) return 1;
+      const l = left[i], r = right[i];
+      if (l === r) continue;
+      const lNum = /^\d+$/.test(l), rNum = /^\d+$/.test(r);
+      if (lNum && rNum) {
+        const ln = Number(l), rn = Number(r);
+        if (ln !== rn) return ln > rn ? 1 : -1;
+        return l.length > r.length ? 1 : -1;
+      }
+      if (lNum !== rNum) return lNum ? -1 : 1;
+      return l > r ? 1 : -1;
+    }
+    return 0;
+  }
   function compareVersions(a, b) {
     const pa = parseVersion(a), pb = parseVersion(b);
     if (!pa || !pb) return null;
@@ -46,7 +64,7 @@
     if (pa.pre === pb.pre) return 0;
     if (!pa.pre) return 1; // 正式版高于同号预发布版
     if (!pb.pre) return -1;
-    return pa.pre > pb.pre ? 1 : -1;
+    return comparePrerelease(pa.pre, pb.pre);
   }
   function isNewer(latest, current) { return compareVersions(latest, current) === 1; }
 

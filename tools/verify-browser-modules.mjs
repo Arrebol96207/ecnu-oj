@@ -50,6 +50,9 @@ describe('组合搜索与保存版本索引', () => {
     assert.deepEqual(problemNavigation.searchProblems(problems,'哈希'),problems.slice(1));
     assert.deepEqual(problemNavigation.searchProblems(problems,'套一 字符串'),[]);
     assert.equal(problemNavigation.searchProblems(problems,'   '),problems);
+    const index = problemNavigation.buildSearchIndex(problems);
+    assert.deepEqual(problemNavigation.searchProblems(problems,' ２０２０Ａ 街灯 ', index), [problems[0]]);
+    assert.deepEqual(problemNavigation.searchProblems(problems.slice(1),'套一 哈希', index), [problems[1]]);
   });
 
   test('批量版本读取与单项一致，跨标签页更新后重新取快照', () => {
@@ -869,10 +872,35 @@ describe('自动快照客户端纯函数', () => {
     assert.ok(html.includes('data-snapshot-id="snap-20261225120000-abcd"'));
     assert.ok(html.includes('恢复前'));
     assert.ok(html.includes('备份正常'));
+    assert.equal(snapshotClient.POLICY.preRestoreMax, 3);
+    assert.equal(snapshotClient.POLICY.totalMax, 23);
+    assert.ok(html.includes('恢复前安全快照独立保留最近 3 份') && html.includes('合计最多 23 份'));
     assert.ok(html.includes('&lt;img&gt;'));
     assert.ok(!html.includes('<img>'));
+    const minute = 60 * 1000;
+    const base = Date.parse(snap.createdAt);
+    for (const age of [0, 30 * minute]) {
+      const result = snapshotClient.health([snap], base + age);
+      assert.equal(result.level, 'good');
+      assert.ok(result.label.startsWith('备份正常 · '));
+    }
+    for (const age of [30 * minute + 1, 60 * minute, 24 * 3600 * 1000]) {
+      const result = snapshotClient.health([snap], base + age);
+      assert.equal(result.level, 'notice');
+      assert.ok(result.label.startsWith('超过 30 分钟未自动快照'));
+      assert.equal(result.label.includes('24 小时'), false);
+    }
+    const expired = snapshotClient.health([snap], base + 24 * 3600 * 1000 + 1);
+    assert.equal(expired.level, 'warn');
+    assert.equal(expired.label, '超过 24 小时未快照');
+    assert.equal(snapshotClient.health([], base).level, 'none');
+    assert.equal(snapshotClient.health([{ createdAt: 'bad' }], base).level, 'warn');
+    assert.equal(snapshotClient.health([snap], base + 31 * minute, 30 * minute, 24 * 3600 * 1000).label, '超过 30 分钟未自动快照 · 31 分钟前');
     const stale = snapshotClient.renderPanel({ snapshots: [snap], now: Date.parse('2026-12-27T04:00:00.000Z') });
     assert.ok(stale.includes('超过 24 小时未快照'));
+    const notice = snapshotClient.renderPanel({ snapshots: [snap], now: Date.parse('2026-12-25T04:31:00.000Z') });
+    assert.ok(notice.includes('超过 30 分钟未自动快照'));
+    assert.ok(!notice.includes('超过 24 小时未快照'));
     assert.ok(snapshotClient.renderPanel({ snapshots: [] }).includes('还没有自动快照'));
   });
 });

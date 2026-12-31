@@ -20,32 +20,25 @@ jobs:
         with:
           node-version: '24'
 
-      - name: 纯 Node 模块与接口测试（不依赖 g++ / Chrome）
+      - name: 纯 Node 模块、数据与 AI 接口测试（不依赖 g++ / Chrome）
         shell: pwsh
         run: |
           node --check desktop/build.mjs
-          node tools/verify-workbench.mjs
-          node tools/verify-journal.mjs
-          node tools/verify-review.mjs
-          node tools/verify-report.mjs
-          node tools/verify-update.mjs
-          node tools/verify-coach.mjs
-          node tools/verify-archive.mjs
-          node tools/verify-testcases.mjs
-          node tools/verify-selfupdate.mjs
-          node tools/verify-focus.mjs
-          node tools/verify-skills.mjs
-          node tools/verify-acwing.mjs
-          node tools/verify-route-acw.mjs
-          node tools/verify-snapshots.mjs
-          node tools/verify-archive-hardening.mjs
-          node tools/verify-code-intelligence.mjs
-          node tools/verify-render.mjs
-          node tools/verify-links.mjs
-          node tools/verify-templates.mjs
-          node tools/verify-launcher.mjs
-          node tools/verify-concurrent-history.mjs
-          node --test --test-reporter=spec tools/verify-browser-modules.mjs
+          node --check tools/verify-all.mjs
+          npm test
+
+      - name: 浏览器行为回归（真实 Chrome）
+        shell: pwsh
+        run: |
+          $candidates = @(
+            (Get-Command chrome.exe -ErrorAction SilentlyContinue).Source,
+            'C:\Program Files\Google\Chrome\Application\chrome.exe',
+            'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe'
+          ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+          $env:CHROME_PATH = $candidates | Select-Object -First 1
+          if (-not $env:CHROME_PATH) { throw '找不到 Chrome，无法运行浏览器行为回归。' }
+          node tools/verify-ai-ui.mjs
+          node tools/verify-ui.mjs
 
       - name: 安装构建期依赖 postject
         run: npm ci --prefix desktop --no-audit --no-fund

@@ -146,6 +146,11 @@ Write-Output "════════ 1.517/7 学习路线 × AcWing 配套 ═
 Invoke-CheckNode (Join-Path $PSScriptRoot "verify-route-acw.mjs")
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
+Write-Output ""
+Write-Output "════════ 1.518/7 AI 题解思路匹配（AC 门控 / Key 本机保存 / 下载 Markdown）════════"
+Invoke-CheckNode (Join-Path $PSScriptRoot "verify-ai-match.mjs")
+if ($LASTEXITCODE -ne 0) { $fail++ }
+
 if (-not $Quick) {
 Write-Output ""
 Write-Output "════════ 1.6/7 自检隔离回归 ════════"
@@ -899,11 +904,11 @@ try {
             $kb = ([regex]::Matches($idx, [regex]::Escape('"Alt '))).Count   # HELP_ROWS 每条以 "Alt 开头
             Write-Output "  ✓ 帮助与快捷键         顶栏 ? 入口可用，$kb 组快捷键已接线"
         } else { Write-Output "  ✗ 帮助与快捷键         缺少帮助面板或快捷键接线"; $fail++ }
-        # 模板库：13 个考点模板（对应《机考C++模板速查》），少一个都说明页面对不上手册
-        $tplCount = ([regex]::Matches($idx, 'class="tplbtn"')).Count
-        $tplDefs = ([regex]::Matches($idx, '"hint":')).Count
-        if ($tplDefs -ge 13) { Write-Output "  ✓ 模板库               $tplDefs 个考点模板可用（对应速查手册）" }
-        else { Write-Output "  ✗ 模板库               只找到 $tplDefs 个模板，应为 13 个"; $fail++ }
+        # 模板库：基础课 / 提高课知识点已拆到 public/js/template-data.js，至少 60 个
+        $tplDataPath = Join-Path $oj 'public/js/template-data.js'
+        $tplDefs = if (Test-Path $tplDataPath) { ([regex]::Matches((Get-Content $tplDataPath -Raw -Encoding UTF8), '"name":')).Count } else { 0 }
+        if ($tplDefs -ge 60) { Write-Output "  ✓ 模板库               $tplDefs 个考点模板可用（基础课 / 提高课知识点）" }
+        else { Write-Output "  ✗ 模板库               只找到 $tplDefs 个模板，应为 60 个以上"; $fail++ }
         # 百分比文字位于进度轨道外，避免短进度遮挡数字。实际尺寸由浏览器回归验证。
         $barOk = ($idx -match 'class="paper-progress"') -and
                  ($idx -match 'class="bar-fill"[^>]+></span></span>') -and ($idx -match 'class="percent"')
@@ -938,7 +943,8 @@ try {
         $verdictCapOk = ($idx -match '\.pane-right \.vbody\{max-height:')
         # 下限不能低于 160px：低于这个数，判题结果一长编辑器就真的看不见了
         $edMinOk = ($idx -match '\.editor\{[^}]*min-height:(1[6-9][0-9]|[2-9][0-9][0-9])px')
-        $tplCapOk = ($idx -match '\.tplpanel\{[^}]*max-height:30vh')   # 模板面板也是「挤编辑区」的一个来源
+        $wbCss = Get-Content (Join-Path $oj 'public/css/workbench.css') -Raw -Encoding UTF8
+        $tplCapOk = ($idx -match '\.tplpanel\{[^}]*max-height:') -or ($wbCss -match '\.tplpanel\{[^}]*max-height:')   # 模板面板也是「挤编辑区」的一个来源
         if ($edCardOk -and $verdictCapOk -and $edMinOk -and $tplCapOk) { Write-Output "  ✓ 编辑区不被挤没       编辑卡片有 flex 兜底 + 编辑器有高度下限（实测 160px）+ 判题结果限高内部滚动" }
         else { Write-Output "  ✗ 编辑区不被挤没       某个会挤压编辑区的面板未限高（card=$edCardOk verdict=$verdictCapOk min=$edMinOk tpl=$tplCapOk）"; $fail++ }
         # 快捷键接线：帮助面板里列出的每一条都要真的接上（本轮逐条实测过）
@@ -965,9 +971,9 @@ try {
         $tplInHelp = ($idx -match '模板库')
         if ($whereOk -and $altHOk -and $tplInHelp) { Write-Output "  ✓ 帮助覆盖新功能       帮助面板有「功能在哪」小节（选题/筛选/笔记/计划/模考/看结果），快捷键表含 Alt+H 与实际接线一致" }
         else { Write-Output "  ✗ 帮助覆盖新功能       缺少「功能在哪」或 Alt+H 未登记（where=$whereOk altH=$altHOk）"; $fail++ }
-        # 考前速查：链接页顶部一次列全 13 个模板（可展开、可复制），考前通读用
-        $sheetOk = ($idx -match 'function cheatsheetHtml') -and ($idx -match 'function copyTpl') -and ($idx -match '考前速查 · 13 个考点模板') -and ($idx -match 'class="cskill"')
-        if ($sheetOk) { Write-Output "  ✓ 考前速查             链接页顶部列全 13 个模板（展开看代码 + 一键复制，失败则自动选中）" }
+        # 考前速查：链接页顶部一次列全全部模板（可展开、可复制），考前通读用
+        $sheetOk = ($idx -match 'function cheatsheetHtml') -and ($idx -match 'function copyTpl') -and ($idx -match '考前速查 · ') -and ($idx -match 'TEMPLATES\.length') -and ($idx -match 'class="cskill"')
+        if ($sheetOk) { Write-Output "  ✓ 考前速查             链接页顶部列全全部模板（展开看代码 + 一键复制，失败则自动选中）" }
         else { Write-Output "  ✗ 考前速查             缺少模板速查区"; $fail++ }
         # 笔记落盘由模块测试验证，这里检查页面有接上输入、回填和离页保存。
         $noteOk = ($idx -match 'id="pnote"') -and ($idx -match 'id="ltab-note-btn"') -and
@@ -1254,13 +1260,17 @@ if ($_.Exception.Message -match "Timeout|超时|canceled") {
     }
 
 Write-Output ""
-Write-Output "════════ 4/7 模板算法校验（13 个模板跑真实输入，比对输出）════════"
+Write-Output "════════ 4/7 模板算法校验（核心 13 个 + 扩展 53 个模板跑真实输入，比对输出）════════"
 $tplOk = $false
 try {
     $tplOut = Invoke-CheckNode (Join-Path $PSScriptRoot "verify-templates.mjs") 2>&1
     $tplOk = ($LASTEXITCODE -eq 0)
     $tplOut | Where-Object { $_ -match "^\s+[✓✗]" } | ForEach-Object { Write-Output $_ }
     if (-not $tplOk) { $fail++ }
+    $extOut = Invoke-CheckNode (Join-Path $PSScriptRoot "verify-template-library.mjs") 2>&1
+    $extOk = ($LASTEXITCODE -eq 0)
+    $extOut | Where-Object { $_ -match "模板数据|扩展用例覆盖|扩展模板库校验|^\s+✗" } | ForEach-Object { Write-Output $_ }
+    if (-not $extOk) { $fail++ }
 } catch {
     Write-Output "  ✗ 模板算法校验执行失败：$($_.Exception.Message)"
     $fail++

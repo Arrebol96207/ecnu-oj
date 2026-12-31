@@ -48,6 +48,9 @@ test('版本比较：v 前缀、数字逐段比较、预发布版低于正式版
   assert.equal(U.compareVersions('2.4.0', '2.4.0-beta.1'), 1);
   assert.equal(U.compareVersions('2.4.0-beta.1', '2.4.0'), -1);
   assert.equal(U.compareVersions('2.4.0-beta.1', '2.4.0-beta.1'), 0);
+  assert.equal(U.compareVersions('2.4.0-beta.10', '2.4.0-beta.2'), 1);
+  assert.equal(U.compareVersions('2.4.0-alpha.1', '2.4.0-alpha.beta'), -1);
+  assert.equal(U.compareVersions('2.4.0-alpha.beta', '2.4.0-beta.1'), -1);
   assert.equal(U.compareVersions('not a version', '2.4.0'), null);
   assert.equal(U.compareVersions('2.4', '2.4.0'), null);
   assert.equal(U.isNewer('v2.4.0', '2.3.9'), true);
@@ -150,8 +153,8 @@ test('页面接线：更新入口、提示条、帮助里的自动检查开关�
     'function wbUpdateCheck', 'function wbUpdateAutoCheck', 'function manualUpdateCheck', 'function setUpdateAuto', 'function ignoreUpdateVersion', 'function hideUpdateToast', 'function onUpdateEntryClick', 'function wbUpdateRenderEntry', 'function startSelfUpdate', 'function wbSelfUpdatePoll', 'let wbSelfUpdateActive = false', 'wbSelfUpdateStatus = status', 'setTimeout(wbUpdateAutoCheck, 900)', '版本与更新', '启动时自动检查 GitHub 更新']) {
     assert.ok(indexHtml.includes(marker), 'index.html 缺少：' + marker);
   }
-  assert.ok(indexHtml.includes("const APP_VERSION = '6.10.1'"));
-  assert.equal(pkg.version, '6.10.1');
+  assert.ok(indexHtml.includes("const APP_VERSION = '6.24.0'"));
+  assert.equal(pkg.version, '6.24.0');
   for (const marker of ['/api/update', 'currentVersion: VERSION', 'version:VERSION', 'releases/latest', "redirect: 'error'", 'UPDATE_CACHE_TTL_MS']) assert.ok(serverJs.includes(marker), 'server.js 缺少：' + marker);
   for (const sel of ['.rail-update', '.update-toast', '.update-toast-box', '.help-update']) assert.ok(css.includes(sel), 'CSS 缺少 ' + sel);
 });

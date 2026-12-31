@@ -18,11 +18,26 @@
     return target && target !== id ? target : null;
   }
 
-  function searchProblems(problems, query) {
+  function searchableText(problem) {
+    return [problem.id, problem.title, problem.set, ...(problem.tags || [])].join(' ').normalize('NFKC').toLowerCase();
+  }
+
+  // 题库加载后只把题号、题名、套卷和考点归一化一次；筛选与快速跳题共用同一份对象索引。
+  function buildSearchIndex(problems) {
+    const index = new WeakMap();
+    for (const problem of Array.isArray(problems) ? problems : []) {
+      if (problem && typeof problem === 'object') index.set(problem, searchableText(problem));
+    }
+    return index;
+  }
+
+  function searchProblems(problems, query, index) {
     const terms = query.normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!terms.length) return problems;
     return problems.filter(problem => {
-      const keywords = [problem.id, problem.title, problem.set, ...(problem.tags || [])].join(' ').normalize('NFKC').toLowerCase();
+      const keywords = index instanceof WeakMap && index.has(problem)
+        ? index.get(problem)
+        : searchableText(problem);
       return terms.every(word => keywords.includes(word));
     });
   }
@@ -106,7 +121,7 @@
     };
   }
 
-  const api = { tabs, neighboringProblemId, searchProblems, createProblemNavigation };
+  const api = { tabs, neighboringProblemId, buildSearchIndex, searchProblems, createProblemNavigation };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.OJProblemNavigation = api;
 })();

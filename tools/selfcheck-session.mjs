@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import safeRemove from '../safe-remove.js';
 
 const project = path.resolve(import.meta.dirname, '..');
 const prefix = 'ecnu-oj-selfcheck-';
@@ -33,7 +34,7 @@ function copyProject(destination) {
     // 分别复制文件并保留时间戳，参考程序的新旧判定与原项目一致。
     else copyTree(from, to, name === 'submissions');
   }
-  for (const name of ['server.js', 'problem-schema.js', 'links.json', 'package.json', 'start.bat', 'README.md']) {
+  for (const name of ['server.js', 'safe-remove.js', 'problem-schema.js', 'ai-match.js', 'links.json', 'package.json', 'start.bat', 'README.md']) {
     fs.copyFileSync(path.join(project, name), path.join(destination, name));
   }
   const tools = path.join(destination, 'tools');
@@ -43,6 +44,8 @@ function copyProject(destination) {
       fs.copyFileSync(path.join(project, 'tools', entry.name), path.join(tools, entry.name));
     }
   }
+  const casesDir = path.join(project, 'tools', 'template-cases');
+  if (fs.existsSync(casesDir)) copyTree(casesDir, path.join(tools, 'template-cases'), false);
 }
 
 function stopChild(child) {
@@ -61,7 +64,7 @@ function removeWorkspace(workspace, tempRoot) {
   if (resolved !== workspace || path.dirname(resolved) !== tempRoot || !path.basename(resolved).startsWith(prefix)) {
     throw new Error('无法确认隔离目录归属 ' + workspace);
   }
-  fs.rmSync(resolved, { recursive:true, force:true, maxRetries:8, retryDelay:150 });
+  safeRemove.removeTree(resolved);
 }
 
 function startJudge(copy, env) {

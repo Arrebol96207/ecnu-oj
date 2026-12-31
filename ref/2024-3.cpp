@@ -1,43 +1,40 @@
-// 2024-3 基建高手：T 分钟产出 Σ⌊T/a_i⌋ 件，二分答案求产出达到 k 的最少分钟数。
-#include <iostream>
-#include <vector>
+#include <bits/stdc++.h>
 using namespace std;
 
 typedef long long ll;
+int n, k, a[20005];
 
-// 验证时刻 T 的产出是否 ≥ k
-bool check(const vector<int>& a, ll T, int k) {
-    ll total = 0;
-    for (int ai : a) {
-        total += T / ai;
-        if (total >= k) return true; // 提前终止，避免溢出
-    }
-    return total >= k;
-}
-
-int main() {
-    int n, k;
-    cin >> n >> k;
-    vector<int> a(n);
-    for (int i = 0; i < n; ++i) {
-        cin >> a[i];
-    }
-
-    ll left = 0;
-    ll right = 1e18; // 足够大的初始右边界
-    ll ans = right;
-
-    // 二分查找最小的 T
-    while (left <= right) {
-        ll mid = left + (right - left) / 2; // 避免溢出
-        if (check(a, mid, k)) {
-            ans = mid;
-            right = mid - 1; // 尝试更小的 T
-        } else {
-            left = mid + 1; // T 太小，需要更大的 T
+bool check(ll t){
+    ll sum = 0;
+    for (int i = 1; i <= n; i++){
+        sum += t / a[i];
+        if (sum >= k){
+            return true;
         }
     }
+    return sum >= k;
+}
 
+int main(){
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    cin >> n >> k;
+    for (int i = 1; i <= n; i++){
+        cin >> a[i];
+    }
+    ll l = 0;
+    ll r = 1e18;
+    ll ans = r;
+    while (l <= r){
+        ll mid = l + (r - l) / 2;
+        if (check(mid)){
+            ans = mid;
+            r = mid - 1;
+        }
+        else{
+            l = mid + 1;
+        }
+    }
     cout << ans << endl;
     return 0;
 }

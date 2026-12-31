@@ -12,6 +12,8 @@
   const MAX_REPORT_EVENTS = 400;
   const MAX_PAGE_EVENTS = 120;
   const MAX_CODE_CHARS = 1800;
+  const REPORT_VERSION = 4;
+  const MAX_AI_METHOD_TITLE = 200;
 
   const KINDS = {
     open: { label: '打开题目', group: 'open' },
@@ -22,6 +24,7 @@
     template: { label: '插入模板', group: 'template' },
     plan: { label: '计划打卡', group: 'plan' },
     focus: { label: '专注学习', group: 'focus' },
+    ai_compare: { label: 'AI 题解对比', group: 'ref' },
     mock_start: { label: '开始模考', group: 'mock' },
     mock_end: { label: '模考交卷', group: 'mock' },
     mock_abort: { label: '放弃模考', group: 'mock' }
@@ -57,9 +60,22 @@
   function sanitizeEvent(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     if (!Number.isFinite(raw.t) || !validKind(raw.k)) return null;
+    if (raw.k === 'ai_compare') {
+      // AI 对比只保存轻量元数据：题号、方法编号/标题、提交编号与时间。
+      // 代码、完整对比正文、API Key 等字段一律不进入学习日志。
+      if (typeof raw.id !== 'string' || !/^[\w-]{1,80}$/.test(raw.id)) return null;
+      if (!Number.isSafeInteger(raw.methodIndex) || raw.methodIndex < 1) return null;
+      const title = typeof raw.methodTitle === 'string' ? raw.methodTitle.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
+      const submissionId = typeof raw.submissionId === 'string' ? raw.submissionId.trim().replace(/[^\w-]/g, '') : '';
+      return {
+        t: raw.t, k: raw.k, id: raw.id, methodIndex: raw.methodIndex,
+        methodTitle: str(title, MAX_AI_METHOD_TITLE), submissionId: str(submissionId, 200)
+      };
+    }
     const out = { t: raw.t, k: raw.k };
     for (const [key, value] of Object.entries(raw)) {
       if (key === 't' || key === 'k') continue;
+      if (/^(?:api[-_]?key|key|secret|token|access[-_]?token|authorization)$/i.test(key)) continue;
       if (typeof value === 'string') out[key] = str(value, 200);
       else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value;
       else if (typeof value === 'boolean') out[key] = value;
@@ -106,11 +122,12 @@
     const runStats = { ok: 0, ce: 0, tle: 0, re: 0, error: 0 };
     const templateCounts = {};
     const days = new Set();
-    let firstT = null, lastT = null, mockStarts = 0, mockEnds = 0, mockAborts = 0, planChecks = 0, planUnchecks = 0;
+    let firstT = null, lastT = null, mockStarts = 0, mockEnds = 0, mockAborts = 0, planChecks = 0, planUnchecks = 0, aiCompares = 0;
     const getP = id => {
       if (!perProblem.has(id)) perProblem.set(id, {
         id, opens: 0, codeStarts: 0, runs: 0, submits: 0, acs: 0, refs: 0,
-        verdicts: {}, templates: [], firstOpen: null, firstCode: null, firstRun: null,
+        verdicts: {}, templates: [], aiCompareCount: 0, lastAiCompare: null,
+        firstOpen: null, firstCode: null, firstRun: null,
         firstSubmit: null, firstAc: null, firstRef: null, lastT: null
       });
       return perProblem.get(id);
@@ -144,6 +161,22 @@
           break;
         }
         case 'ref': if (p) { p.refs++; if (p.firstRef === null) p.firstRef = ev.t; } break;
+        case 'ai_compare': {
+          if (!Number.isSafeInteger(ev.methodIndex) || ev.methodIndex < 1) break;
+          aiCompares++;
+          if (p) {
+            p.aiCompareCount++;
+            if (!p.lastAiCompare || ev.t >= p.lastAiCompare.t) {
+              p.lastAiCompare = {
+                methodIndex: ev.methodIndex,
+                methodTitle: typeof ev.methodTitle === 'string' ? ev.methodTitle : '',
+                submissionId: typeof ev.submissionId === 'string' ? ev.submissionId : '',
+                t: ev.t
+              };
+            }
+          }
+          break;
+        }
         case 'template': {
           const name = typeof ev.name === 'string' && ev.name ? ev.name : '未知模板';
           templateCounts[name] = (templateCounts[name] || 0) + 1;
@@ -158,7 +191,7 @@
     }
     return {
       total: list.length, perProblem, kindCounts, verdicts, runStats, templateCounts,
-      days: [...days].sort(), firstT, lastT, mockStarts, mockEnds, mockAborts, planChecks, planUnchecks
+      days: [...days].sort(), firstT, lastT, mockStarts, mockEnds, mockAborts, planChecks, planUnchecks, aiCompares
     };
   }
 
@@ -177,7 +210,7 @@
       const totalAttempts = num(st.total_attempts != null ? st.total_attempts : st.attempts);
       const per = agg.perProblem.get(id) || null;
       if (!per && !totalAttempts && !st.verdict) continue;
-      const x = per || { opens: 0, codeStarts: 0, runs: 0, submits: 0, acs: 0, refs: 0, verdicts: {}, templates: [], firstOpen: null, firstRun: null, firstSubmit: null, firstAc: null, firstRef: null, lastT: null };
+      const x = per || { opens: 0, codeStarts: 0, runs: 0, submits: 0, acs: 0, refs: 0, verdicts: {}, templates: [], aiCompareCount: 0, lastAiCompare: null, firstOpen: null, firstRun: null, firstSubmit: null, firstAc: null, firstRef: null, lastT: null };
       const firstToAcMin = (x.firstOpen !== null && x.firstAc !== null && x.firstAc >= x.firstOpen) ? Math.round((x.firstAc - x.firstOpen) / 60000) : null;
       rows.push({
         id: p.id, title: p.title, set: p.set || '', difficulty: p.difficulty || '', tags: p.tags || [],
@@ -186,6 +219,7 @@
         lastTime: Number.isFinite(st.last_time) ? st.last_time : null,
         opens: x.opens, codeStarts: x.codeStarts, runs: x.runs, submits: x.submits, acs: x.acs,
         verdicts: x.verdicts, refs: x.refs, templates: x.templates,
+        aiCompareCount: x.aiCompareCount || 0, lastAiCompare: x.lastAiCompare || null,
         firstOpen: x.firstOpen, firstRun: x.firstRun, firstSubmit: x.firstSubmit, firstAc: x.firstAc, firstRef: x.firstRef,
         firstToAcMin,
         refBeforeAc: x.firstRef !== null && x.submits > 0 && (x.firstAc === null || x.firstRef <= x.firstAc),
@@ -241,6 +275,8 @@
       out.push('自测记录：共 ' + (agg.kindCounts.run || 0) + ' 次（正常 ' + runs.ok + '，编译错误 ' + runs.ce + '，超时 ' + runs.tle + '，异常退出 ' + runs.re + '，运行失败 ' + runs.error + '）。');
       const refCount = agg.kindCounts.ref || 0;
       if (refCount) out.push('查看题解共 ' + refCount + ' 次，分布在 ' + [...agg.perProblem.values()].filter(p => p.refs > 0).length + ' 道题。');
+      const aiCompareCount = agg.aiCompares || 0;
+      if (aiCompareCount) out.push('AI 题解对比共 ' + aiCompareCount + ' 次，覆盖 ' + [...agg.perProblem.values()].filter(p => p.aiCompareCount > 0).length + ' 道题；建议对照参考思路后合上实现独立重写。');
       const tech = Object.entries(agg.templateCounts).sort((a, b) => b[1] - a[1]);
       if (tech.length) out.push('插入模板：' + tech.slice(0, 6).map(([n, c]) => n + '×' + c).join('、') + (tech.length > 6 ? ' 等 ' + tech.length + ' 种' : '') + '。');
     }
@@ -339,7 +375,7 @@
     const buckets = [];
     for (let i = -13; i <= 0; i++) {
       const key = dateKey(addLocalDays(today, i));
-      buckets.push({ key, date: key, events: 0, submits: 0, ac: 0, runs: 0, refs: 0, templates: 0, planChecks: 0, focusMin: 0, mockEnds: 0, acProblems: new Set() });
+      buckets.push({ key, date: key, events: 0, submits: 0, ac: 0, runs: 0, refs: 0, templates: 0, aiCompares: 0, planChecks: 0, focusMin: 0, mockEnds: 0, acProblems: new Set() });
     }
     const byKey = new Map(buckets.map(b => [b.key, b]));
     for (const ev of validEventList(events)) {
@@ -352,6 +388,7 @@
       } else if (ev.k === 'run') b.runs++;
       else if (ev.k === 'ref') b.refs++;
       else if (ev.k === 'template') b.templates++;
+      else if (ev.k === 'ai_compare') b.aiCompares++;
       else if (ev.k === 'plan' && ev.done !== false) b.planChecks++;
       else if (ev.k === 'focus') { const m = Number(ev.minutes); if (Number.isFinite(m)) b.focusMin += Math.max(0, Math.min(240, Math.round(m))); }
       else if (ev.k === 'mock_end') b.mockEnds++;
@@ -364,6 +401,7 @@
       runs: list.reduce((s, d) => s + d.runs, 0),
       refs: list.reduce((s, d) => s + d.refs, 0),
       templates: list.reduce((s, d) => s + d.templates, 0),
+      aiCompares: list.reduce((s, d) => s + d.aiCompares, 0),
       planChecks: list.reduce((s, d) => s + d.planChecks, 0),
       focusMin: list.reduce((s, d) => s + d.focusMin, 0),
       mockEnds: list.reduce((s, d) => s + d.mockEnds, 0),
@@ -377,7 +415,7 @@
       // 在西半球时区会整体回退一天。这里直接用算好的 key。
       from: buckets[7].key, to: buckets[13].key, ...cur, prev,
       streak: streakDays(events, now),
-      days: curRaw.map(d => ({ date: d.date, events: d.events, submits: d.submits, ac: d.ac, runs: d.runs, refs: d.refs, templates: d.templates, planChecks: d.planChecks, focusMin: d.focusMin }))
+      days: curRaw.map(d => ({ date: d.date, events: d.events, submits: d.submits, ac: d.ac, runs: d.runs, refs: d.refs, templates: d.templates, aiCompares: d.aiCompares, planChecks: d.planChecks, focusMin: d.focusMin }))
     };
   }
   function deltaText(cur, prev) {
@@ -424,9 +462,27 @@
     return { start: dateKey(start), end: dateKey(endTs), today: dateKey(today), weeks: grid, activeDays, totalEvents, maxCount };
   }
 
+  // AI 题解对比的按题轻量汇总（只含题目、匹配方法、提交编号与时间）
+  function aiCompareSummary(agg, problems) {
+    const titles = new Map((Array.isArray(problems) ? problems : []).map(p => [p.id, p.title]));
+    const list = [];
+    for (const p of (agg && agg.perProblem ? agg.perProblem.values() : [])) {
+      if (!p || !p.aiCompareCount) continue;
+      list.push({
+        id: p.id, title: titles.get(p.id) || '', count: p.aiCompareCount,
+        lastAiCompare: p.lastAiCompare ? { ...p.lastAiCompare } : null
+      });
+    }
+    list.sort((a, b) => num(b.lastAiCompare && b.lastAiCompare.t) - num(a.lastAiCompare && a.lastAiCompare.t) ||
+      String(a.id).localeCompare(String(b.id), 'zh-CN'));
+    const total = (agg && agg.aiCompares) || (agg && agg.kindCounts && agg.kindCounts.ai_compare) || 0;
+    return { total, problemCount: list.length, problems: list };
+  }
+
   // 供页面和导出复用的完整数据模型
   function buildModel(data) {
-    const events = Array.isArray(data.events) ? data.events : [];
+    // 重新清洗一次：外部传入的旧数据/损坏事件不应把未知类型或多余字段带进报告。
+    const events = (Array.isArray(data.events) ? data.events : []).map(sanitizeEvent).filter(Boolean);
     const problems = Array.isArray(data.problems) ? data.problems : [];
     const status = data.status || {};
     const { rows, agg } = problemRows(events, problems, status);
@@ -439,7 +495,7 @@
       r.mistakeReflection = { approach: '', complexity: '', blocker: '', signal: '', ...(m.reflection || {}) };
     }
     const mistakeInfo = mistakeSummary(mistakes);
-    const now = data.exportedAt || Date.now();
+    const now = Number.isFinite(data.now) ? data.now : (data.exportedAt || Date.now());
     const week = weekSummary(events, now);
     const heatmap = activityHeatmap(events, now, 12);
     const signalsList = signals(rows, agg, problems, mistakeInfo);
@@ -448,14 +504,16 @@
     const pending = rows.filter(r => !r.solved && r.totalAttempts > 0).length;
     const mockHistory = Array.isArray(data.mockHistory) ? data.mockHistory : [];
     const planSummary = Array.isArray(data.planSummary) ? data.planSummary : [];
+    const aiCompare = aiCompareSummary(agg, problems);
     return {
-      events, problems, status, rows, agg, tags, signals: signalsList,
+      events, problems, status, rows, agg, tags, signals: signalsList, aiCompare,
       mistakes, mistakeSummary: mistakeInfo, week, heatmap,
       overview: {
         totalProblems, solved, solvedPct: totalProblems ? Math.round(solved / totalProblems * 100) : 0,
         pending, logDays: agg.days.length, logFirst: agg.firstT, logLast: agg.lastT,
         submitCount: agg.kindCounts.submit || 0, runCount: agg.kindCounts.run || 0,
         refCount: agg.kindCounts.ref || 0, templateCount: agg.kindCounts.template || 0,
+        aiCompareCount: agg.aiCompares || 0,
         planCheckCount: agg.planChecks || 0, mockHistoryCount: mockHistory.length,
         streakDays: week.streak, mistakeCount: mistakeInfo.tagged, mistakeNoteCount: mistakeInfo.noteCount,
         weekEvents: week.events, weekSubmits: week.submits, weekAc: week.ac, focusMinutes: week.focusMin
@@ -563,8 +621,9 @@
   function buildMarkdown(data, options = {}) {
     const mode = (options.mode || data.reportMode) === 'compact' ? 'compact' : 'full';
     const compact = mode === 'compact';
-    const model = buildModel(data);
+    const model = options.model || buildModel(data);
     const agg = model.agg, ov = model.overview;
+    const aiCompare = model.aiCompare || aiCompareSummary(agg, model.problems);
     const histories = data.histories && typeof data.histories === 'object' ? data.histories : {};
     const skills = normalizeSkillReport(data.skillMap);
     const acw = normalizeAcwReport(data.acwProgress);
@@ -589,11 +648,12 @@
     lines.push('- 真题进度：已通过 **' + ov.solved + ' / ' + ov.totalProblems + '**（' + ov.solvedPct + '%）；提交过但尚未通过：**' + ov.pending + '** 题。');
     lines.push('- 过程日志：共 **' + agg.total + '** 条，覆盖 **' + ov.logDays + '** 个自然日、' + agg.perProblem.size + ' 道题。');
     lines.push('- 日志内提交：**' + ov.submitCount + '** 次，判定分布 ' + fmtVerdicts(agg.verdicts) + '。');
-    lines.push('- 最近 7 天（' + model.week.from + ' ~ ' + model.week.to + '）：有记录 **' + model.week.activeDays + '** 天，事件 ' + model.week.events + ' 条，提交 ' + model.week.submits + ' 次（AC ' + model.week.ac + ' 次，涉及 ' + model.week.acProblems + ' 道题），自测 ' + model.week.runs + ' 次，看题解 ' + model.week.refs + ' 次，计划打卡 ' + model.week.planChecks + ' 次；较前 7 天事件数' + deltaText(model.week.events, model.week.prev.events) + '。连续学习 **' + model.week.streak + '** 天。');
+    lines.push('- 最近 7 天（' + model.week.from + ' ~ ' + model.week.to + '）：有记录 **' + model.week.activeDays + '** 天，事件 ' + model.week.events + ' 条，提交 ' + model.week.submits + ' 次（AC ' + model.week.ac + ' 次，涉及 ' + model.week.acProblems + ' 道题），自测 ' + model.week.runs + ' 次，看题解 ' + model.week.refs + ' 次，AI 对比 ' + (model.week.aiCompares || 0) + ' 次，计划打卡 ' + model.week.planChecks + ' 次；较前 7 天事件数' + deltaText(model.week.events, model.week.prev.events) + '。连续学习 **' + model.week.streak + '** 天。');
     lines.push('- 专注学习：今日 **' + focus.today + '** 分钟（' + focus.todayCount + ' 次），近 7 天 **' + focus.week + '** 分钟，累计 **' + focus.total + '** 分钟（' + focus.sessions + ' 次）；每日专注目标：' + (focusGoal ? focusGoal + ' 分钟' : '未设置') + '。');
     lines.push('- 错因自我标记：**' + model.mistakeSummary.tagged + '** 题有标签，' + model.mistakeSummary.noteCount + ' 题有复盘备注' + (model.mistakeSummary.counts.length ? '；最高频：' + model.mistakeSummary.counts.slice(0, 5).map(c => c.tag + '×' + c.count).join('、') : '') + '。');
     lines.push('- 日志内自测：**' + ov.runCount + '** 次（正常 ' + agg.runStats.ok + ' / 编译错误 ' + agg.runStats.ce + ' / 超时 ' + agg.runStats.tle + ' / 异常退出 ' + agg.runStats.re + ' / 运行失败 ' + agg.runStats.error + '）。');
     lines.push('- 查看题解：**' + ov.refCount + '** 次；插入模板：**' + ov.templateCount + '** 次' + (Object.keys(agg.templateCounts).length ? '（' + Object.entries(agg.templateCounts).sort((a, b) => b[1] - a[1]).map(([n, c]) => n + '×' + c).join('、') + '）' : '') + '。');
+    lines.push('- AI 题解对比：**' + aiCompare.total + '** 次，覆盖 **' + aiCompare.problemCount + '** 道题；仅记录题目、匹配方法、提交编号与时间等轻量元数据，不含代码或完整对比正文。');
     lines.push('- 计划打卡：日志内完成 ' + agg.planChecks + ' 次、取消 ' + agg.planUnchecks + ' 次；当前路线进度：' + planLine(model.planSummary) + (model.activePlan ? '（当前路线 ' + model.activePlan + '）' : '') + '。');
     lines.push('- 模考：本机历史 ' + model.mockHistory.length + ' 场；日志内开始 ' + agg.mockStarts + ' 次、交卷 ' + agg.mockEnds + ' 次、放弃 ' + agg.mockAborts + ' 次。');
     if (model.mockHistory.length) {
@@ -659,11 +719,28 @@
     }
     lines.push('');
 
-    lines.push('## 七、过程信号（脚本汇总，不是 AI 结论）', '');
+    lines.push('## 七、AI 题解对比', '');
+    lines.push('- AI 题解对比：共 **' + aiCompare.total + '** 次，覆盖 **' + aiCompare.problemCount + '** 道题；仅记录题目、匹配方法、提交编号与时间等轻量元数据，不含代码或完整对比正文。');
+    if (compact) {
+      lines.push('', '_精简模式仅保留 AI 题解对比计数，不列按题明细；完整版与原始 JSON 提供按题轻量记录。_');
+    } else if (!aiCompare.problems.length) {
+      lines.push('', '_暂无 AI 题解对比记录。_');
+    } else {
+      lines.push('', '| 题目 | 匹配方法 | 提交编号 | 对比次数 | 最近对比时间 |', '| --- | --- | --- | --- | --- |');
+      for (const p of aiCompare.problems) {
+        const last = p.lastAiCompare || {};
+        const method = (last.methodIndex ? '#' + last.methodIndex + ' ' : '') + (last.methodTitle || '—');
+        lines.push('| ' + [String(p.id) + (p.title ? ' ' + p.title : ''), method, last.submissionId || '—', p.count,
+          last.t ? fmtTime(last.t) : '—'].map(mdCell).join(' | ') + ' |');
+      }
+    }
+    lines.push('');
+
+    lines.push('## 八、过程信号（脚本汇总，不是 AI 结论）', '');
     for (const s of model.signals) lines.push('- ' + s);
     lines.push('');
 
-    lines.push('## 八、最近未通过提交与代码' + (includeCode ? '' : '（未包含代码）'), '');
+    lines.push('## 九、最近未通过提交与代码' + (includeCode ? '' : '（未包含代码）'), '');
     if (compact) lines.push('_精简模式不包含最近未通过提交的代码；如需从代码层面分析，请在完整版报告中勾选「包含最近未通过代码」。_');
     else {
       const codeBlocks = [];
@@ -689,22 +766,27 @@
     const keyKinds = new Set(['submit', 'ref', 'plan', 'focus', 'mock_start', 'mock_end', 'mock_abort']);
     const planNames = new Map(model.planSummary.map(p => [p.id, p.name]));
     let shown;
-    if (compact) { const keyEvents = model.events.filter(ev => keyKinds.has(ev.k)); shown = (keyEvents.length ? keyEvents : model.events).slice(-maxEvents); }
+    if (compact) {
+      // 精简模式对 AI 对比只保留计数；时间线也不再展示其匹配方法等明细。
+      const nonAi = model.events.filter(ev => ev.k !== 'ai_compare');
+      const keyEvents = nonAi.filter(ev => keyKinds.has(ev.k));
+      shown = (keyEvents.length ? keyEvents : nonAi).slice(-maxEvents);
+    }
     else shown = model.events.slice(-maxEvents);
-    lines.push('## 九、学习过程时间线（' + (compact ? '最近 ' + shown.length + ' 条关键事件' : '最近 ' + shown.length + ' 条，按时间先后') + '）', '');
-    if (!shown.length) lines.push('_暂无日志事件。_');
+    lines.push('## 十、学习过程时间线（' + (compact ? '最近 ' + shown.length + ' 条关键事件' : '最近 ' + shown.length + ' 条，按时间先后') + '）', '');
+    if (!shown.length) lines.push(compact && model.events.length ? '_精简模式仅保留 AI 题解对比计数，没有其他关键事件可列。_' : '_暂无日志事件。_');
     else {
       lines.push('| 时间 | 事件 | 详情 |', '| --- | --- | --- |');
       for (const ev of shown) lines.push('| ' + fmtTime(ev.t) + ' | ' + KINDS[ev.k].label + ' | ' + mdCell(eventDetail(ev, titles, planNames)) + ' |');
     }
     lines.push('');
 
-    lines.push('## 十、建议向 AI 提问', '');
+    lines.push('## 十一、建议向 AI 提问', '');
     for (const q of REPORT_QUESTIONS) lines.push('- ' + q);
     lines.push('');
-    lines.push('## 十一、使用提示', '');
+    lines.push('## 十二、使用提示', '');
     lines.push('- 本报告由本机生成，可直接粘贴或上传给任意外部 AI；应用内不再包含内嵌 AI，也不需要在这里填写任何 API Key。');
-    lines.push('- 完整版包含学习概况、能力地图、AcWing 本地进度、错题复盘、逐题证据、过程信号与最近 ' + MAX_REPORT_EVENTS + ' 条事件；精简版适合上下文较小的模型，快速给出下一步建议。');
+    lines.push('- 完整版包含学习概况、能力地图、AcWing 本地进度、错题复盘、逐题证据、AI 题解对比、过程信号与最近 ' + MAX_REPORT_EVENTS + ' 条事件；精简版适合上下文较小的模型，快速给出下一步建议。');
     lines.push('- 如果只需要更原始的数据交给程序处理，请导出「原始数据 (.json)」。');
     lines.push('- 日志只保存在本机浏览器；清空日志不会删除判题服务里的提交记录（提交历史仍可在各题「提交记录」查看）。');
     lines.push('');
@@ -732,6 +814,7 @@
         return s;
       }
       case 'ref': return where + ' 查看题解' + (ev.mode === 'review' ? '（复盘）' : '');
+      case 'ai_compare': return where + ' AI 题解对比 · 方法 #' + (ev.methodIndex != null ? ev.methodIndex : '—') + (ev.methodTitle ? '「' + ev.methodTitle + '」' : '');
       case 'template': return where + ' 插入模板「' + (ev.name || '未知') + '」';
       case 'plan': return (planNames && planNames.get(ev.plan) ? planNames.get(ev.plan) : (ev.plan || '学习计划')) + ' · ' + (ev.code || '—') + (ev.done === false ? ' 取消打卡' : ' 打卡完成');
       case 'focus': {
@@ -771,13 +854,13 @@
     return out;
   }
 
-  function buildJson(data) {
+  function buildJson(data, options = {}) {
     const mode = (data.reportMode === 'compact') ? 'compact' : 'full';
-    const model = buildModel(data);
+    const model = options.model || buildModel(data);
     const includeCode = mode === 'full' && model.includeCode === true;
     const histories = stripHistoryCode(data.histories || {}, includeCode);
     return {
-      app: 'ecnu-oj', kind: 'study-report', version: 3, reportMode: mode, exportedAt: new Date(model.exportedAt).toISOString(), appVersion: model.appVersion,
+      app: 'ecnu-oj', kind: 'study-report', version: REPORT_VERSION, reportMode: mode, exportedAt: new Date(model.exportedAt).toISOString(), appVersion: model.appVersion,
       privacyNote: '本文件由本机浏览器学习日志、判题记录与本地打卡生成，包含个人学习数据' + (includeCode ? '及每题最近一次未通过提交的代码片段（每题最多 ' + MAX_CODE_CHARS + ' 字符）' : '，未包含代码') + '，请谨慎分享。',
       reportPrompt: REPORT_PROMPT,
       reportQuestions: REPORT_QUESTIONS,
@@ -789,6 +872,7 @@
       problems: model.rows,
       events: model.events,
       weekSummary: model.week,
+      aiCompare: model.aiCompare || aiCompareSummary(model.agg, model.problems),
       mistakeSummary: model.mistakeSummary,
       mistakes: model.mistakes,
       planSummary: model.planSummary,
@@ -804,9 +888,10 @@
     return '<div class="wb-jstat"><b>' + esc(value) + '</b><span>' + esc(label) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>';
   }
 
-  function renderPage(data) {
-    const model = buildModel(data);
+  function renderPage(data, options = {}) {
+    const model = options.model || buildModel(data);
     const ov = model.overview, agg = model.agg;
+    const aiCompare = model.aiCompare || aiCompareSummary(agg, model.problems);
     const filter = data.filter || 'all';
     const includeCode = data.includeCode !== false;
     const planNames = new Map(model.planSummary.map(p => [p.id, p.name]));
@@ -817,12 +902,12 @@
       '<p>本地生成，复制或下载后粘贴给外部 AI；应用内无 AI、无需 API Key。</p></div></div>';
 
     html += '<section class="wb-card wb-report-composer" id="wb-report-card"><div class="wb-card-head"><h2>给 AI 的学习报告</h2><span class="np-pill">本地生成 · 无内嵌 AI</span></div>' +
-      '<div class="wb-report-grid"><div class="wb-report-main"><p class="wb-muted">选模式后复制给外部 AI，或下载文件。报告包含学习概况、能力地图、AcWing 本地进度、错题与四问复盘和过程记录，数据只在本机生成。</p>' +
+      '<div class="wb-report-grid"><div class="wb-report-main"><p class="wb-muted">选模式后复制给外部 AI，或下载文件。报告包含学习概况、能力地图、AcWing 本地进度、错题与四问复盘、AI 题解对比（当前 ' + aiCompare.total + ' 次）和过程记录，数据只在本机生成。</p>' +
       '<div class="wb-report-options"><div class="wb-report-mode" role="group" aria-label="报告模式">' +
       '<button type="button" class="wb-report-mode-btn' + (!compact ? ' is-active' : '') + '" data-mode="full" aria-pressed="' + (!compact) + '" onclick="wbJournalSetReportMode(this.dataset.mode)">完整报告</button>' +
       '<button type="button" class="wb-report-mode-btn' + (compact ? ' is-active' : '') + '" data-mode="compact" aria-pressed="' + compact + '" onclick="wbJournalSetReportMode(this.dataset.mode)">精简速诊</button></div>' +
       '<label class="wb-checkline wb-report-code-toggle"><input type="checkbox" id="journal-include-code" ' + (includeCodeActive ? 'checked ' : '') + (compact ? 'disabled ' : '') + 'onchange="wbJournalSetIncludeCode(this.checked)"><span>包含最近未通过代码<small>（每题最多 ' + MAX_CODE_CHARS + ' 字符；精简版不含代码）</small></span></label></div>' +
-      '<div class="wb-report-includes">包含：学习概况 · 能力地图 · AcWing 进度 · 错题复盘 · ' + (compact ? '关键过程事件（不含代码）' : '按题证据 · 过程记录 · 可选代码') + '</div>' +
+      '<div class="wb-report-includes">包含：学习概况 · 能力地图 · AcWing 进度 · 错题复盘 · AI 题解对比 · ' + (compact ? '关键过程事件（不含代码）' : '按题证据 · 过程记录 · 可选代码') + '</div>' +
       '<div class="wb-muted wb-report-privacy">报告不自动上传；分享前请确认是否包含学习数据' + (includeCodeActive ? '与最近未通过代码' : '') + '。</div></div>' +
       '<div class="wb-report-actions"><button type="button" class="primary wb-report-copy" onclick="wbJournalCopy()">复制给 AI</button>' +
       '<div class="wb-report-secondary"><button type="button" class="tchip" onclick="wbJournalExport(\'md\')">下载 .md</button>' +
@@ -830,7 +915,7 @@
       '<button type="button" class="tchip danger" onclick="wbJournalClear()"' + (agg.total ? '' : ' disabled') + '>清空日志</button></div></details></div>' +
       '<div class="wb-journal-status wb-muted" id="journal-status" role="status" aria-live="polite">还没有生成。复制或下载时会按当前模式和选项生成报告。</div></div></div></section>';
 
-    html += '<details class="wb-report-details" id="wb-report-details"><summary><span class="wb-report-details-title">详细记录与完整档案</span><span class="wb-report-details-sub">最近 7 天 ' + model.week.events + ' 条 · 累计 ' + agg.total + ' 条 · 周报 / 热力图 / 按题证据 / 时间线 / 备份</span></summary><div class="wb-report-details-body">';
+    html += '<details class="wb-report-details" id="wb-report-details"><summary><span class="wb-report-details-title">详细记录与完整档案</span><span class="wb-report-details-sub">最近 7 天 ' + model.week.events + ' 条 · 累计 ' + agg.total + ' 条 · 周报 / 热力图 / 按题证据 / AI 对比 / 时间线 / 备份</span></summary><div class="wb-report-details-body">';
     if (data.archiveHtml) html += data.archiveHtml;
     // 最近 7 天小结 + 连续学习天数
     const wk = model.week;
@@ -841,7 +926,7 @@
       '<div class="wb-week-layout"><div class="wb-week-bars" aria-label="最近 7 天每日事件数">' + weekBars + '</div>' +
       '<div class="wb-week-facts"><div><b>' + wk.submits + '</b><span>提交（AC ' + wk.ac + ' 次，' + wk.acProblems + ' 题）</span></div>' +
       '<div><b>' + wk.runs + '</b><span>自测</span></div><div><b>' + wk.refs + '</b><span>看题解</span></div>' +
-      '<div><b>' + wk.templates + '</b><span>插模板</span></div><div><b>' + wk.planChecks + '</b><span>计划打卡</span></div>' +
+      '<div><b>' + wk.templates + '</b><span>插模板</span></div><div><b>' + (wk.aiCompares || 0) + '</b><span>AI 对比</span></div><div><b>' + wk.planChecks + '</b><span>计划打卡</span></div>' +
       (wk.focusMin > 0 ? '<div><b>' + wk.focusMin + '</b><span>专注（分钟）</span></div>' : '') + '</div></div>' +
       '<div class="wb-muted" style="margin-top:8px">对比窗口：' + esc(wk.prev.activeDays) + ' 天有记录、' + wk.prev.events + ' 条事件、' + wk.prev.submits + ' 次提交。连续学习天数按有日志的自然日计算；今天还没记录时从昨天往前算。</div></section>';
 
@@ -863,6 +948,7 @@
       pageStat('日志内提交', ov.submitCount, verdictSummary) +
       pageStat('日志内自测', ov.runCount, '正常 ' + agg.runStats.ok + ' · CE ' + agg.runStats.ce + ' · TLE ' + agg.runStats.tle + ' · RE ' + agg.runStats.re) +
       pageStat('看题解 / 插模板', ov.refCount + ' / ' + ov.templateCount, Object.keys(agg.templateCounts).length ? '用过 ' + Object.keys(agg.templateCounts).length + ' 种模板' : '') +
+      pageStat('AI 题解对比', aiCompare.total, aiCompare.total ? '覆盖 ' + aiCompare.problemCount + ' 道题' : '暂无记录') +
       pageStat('计划打卡', agg.planChecks, planLine(model.planSummary)) +
       pageStat('模考记录', model.mockHistory.length, '日志内开考 ' + agg.mockStarts + ' 次') +
       pageStat('错因标记', model.mistakeSummary.tagged + ' 题', model.mistakeSummary.noteCount + ' 条复盘备注') +
@@ -885,7 +971,18 @@
     } else rowsHtml = '<div class="wb-empty-line">还没有做题记录。去「题库」打开一道题，日志就会开始记录。</div>';
     const evidence = '<section class="wb-card" id="wb-evidence"><div class="wb-card-head"><h2>按题证据</h2><span class="wb-muted">' + model.rows.length + ' 道题有记录</span></div>' + rowsHtml + '</section>';
 
-    html += weekCard + heatmapCard + evidence;
+    const aiCompareRows = aiCompare.problems.map(p => {
+      const last = p.lastAiCompare || {};
+      const method = (last.methodIndex ? '#' + last.methodIndex + ' ' : '') + (last.methodTitle || '—');
+      return '<tr><td>' + esc(p.id) + '</td><td><b>' + esc(p.title || '—') + '</b></td><td>' + esc(method) + '</td><td>' + p.count + '</td><td>' + esc(last.submissionId || '—') + '</td><td>' + esc(last.t ? fmtTime(last.t) : '—') + '</td></tr>';
+    }).join('');
+    const aiCompareCard = '<section class="wb-card" id="wb-ai-compare"><div class="wb-card-head"><h2>AI 题解对比</h2><span class="wb-muted">' + aiCompare.total + ' 次 · ' + aiCompare.problemCount + ' 道题</span></div>' +
+      (aiCompare.problems.length
+        ? '<div class="wb-table-scroll"><table class="wb-plan-table wb-journal-table"><thead><tr><th>题号</th><th>题目</th><th>匹配方法</th><th>次数</th><th>最近提交</th><th>最近对比</th></tr></thead><tbody>' + aiCompareRows + '</tbody></table></div>'
+        : '<div class="wb-empty-line">还没有 AI 题解对比记录。在题目通过后使用「匹配思路」并成功写入笔记，这里会记录题目、匹配方法、提交编号与时间。</div>') +
+      '<div class="wb-muted" style="margin-top:8px">只记录题目、匹配方法、提交编号与时间等轻量元数据，不保存代码或完整对比正文。</div></section>';
+
+    html += weekCard + heatmapCard + evidence + aiCompareCard;
     html += '<div class="wb-journal-grid"><div class="wb-home-col">' + stats + '</div><div class="wb-home-col">' + sigHtml + '</div></div>';
 
     // 时间线
@@ -907,9 +1004,9 @@
   }
 
   const api = {
-    LOG_KEY, MAX_EVENTS, MAX_REPORT_EVENTS, KINDS, FILTERS, REPORT_PROMPT, REPORT_QUESTIONS,
+    LOG_KEY, MAX_EVENTS, MAX_REPORT_EVENTS, REPORT_VERSION, MAX_AI_METHOD_TITLE, KINDS, LOG_KINDS: Object.keys(KINDS), FILTERS, REPORT_PROMPT, REPORT_QUESTIONS,
     normalizeSkillReport, normalizeAcwReport, focusReport,
-    read, add, clear, aggregate, problemRows, tagRows, signals, buildModel,
+    read, add, clear, aggregate, problemRows, tagRows, signals, buildModel, aiCompareSummary,
     weekSummary, streakDays, mistakeSummary, normalizeMistakes, deltaText, activityHeatmap,
     buildMarkdown, buildJson, renderPage, fmtTime, eventDetail, latestFailed, stripHistoryCode
   };

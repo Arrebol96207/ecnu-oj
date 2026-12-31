@@ -118,6 +118,122 @@ check('补全候选：前缀匹配、片段优先、去重与上限', () => {
   assert(cc.collectCandidates('', { manual: true, limit: 3 }).length === 3);
 });
 
+check('补全增强：子串召回、成员建议与高频片段', () => {
+  assert.deepEqual(cc.collectCandidates('bound').map(c => c.label), ['lower_bound', 'upper_bound']);
+  const maps = cc.collectCandidates('map');
+  assert.equal(maps[0].label, 'map');
+  assert(maps.some(c => c.label === 'unordered_map'));
+  assert.equal(cc.memberAccess('vector<int> v;\nv.', 'vector<int> v;\nv.'.length), '.');
+  assert.equal(cc.memberAccess('node->', 'node->'.length), '->');
+  assert.equal(cc.memberAccess('value', 5), '');
+  const members = cc.collectCandidates('', { member: true });
+  assert.equal(members[0].label, 'size');
+  assert(members.every(c => c.kind === 'member'));
+  assert(cc.collectCandidates('push', { member: true }).some(c => c.label === 'push_back'));
+  assert(cc.collectCandidates('push_back', { member: true })[0].label === 'push_back');
+  assert(cc.collectCandidates('pqmin')[0].label === 'pqmin');
+  assert(cc.collectCandidates('vector2d').some(c => c.label === 'vector2d'));
+  assert(cc.collectCandidates('setprec').some(c => c.label === 'setprec'));
+  const main = cc.collectCandidates('main')[0];
+  assert.equal(main.label, 'main');
+  assert.equal(main.kind, 'snippet');
+  assert(main.insertText.includes('\n    \n    return 0;\n'));
+});
+
+check('当前代码符号：变量、参数、函数、宏与自定义类型', () => {
+  const source = [
+    '#include <bits/stdc++.h>',
+    '#define MAXN 100005',
+    'struct Node { int l, r; };',
+    'int a[MAXN], b;',
+    'long long ans = 0;',
+    'int solve(int n, const vector<int>& arr, long long limit = 1e18) {',
+    '    for (int i = 0, j = 0; i < n; ++i) { int x = arr[i], y = 1; }',
+    '    // int fake = 1;',
+    '    string s = "int notvar";',
+    '    return n;',
+    '}',
+    'int main(){ int n = 3; sort(vec.begin(), vec.end()); return 0; }'
+  ].join('\n');
+  const symbols = cc.collectSymbols(source);
+  const by = label => symbols.find(item => item.label === label);
+  assert.equal(by('ans').kind, 'variable');
+  assert.match(by('ans').detail, /long long/);
+  assert.equal(by('MAXN').detail, '宏');
+  assert.equal(by('Node').kind, 'type');
+  assert.equal(by('solve').kind, 'function');
+  assert.match(by('limit').detail, /参数 · long long/);
+  assert(Array.isArray(symbols) && symbols.some(item => item.label === 'i') && symbols.some(item => item.label === 'j'));
+  assert(symbols.some(item => item.label === 'x') && symbols.some(item => item.label === 'y'));
+  assert(!symbols.some(item => item.label === 'fake' || item.label === 'notvar'));
+  const functions = cc.collectFunctions(source);
+  assert.deepEqual(functions.get('solve').params.map(item => item.name), ['n', 'arr', 'limit']);
+  assert.equal(functions.get('solve').params[2].optional, true);
+  assert.equal(functions.get('main').params.length, 0);
+  const candidates = cc.collectCandidates('an', { symbols });
+  assert(candidates.some(item => item.label === 'ans' && item.kind === 'variable' && item.local));
+  assert(cc.collectCandidates('sol', { symbols })[0].kind === 'function');
+});
+
+check('函数调用参数提示：内置、成员、局部函数、嵌套与变参', () => {
+  const context = (text, caret = text.length) => cc.parameterContext(text, caret);
+  const sort = context('sort(a, ');
+  assert.equal(sort.name, 'sort');
+  assert.equal(sort.index, 1);
+  assert.equal(sort.active, 1);
+  assert.equal(sort.params[1].name, 'last');
+  assert.equal(context('v.push_back(').name, 'push_back');
+  const source = 'int solve(int n, const vector<int>& arr, long long limit = 1e18) { return n; } int main(){ solve(1, ';
+  const local = context(source);
+  assert.equal(local.name, 'solve');
+  assert.equal(local.index, 1);
+  assert.equal(local.params[1].name, 'arr');
+  assert.equal(local.params[2].optional, true);
+  assert.equal(local.line, 1);
+  const nested = context('sort(foo(1, 2), ');
+  assert.equal(nested.name, 'sort');
+  assert.equal(nested.index, 1);
+  const variadic = context('printf("%d", a, ');
+  assert.equal(variadic.name, 'printf');
+  assert.equal(variadic.index, 2);
+  assert.equal(variadic.active, 1);
+  assert.equal(variadic.variadic, true);
+  assert.equal(context('if ('), null);
+  assert.equal(context('// sort('), null);
+  assert.equal(context('v.pop_back('), null);
+  const overflow = context('sort(a,b,c,d');
+  assert.equal(overflow.overflow, true);
+});
+
+check('标识符与跳转定义：变量、函数、宏、类型及注释屏蔽', () => {
+  const source = [
+    '#define MAXN 10',
+    'struct Node { int l, r; };',
+    'int solve(int n) { return n; }',
+    'int main() {',
+    '    int answer = 0;',
+    '    answer = solve(MAXN);',
+    '    Node p;',
+    '    // answer in comment',
+    '    return answer;',
+    '}'
+  ].join('\n');
+  const usage = source.indexOf('answer = solve(MAXN)');
+  assert.deepEqual(cc.identifierAt(source, usage + 2), { start: usage, end: usage + 6, label: 'answer' });
+  const answer = cc.definitionAt(source, usage);
+  assert.equal(answer.label, 'answer');
+  assert.equal(answer.definition.offset, source.indexOf('int answer') + 4);
+  assert.equal(answer.definition.line, 5);
+  assert.equal(cc.definitionAt(source, source.indexOf('solve(MAXN)')).definition.offset, source.indexOf('solve(int n)'));
+  assert.equal(cc.definitionAt(source, source.indexOf('MAXN)')).definition.offset, source.indexOf('MAXN 10'));
+  assert.equal(cc.definitionAt(source, source.indexOf('Node p')).definition.offset, source.indexOf('Node {'));
+  assert.equal(cc.definitionAt(source, source.indexOf('// answer') + 5), null);
+  assert.equal(cc.definitionAt(source, source.indexOf('return answer')), null);
+  const sig = cc.SIGNATURES.get('sort');
+  assert.deepEqual(sig.params.map(item => item.name), ['first', 'last', 'comp']);
+  assert.equal(sig.params[2].optional, true);
+});
+
 check('补全范围与片段插入：for 片段光标落在循环体缩进处', () => {
   const text = 'int main(){\n    fo';
   const range = cc.identifierRange(text, text.length);

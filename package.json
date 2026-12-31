@@ -1,6 +1,6 @@
 {
   "name": "ecnu-exam-workbench",
-  "version": "6.10.1",
+  "version": "6.24.0",
   "private": true,
   "description": "华师机考一体化备考工作台：本地 C++ 判题 OJ + 学习计划 + 模板速查 + 错题本 + 模考 + 统计，零 npm 依赖。",
   "license": "MIT",
@@ -11,6 +11,7 @@
   "bin": {},
   "scripts": {
     "start": "node server.js",
+    "test": "node tools/verify-all.mjs",
     "verify:workbench": "node tools/verify-workbench.mjs",
     "verify:journal": "node tools/verify-journal.mjs",
     "verify:review": "node tools/verify-review.mjs",
@@ -19,6 +20,7 @@
     "verify:coach": "node tools/verify-coach.mjs",
     "verify:archive": "node tools/verify-archive.mjs",
     "verify:archive-hardening": "node tools/verify-archive-hardening.mjs",
+    "verify:cleanup": "node tools/verify-windows-cleanup.mjs",
     "verify:testcases": "node tools/verify-testcases.mjs",
     "verify:selfupdate": "node tools/verify-selfupdate.mjs",
     "verify:focus": "node tools/verify-focus.mjs",
@@ -27,6 +29,9 @@
     "verify:data": "node tools/audit-problems.mjs",
     "verify:links": "node tools/verify-links.mjs",
     "verify:templates": "node tools/verify-templates.mjs",
+    "verify:template-library": "node tools/verify-template-library.mjs",
+    "verify:ai": "node tools/verify-ai-match.mjs",
+    "verify:ai-ui": "node tools/verify-ai-ui.mjs",
     "verify:render": "node tools/verify-render.mjs",
     "verify:snapshots": "node tools/verify-snapshots.mjs",
     "verify:code-intelligence": "node tools/verify-code-intelligence.mjs",
@@ -36,6 +41,9 @@
     "verify:history": "node tools/verify-history.mjs",
     "verify:settlement-compiler": "node tools/verify-settlement-compiler.mjs",
     "verify:route-acw": "node tools/verify-route-acw.mjs",
+    "verify:solutions": "node tools/verify-solutions.mjs",
+    "verify:release": "node tools/verify-release-version.mjs",
+    "verify:all": "node tools/verify-all.mjs",
     "verify:ui": "node tools/verify-ui.mjs",
     "selfcheck:quick": "pwsh -NoProfile -File tools/selfcheck.ps1 -Quick",
     "selfcheck": "pwsh -NoProfile -File tools/selfcheck.ps1"

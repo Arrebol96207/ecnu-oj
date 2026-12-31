@@ -69,13 +69,13 @@ const IMPLS = [
   },
   {
     "id": "2022-4",
-    "why": "完全暴力：n*m 个乘积全排序取第 K 大（参考实现是二分答案）",
+    "why": "完全暴力：n*m 个乘积全排序取第 K 大（另一份实现是二分答案）",
     "cpp": "#include <bits/stdc++.h>\nusing namespace std;\nint main(){long long n,m,K; if(!(cin>>n>>m>>K)) return 0;\nvector<long long> A(n),B(m);\nfor(auto&x:A) cin>>x; for(auto&x:B) cin>>x;\nvector<long long> P; P.reserve(n*m);\nfor(auto a:A) for(auto b:B) P.push_back(a*b);\nsort(P.begin(), P.end(), greater<long long>());\ncout << P[K-1] << endl;\nreturn 0;}"
   },
   {
     "id": "2020a3",
-    "why": "排序后对每个 a[i] 二分查找 a[i]-x 的个数（参考用哈希表）",
-    "cpp": "#include <bits/stdc++.h>\nusing namespace std;\nint main(){long long n,x; if(!(cin>>n>>x)) return 0;\nvector<long long> a(n); for(auto&v:a) cin>>v; sort(a.begin(),a.end());\nlong long c=0; for(long long i=0;i<n;i++){ long long need=a[i]-x;\n c += upper_bound(a.begin(),a.end(),need) - lower_bound(a.begin(),a.end(),need); }\ncout<<c<<endl; return 0;}"
+    "why": "排序后对每个 a[i] 二分查找 a[i]+x 的个数（与参考的排序+二分同类）",
+    "cpp": "#include <bits/stdc++.h>\nusing namespace std;\nint main(){long long n,x; if(!(cin>>n>>x)) return 0;\nvector<long long> a(n); for(auto&v:a) cin>>v; sort(a.begin(),a.end());\nlong long c=0; for(long long i=0;i<n;i++){ long long need=a[i]+x;\n c += upper_bound(a.begin(),a.end(),need) - lower_bound(a.begin(),a.end(),need); }\ncout<<c<<endl; return 0;}"
   },
   {
     "id": "2020b3",
@@ -94,7 +94,7 @@ const IMPLS = [
   },
   {
     "id": "2021-6",
-    "why": "每次查询直接拷贝子区间排序取中位数再求和（参考用前缀和/其它结构）",
+    "why": "每次查询直接拷贝子区间排序取中位数再求和（参考同为排序+前缀和）",
     "cpp": "#include <bits/stdc++.h>\nusing namespace std;\nint main(){int N; if(!(cin>>N)) return 0;\nvector<long long> a(N); for(auto&v:a) cin>>v;\nint Q; cin>>Q; while(Q--){ int l,r; cin>>l>>r; l--; r--;\n vector<long long> seg(a.begin()+l, a.begin()+r+1); sort(seg.begin(), seg.end());\n long long med = seg[seg.size()/2]; long long cost = 0;\n for(long long v : seg) cost += llabs(v - med);\n cout<<cost<<endl; } return 0;}"
   },
   {
@@ -124,7 +124,7 @@ const IMPLS = [
   },
   {
     "id": "2024-1",
-    "why": "单调栈求左侧第一个更大值，再直接沿链走（参考可能用倍增）",
+    "why": "单调栈求左侧第一个更大值，再直接沿链走（与参考同一思路）",
     "cpp": "#include <bits/stdc++.h>\nusing namespace std;\nint main(){ int n; if(!(cin>>n)) return 0;\n vector<int> p(n+1); for(int i=1;i<=n;i++) cin>>p[i];\n vector<int> g(n+1,0); stack<int> st;\n for(int i=1;i<=n;i++){ while(!st.empty() && p[st.top()] <= p[i]) st.pop(); g[i] = st.empty()?0:st.top(); st.push(i); }\n int q; cin>>q; while(q--){ int x,y; cin>>x>>y;\n  if(x<y){ cout<<\"Yes\"<<endl; continue; }\n  int cur=x; bool ok=false; int guard=0;\n  while(cur!=0 && guard++<=n){ if(cur==y){ ok=true; break; } cur=g[cur]; }\n  cout<<(ok?\"Yes\":\"No\")<<endl; } return 0;}"
   },
   {
@@ -154,8 +154,8 @@ const IMPLS = [
   },
   {
     "id": "2022-1",
-    "why": "排序 + 二分（与 2020a3 同题，参考用哈希表）",
-    "cpp": "#include <bits/stdc++.h>\nusing namespace std;\nint main(){long long n,x; if(!(cin>>n>>x)) return 0;\nvector<long long> a(n); for(auto&v:a) cin>>v; sort(a.begin(),a.end());\nlong long c=0; for(long long i=0;i<n;i++){ long long need=a[i]-x;\n c += upper_bound(a.begin(),a.end(),need) - lower_bound(a.begin(),a.end(),need); }\ncout<<c<<endl; return 0;}"
+    "why": "排序 + 二分（与 2020a3 同题，参考的排序+二分也采用同一方向）",
+    "cpp": "#include <bits/stdc++.h>\nusing namespace std;\nint main(){long long n,x; if(!(cin>>n>>x)) return 0;\nvector<long long> a(n); for(auto&v:a) cin>>v; sort(a.begin(),a.end());\nlong long c=0; for(long long i=0;i<n;i++){ long long need=a[i]+x;\n c += upper_bound(a.begin(),a.end(),need) - lower_bound(a.begin(),a.end(),need); }\ncout<<c<<endl; return 0;}"
   },
   {
     "id": "2022-2",
@@ -209,7 +209,7 @@ const IMPLS = [
   },
   {
     "id": "2025-3",
-    "why": "Kruskal 建树后，用朴素 DFS 求树上路径最大边（参考用倍增 LCA）",
+    "why": "Kruskal 建树后，用朴素 DFS 求树上路径最大边（参考另有倍增 LCA）",
     "cpp": "#include <bits/stdc++.h>\nusing namespace std;\nstruct DSU{ vector<int> p; DSU(int n){ p.resize(n+1); for(int i=0;i<=n;i++) p[i]=i; }\n int find(int x){ while(p[x]!=x){ p[x]=p[p[x]]; x=p[x]; } return x; }\n bool uni(int a,int b){ a=find(a); b=find(b); if(a==b) return false; p[a]=b; return true; } };\nint n,m;\nvector<vector<pair<int,long long>>> adj;\nbool dfsMax(int cur,int pre,int target,long long curMax,long long& out){\n if(cur==target){ out=curMax; return true; }\n for(auto&pr:adj[cur]){ int nx=pr.first; long long w=pr.second;\n  if(nx==pre) continue;\n  long long nm=max(curMax,w);\n  if(dfsMax(nx,cur,target,nm,out)) return true; }\n return false; }\nint main(){ if(!(cin>>n>>m)) return 0;\nvector<array<long long,3>> es(m);\nfor(long long i=0;i<m;i++){ long long u,v,w; cin>>u>>v>>w; es[i]={u,v,w}; }\nif(n==1){ cout<<0<<endl; return 0; }\nvector<int> idx(m); iota(idx.begin(), idx.end(), 0);\nstable_sort(idx.begin(), idx.end(), [&](int a,int b){ return es[a][2]<es[b][2]; });\nDSU d(n); vector<char> inMst(m,0); long long sum=0;\nadj.assign(n+1, {});\nfor(int k=0;k<m;k++){ int i=idx[k]; long long u=es[i][0],v=es[i][1],w=es[i][2];\n if(d.uni((int)u,(int)v)){ inMst[i]=1; sum+=w; adj[u].push_back({(int)v,w}); adj[v].push_back({(int)u,w}); } }\nlong long best = sum;\nfor(int i=0;i<m;i++){ long long u=es[i][0], v=es[i][1], w=es[i][2];\n long long np = (u & v);\n long long removed;\n if(inMst[i]) removed = w;\n else { long long mx=0; dfsMax((int)u, -1, (int)v, 0, mx); removed = mx; }\n long long cand = sum - removed + np;\n if(cand < best) best = cand; }\ncout<<best<<endl; return 0;}"
   },
   {

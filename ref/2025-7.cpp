@@ -1,80 +1,75 @@
-#include <iostream>
-#include <vector>
-#include <algorithm>
+#include <bits/stdc++.h>
 using namespace std;
 
 typedef long long ll;
-
-// 并查集（用于Kruskal算法）
-struct DSU {
-    vector<int> parent;
-    vector<int> rank;
-    DSU(int n) {
-        parent.resize(n + 1);
-        rank.resize(n + 1, 1);
-        for (int i = 1; i <= n; ++i) parent[i] = i;
-    }
-    int find(int x) {
-        if (parent[x] != x) parent[x] = find(parent[x]);
-        return parent[x];
-    }
-    bool unite(int x, int y) {
-        x = find(x);
-        y = find(y);
-        if (x == y) return false;
-        if (rank[x] < rank[y]) swap(x, y);
-        parent[y] = x;
-        rank[x] += rank[y];
-        return true;
-    }
-};
-
-// 道路结构体
+const int MAXN = 1005;
+const int MAXM = 3005;
+int n, m, c;
 struct Edge {
     int u, v;
     ll len;
-    Edge(int u_, int v_, ll len_) : u(u_), v(v_), len(len_) {}
-};
+} e[MAXM];
+ll cost[MAXN];
+int par[MAXN], rk[MAXN];
 
-int main() {
+int find(int x){
+    if (par[x] != x){
+        par[x] = find(par[x]);
+    }
+    return par[x];
+}
+
+bool unite(int x, int y){
+    x = find(x);
+    y = find(y);
+    if (x == y){
+        return false;
+    }
+    if (rk[x] < rk[y]){
+        swap(x, y);
+    }
+    par[y] = x;
+    rk[x] += rk[y];
+    return true;
+}
+
+bool cmp(Edge a, Edge b){
+    return a.len < b.len;
+}
+
+int main(){
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-
-    int n, m, c;
     cin >> n >> m >> c;
-    vector<ll> cost(n + 1); // 每个村子建电站的成本
     ll min_cost = 1e18;
-    for (int i = 1; i <= n; ++i) {
+    for (int i = 1; i <= n; i++){
         cin >> cost[i];
-        min_cost = min(min_cost, cost[i]); // 找到最小的建电站成本
-    }
-
-    vector<Edge> edges;
-    for (int i = 0; i < m; ++i) {
-        int u, v;
-        ll len;
-        cin >> u >> v >> len;
-        edges.emplace_back(u, v, len * c); // 道路成本 = 长度 * 单位成本c
-    }
-
-    // Kruskal算法求MST的修路成本
-    sort(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) {
-        return a.len < b.len;
-    });
-    DSU dsu(n);
-    ll mst_cost = 0;
-    int edges_used = 0;
-    for (const auto& e : edges) {
-        if (dsu.unite(e.u, e.v)) {
-            mst_cost += e.len;
-            edges_used++;
-            if (edges_used == n - 1) break; // MST已形成
+        if (cost[i] < min_cost){
+            min_cost = cost[i];
         }
     }
-
-    // 总最小成本 = 最小建电站成本 + MST修路成本
-    ll total = min_cost + mst_cost;
-    cout << total << endl;
-
+    for (int i = 1; i <= m; i++){
+        ll len;
+        cin >> e[i].u >> e[i].v >> len;
+        e[i].len = len * c;
+    }
+    sort(e + 1, e + m + 1, cmp);
+    for (int i = 1; i <= n; i++){
+        par[i] = i;
+        rk[i] = 1;
+    }
+    ll sum = 0;
+    int cnt = 0;
+    for (int i = 1; i <= m; i++){
+        if (unite(e[i].u, e[i].v)){
+            sum += e[i].len;
+            cnt++;
+            if (cnt == n - 1){
+                break;
+            }
+        }
+    }
+    ll ans = min_cost + sum;
+    cout << ans << endl;
     return 0;
 }

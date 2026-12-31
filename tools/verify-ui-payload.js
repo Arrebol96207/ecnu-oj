@@ -888,12 +888,23 @@
   const lockedGrey = !!refBtn1 && getComputedStyle(refBtn1).opacity !== '1';
   const detailsGone = !document.getElementById('refdetails');
   const boxSaysLocked = /模考进行中|题解已锁定/.test((document.getElementById('refbox') || {}).innerText || '');
+  const lockedRovingOk = refBtn1?.tabIndex === -1 && document.querySelector('#ltabs .ltab.on')?.tabIndex === 0;
+  const skipRefOk = (() => {
+    const stmtBtn = document.getElementById('ltab-stmt-btn');
+    if (!stmtBtn) return false;
+    switchLeftTab('stmt');
+    stmtBtn.focus();
+    stmtBtn.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}));
+    const ok = currentLeftTab() === 'note' && document.activeElement === document.getElementById('ltab-note-btn');
+    switchLeftTab('stmt');
+    return ok;
+  })();
   if (refBtn1) refBtn1.click();
 
   const clickBlocked = currentLeftTab() !== 'ref';
   const selectedTabs = () => Array.from(document.querySelectorAll('#ltabs [aria-selected="true"]')).map(tab => tab.dataset.ltab).join(',');
   const lockedAriaOk = selectedTabs() === 'stmt' && !document.getElementById('ltab-stmt').classList.contains('hidden') &&
-    refBtn1?.getAttribute('aria-disabled') === 'true' && refBtn1.getAttribute('aria-selected') === 'false';
+    refBtn1?.getAttribute('aria-disabled') === 'true' && refBtn1.getAttribute('aria-selected') === 'false' && lockedRovingOk && skipRefOk;
   // 结束模考 → 恢复
   switchTab('mock');
   await waitForRender(endMock, listBox);
@@ -904,9 +915,9 @@
   const refBtn2 = document.getElementById('ltab-ref-btn');
   const unlockedCls = !!refBtn2 && !refBtn2.classList.contains('locked');
   const unlockedAriaOk = selectedTabs() === 'ref' && !document.getElementById('ltab-ref').classList.contains('hidden') &&
-    refBtn2?.getAttribute('aria-disabled') === 'false';
+    refBtn2?.getAttribute('aria-disabled') === 'false' && refBtn2?.tabIndex === 0;
   ck('锁定题解的读屏状态', lockedAriaOk && unlockedAriaOk,
-     '锁定时选中题面' + lockedAriaOk + ' 解锁后选中题解' + unlockedAriaOk);
+     '锁定时选中题面' + lockedAriaOk + ' 跳过锁定页签' + skipRefOk + ' 解锁后选中题解' + unlockedAriaOk);
   localStorage.removeItem('mock'); localStorage.removeItem('mockHistory'); localStorage.removeItem('mockSummary');
   switchLeftTab('stmt');
   ck('模考锁题解真的生效', lockBefore && beforeUnlocked && lockedCls && lockedBadge && lockedGrey && detailsGone && boxSaysLocked && clickBlocked && lockRestored && unlockedCls,
@@ -1029,6 +1040,21 @@
   const tabOk = tabAria.indexOf('note:true') >= 0 && tabAria.indexOf('stmt:false') >= 0
              && document.getElementById('ltabs').getAttribute('role') === 'tablist'
              && document.getElementById('ltab-note').getAttribute('role') === 'tabpanel';
+  const tabButtons = Array.from(document.querySelectorAll('#ltabs .ltab'));
+  const rovingOk = tabButtons.every(b => b.tabIndex === (b.classList.contains('on') ? 0 : -1));
+  const tabKey = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+  const noteTab = document.getElementById('ltab-note-btn'), histTab = document.getElementById('ltab-hist-btn'), stmtTab = document.getElementById('ltab-stmt-btn');
+  noteTab.focus();
+  tabKey(noteTab, 'ArrowRight');
+  const rightOk = currentLeftTab() === 'hist' && document.activeElement === histTab;
+  tabKey(histTab, 'ArrowLeft');
+  const leftOk = currentLeftTab() === 'note' && document.activeElement === noteTab;
+  tabKey(noteTab, 'Home');
+  const homeOk = currentLeftTab() === 'stmt' && document.activeElement === stmtTab;
+  tabKey(stmtTab, 'End');
+  const endOk = currentLeftTab() === 'hist' && document.activeElement === histTab;
+  switchLeftTab('note');
+  const rovingKeysOk = rovingOk && rightOk && leftOk && homeOk && endOk;
   const tplBtn = document.getElementById('tplbtn');
   const tplBefore = tplBtn.getAttribute('aria-expanded');
   toggleTemplates();
@@ -1037,8 +1063,8 @@
   toggleTemplates();
   await waitUntil(() => tplBtn.getAttribute('aria-expanded') === 'false');
   const tplOk = tplBefore === 'false' && tplOpenAria === 'true' && tplBtn.getAttribute('aria-expanded') === 'false';
-  ck('读屏可见状态', verdictLive && pressedOk && diffOk && tagOk && tabOk && tplOk,
-     '判定live' + verdictLive + ' 状态' + pressedOk + ' 难度' + diffOk + ' 考点' + tagOk + ' 页签' + tabOk + ' 模板' + tplOk);
+  ck('读屏可见状态', verdictLive && pressedOk && diffOk && tagOk && tabOk && rovingKeysOk && tplOk,
+     '判定live' + verdictLive + ' 状态' + pressedOk + ' 难度' + diffOk + ' 考点' + tagOk + ' 页签' + tabOk + ' 键盘页签' + rovingKeysOk + ' 模板' + tplOk);
   // ⑫ 说明面板的焦点管理：打开后焦点要进面板、Tab 不能跑到背后、关闭后焦点还给原处
   // （只做「能打开」「Esc 能关」是不够的：键盘/读屏用户会完全不知道该看哪里）
   // 必须 backToList：若当前有打开的题，switchTab('oj') 会停在解题页，列表元素不可聚焦
@@ -2123,10 +2149,27 @@
       editValue('code', code.replace('return 7', 'return 0'));
       await runCustom();
       normal = /运行完成/.test(box.textContent) && /与本样例期望输出一致/.test(box.textContent);
+      const outCopy = box.querySelector('[data-run-copy="out"]');
+      const errCopy = box.querySelector('[data-run-copy="err"]');
+      let copiedOut = '', copiedErr = '';
+      const oldClipboard = navigator.clipboard;
+      try {
+        Object.defineProperty(navigator, 'clipboard', { configurable:true, value:{ writeText: async text => {
+          if (text === output) copiedOut = text;
+          else if (text === 'probe stderr') copiedErr = text;
+        } } });
+        outCopy?.click();
+        errCopy?.click();
+        await waitUntil(() => outCopy?.classList.contains('copyok') && errCopy?.classList.contains('copyok'), 2000);
+      } finally {
+        try { Object.defineProperty(navigator, 'clipboard', { configurable:true, value: oldClipboard }); } catch {}
+      }
+      const copyOk = !!outCopy && !!errCopy && copiedOut === output && copiedErr === 'probe stderr';
+      normal = normal && copyOk;
     } catch (e) { error = e.message; }
     finally { window.fetch = originalFetch; }
     ck('自测异常与超时优先于样例对比', abnormal && timedOut && normal,
-       '真实非零退出仍有输出' + abnormal + ' 超时无绿色提示' + timedOut + ' 正常样例一致' + normal + ' ' + error);
+       '真实非零退出仍有输出' + abnormal + ' 超时无绿色提示' + timedOut + ' 正常样例一致且输出可复制' + normal + ' ' + error);
   }
 
   {
@@ -3340,16 +3383,34 @@
     const before = snapshotStorage();
     const id = '2020a2', bad = 'int main(){\n    return verify_missing_compile_line;\n}\n';
     const changed = '// 新稿第一行\n// 新稿第二行\n// 新稿第三行\n' + bad;
-    let direct = false, self = false, submission = false, history = false, error = '';
+    let direct = false, self = false, submission = false, history = false, feedbackOk = false, locateOk = false, compileDetailOk = false,
+      squiggleVisible = false, squiggleCleared = false, error = '';
     try {
       await openProblem(id);
       editValue('code',bad);
       await runCustom();
+      squiggleVisible = await waitUntil(() => {
+        const box = byId('code-squiggles');
+        return !box.classList.contains('hidden') &&
+          [...box.querySelectorAll('.code-squiggle')].some(item => item.textContent.includes('verify_missing_compile_line'));
+      });
+      const detailText = byId('editor-run-detail').textContent;
+      const locateButton = byId('editor-run-locate');
+      const firstErrorLine = byId('code').value.indexOf('    return');
+      feedbackOk = /处错误/.test(detailText) && /首个第 \d+ 行/.test(detailText) && !locateButton.classList.contains('hidden');
+      locateButton.click();
+      locateOk = !byId('code-error-line').classList.contains('hidden') && byId('code').selectionStart === firstErrorLine;
+      const compileButton = byId('customout').querySelector('[data-compile-line="2"]');
+      compileDetailOk = !!compileButton && compileButton.textContent.includes('列') && Number(compileButton.dataset.compileCol) > 0;
       const clickLine = container => byId(container).querySelector('[data-compile-line="2"]').click();
       const oldLine = byId('code').value.indexOf('    return');
       clickLine('customout');
       direct = !byId('history-code').open && byId('code').selectionStart === oldLine;
       editValue('code',changed);
+      squiggleCleared = await waitUntil(() => {
+        const box = byId('code-squiggles');
+        return box.classList.contains('hidden') || !box.textContent;
+      });
       const verified = label => {
         const field = byId('history-code-text');
         return byId('history-code').open && field.readOnly && field.value === bad &&
@@ -3377,11 +3438,13 @@
     } catch (e) { error = e.message; }
     finally {
       closeHistoryCode();
+      clearCodeErrorLine();
       restoreStorage(before);
     }
-    ck('编译错误用对应代码定位且不改新稿', direct && self && submission && history,
+    ck('编译错误用对应代码定位且不改新稿', direct && self && submission && history && feedbackOk && locateOk && compileDetailOk && squiggleVisible && squiggleCleared,
       '代码一致定位编辑器' + direct + ' 已修改的自测打开快照' + self + ' 已修改的提交打开快照' + submission +
-      ' 真实历史记录定位存档' + history + ' ' + error);
+      ' 真实历史记录定位存档' + history + ' 错误摘要与首错定位' + (feedbackOk && locateOk) + ' 行列显示' + compileDetailOk +
+      ' 错误波浪线' + squiggleVisible + ' 改稿后清除' + squiggleCleared + ' ' + error);
   }
 
   {
@@ -3963,11 +4026,17 @@
       const editor = byId('code'), numbers = byId('gutter');
       const text = Array.from({length:5000},(_,i)=>'int variable' + i + ';').join('\n');
       editValue('code',text);
-      await waitUntil(() => numbers.querySelector('div > div') && numbers.clientHeight);
+      await waitUntil(() => numbers.querySelector('div > div') && numbers.clientHeight &&
+        numbers.firstElementChild.childElementCount > 20);
+      editor.scrollTop = 0;
+      editor.dispatchEvent(new Event('scroll', {bubbles:true}));
+      await waitUntil(() => (numbers.querySelector('.active')?.textContent || '') === '1');
       const nodes = numbers.firstElementChild.childElementCount;
       small = nodes > 0 && nodes < 160;
       const originalFirst = numbers.firstElementChild.firstElementChild;
       editor.focus();
+      editor.scrollTop = 0;
+      editor.dispatchEvent(new Event('scroll', {bubbles:true}));
       editor.setSelectionRange(3,3);
       editor.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowRight',bubbles:true}));
       small &&= originalFirst === numbers.firstElementChild.firstElementChild;

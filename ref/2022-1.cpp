@@ -1,31 +1,52 @@
-// 差分计数（参考实现，源自 2020-01「差分计数」unordered_map 版，可处理任意 int 值域）
-#include <iostream>
-#include <unordered_map>
-#include <algorithm>
+#include <bits/stdc++.h>
 using namespace std;
+
 typedef long long ll;
 
-int a[200005];
+int n;
+ll x, a[200005];
 
-int main() {
+int lower(ll v){
+    int l = 0, r = n;
+    while (l < r){
+        int mid = (l + r) / 2;
+        if (a[mid] >= v){
+            r = mid;
+        }
+        else{
+            l = mid + 1;
+        }
+    }
+    return l;
+}
+
+int upper(ll v){
+    int l = 0, r = n;
+    while (l < r){
+        int mid = (l + r) / 2;
+        if (a[mid] > v){
+            r = mid;
+        }
+        else{
+            l = mid + 1;
+        }
+    }
+    return l;
+}
+
+int main(){
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-
-    int n;
-    ll x;
+    int i;
+    ll ans = 0;
     cin >> n >> x;
-    for (int i = 0; i < n; i++) cin >> a[i];
-
-    unordered_map<int, int> cnt;
-    cnt.reserve(n * 2);
-    for (int i = 0; i < n; i++) cnt[a[i]]++;
-
-    ll result = 0;
-    for (int i = 0; i < n; i++) {
-        ll t = (ll)a[i] + x;
-        if (t >= -1000000000LL && t <= 1000000000LL) result += cnt[(int)t];
+    for (i = 0; i < n; i++){
+        cin >> a[i];
     }
-
-    cout << result << "\n";
+    sort(a, a + n);
+    for (i = 0; i < n; i++){
+        ans += upper(a[i] + x) - lower(a[i] + x);
+    }
+    cout << ans << endl;
     return 0;
 }

@@ -59,9 +59,9 @@ test('报告纯函数：Markdown 完整版包含概况、能力地图、AcWing�
     '## 二、能力地图摘要', '整体掌握度：**42 / 100**', '动态规划', '排序与贪心',
     '## 三、AcWing 本地刷题进度', '已标记 **3 / 105**', '已标记 **1 / 219**', '不代表 AcWing 官方 AC',
     '## 四、考点掌握度', '## 五、错题与四问复盘摘要', '错因：边界', '做法：先排序', '卡点：卡边界',
-    '## 六、按题证据表', '2020a1', '骑车路线', '## 七、过程信号',
-    '## 八、最近未通过提交与代码', '未勾选「包含最近未通过代码」',
-    '## 九、学习过程时间线', '## 十、建议向 AI 提问', J.REPORT_QUESTIONS[0], '## 十一、使用提示', '不需要在这里填写任何 API Key'
+    '## 六、按题证据表', '2020a1', '骑车路线', '## 七、AI 题解对比', '暂无 AI 题解对比记录', '## 八、过程信号',
+    '## 九、最近未通过提交与代码', '未勾选「包含最近未通过代码」',
+    '## 十、学习过程时间线', '## 十一、建议向 AI 提问', J.REPORT_QUESTIONS[0], '## 十二、使用提示', '不需要在这里填写任何 API Key'
   ]) assert.ok(md.includes(needle), '缺少：' + needle);
   assert.ok(!md.includes('undefined') && !md.includes('NaN'));
   assert.ok(!md.includes('int main(){return 0;}'));
@@ -80,8 +80,8 @@ test('精简速诊模式：不含逐题证据表与代码，只保留关键事�
   assert.ok(md.includes('精简模式不包含最近未通过提交的代码'));
   assert.ok(!md.includes('int main(){return 0;}'));
   assert.ok(!md.includes('| 题号 | 题目 | 难度 |'));
-  assert.ok(md.includes('## 十、建议向 AI 提问') && md.includes('## 三、AcWing 本地刷题进度'));
-  const timeline = md.split('## 九、')[1].split('## 十、')[0];
+  assert.ok(md.includes('## 十一、建议向 AI 提问') && md.includes('## 三、AcWing 本地刷题进度'));
+  const timeline = md.split('## 十、')[1].split('## 十一、')[0];
   const rows = timeline.split('\n').filter(x => x.startsWith('| 2026-'));
   assert.ok(rows.length >= 1 && rows.length <= 40, 'compact rows ' + rows.length);
   const full = J.buildMarkdown({ ...fixture(), includeCode: true });
@@ -103,7 +103,7 @@ test('能力地图 / AcWing / 专注数据校验：无效值被清洗，空数�
 
 test('JSON 报告：kind/版本/模式、报告提示词、能力地图与 AcWing 摘要，无 AI 字段且不受代码开关泄漏', () => {
   const j = J.buildJson(fixture());
-  assert.equal(j.app, 'ecnu-oj'); assert.equal(j.kind, 'study-report'); assert.equal(j.version, 3); assert.equal(j.reportMode, 'full');
+  assert.equal(j.app, 'ecnu-oj'); assert.equal(j.kind, 'study-report'); assert.equal(j.version, 4); assert.equal(j.reportMode, 'full');
   assert.equal(j.reportPrompt, J.REPORT_PROMPT); assert.deepEqual(j.reportQuestions, J.REPORT_QUESTIONS);
   assert.equal(j.skillSummary.nodes.length, 2); assert.equal(j.acwProgress.total, 324); assert.equal(j.focusSummary.total, 70);
   for (const key of ['aiPrompt', 'aiConfig', 'aiReports', 'apiKey']) assert.equal(key in j, false, '不应包含 ' + key);
@@ -112,6 +112,78 @@ test('JSON 报告：kind/版本/模式、报告提示词、能力地图与 AcWin
   const compact = J.buildJson({ ...fixture(), reportMode: 'compact', includeCode: true });
   assert.equal(compact.reportMode, 'compact'); assert.equal('code' in compact.histories['2020a1'][0], false);
   const parsed = JSON.stringify(j); assert.ok(!parsed.includes('undefined'));
+});
+
+test('AI 题解对比报告：完整版按题记录、精简版只计数、JSON v4 汇总，均不含代码或密钥', () => {
+  const data = fixture();
+  data.events = data.events.concat([
+    { t: T0 + 4 * MIN, k: 'ai_compare', id: '2020a1', methodIndex: 2, methodTitle: '方法二：贪心', submissionId: 'sub-1', code: 'SECRET_CODE', apiKey: 'sk-secret' },
+    { t: T0 + 2 * MIN, k: 'ai_compare', id: '2020a1', methodIndex: 1, methodTitle: '方法一：暴力', submissionId: 'sub-0' }
+  ]);
+  data.includeCode = false;
+  const md = J.buildMarkdown(data);
+  assert.ok(md.includes('## 七、AI 题解对比'));
+  assert.match(md, /AI 题解对比：共 \*\*2\*\* 次/);
+  assert.ok(md.includes('2020a1 骑车路线'));
+  assert.ok(md.includes('方法二：贪心'));
+  assert.ok(md.includes('sub-1'));
+  assert.ok(md.includes(J.fmtTime(T0 + 4 * MIN)));
+  assert.ok(!md.includes('SECRET_CODE'));
+  assert.ok(!md.includes('sk-secret'));
+  assert.ok(!md.includes('apiKey'));
+  const compact = J.buildMarkdown(data, { mode: 'compact' });
+  assert.match(compact, /AI 题解对比：\*\*2\*\* 次/);
+  assert.ok(!compact.includes('方法二：贪心'));
+  assert.ok(!compact.includes('sub-1'));
+  const json = J.buildJson(data);
+  assert.equal(json.version, 4);
+  assert.equal(json.aiCompare.total, 2);
+  assert.equal(json.aiCompare.problemCount, 1);
+  assert.equal(json.aiCompare.problems[0].id, '2020a1');
+  assert.equal(json.aiCompare.problems[0].title, '骑车路线');
+  assert.equal(json.aiCompare.problems[0].count, 2);
+  assert.deepEqual(json.aiCompare.problems[0].lastAiCompare, { methodIndex: 2, methodTitle: '方法二：贪心', submissionId: 'sub-1', t: T0 + 4 * MIN });
+  assert.equal(json.overview.aiCompareCount, 2);
+  assert.equal(json.weekSummary.aiCompares, 2);
+  const text = JSON.stringify(json);
+  assert.ok(!text.includes('SECRET_CODE'));
+  assert.ok(!text.includes('sk-secret'));
+  assert.ok(!text.includes('apiKey'));
+});
+
+test('学习报告页面：AI 题解对比统计/摘要卡片、转义与空状态', () => {
+  const empty = J.renderPage(fixture());
+  assert.ok(empty.includes('id="wb-ai-compare"'));
+  assert.ok(empty.includes('AI 题解对比'));
+  assert.ok(empty.includes('还没有 AI 题解对比记录'));
+  const data = fixture();
+  data.events = data.events.concat([{ t: T0 + 4 * MIN, k: 'ai_compare', id: '2020a1', methodIndex: 2, methodTitle: '<img src=x onerror=1>', submissionId: 'sub-1' }]);
+  const html = J.renderPage(data);
+  assert.ok(html.includes('id="wb-ai-compare"'));
+  assert.ok(html.includes('&lt;img src=x onerror=1&gt;'));
+  assert.ok(!html.includes('<img src=x onerror=1>'));
+  assert.ok(html.includes('1 次 · 1 道题'));
+  assert.ok(html.includes('覆盖 1 道题'));
+});
+
+test('报告 v4 兼容：无 AI 对比的旧数据仍可生成，旧 v3 JSON 原有字段保持可读', () => {
+  const json = J.buildJson(fixture());
+  assert.equal(json.version, 4);
+  assert.deepEqual(json.aiCompare, { total: 0, problemCount: 0, problems: [] });
+  assert.equal(json.overview.aiCompareCount, 0);
+  assert.equal(json.weekSummary.aiCompares, 0);
+  const old = JSON.parse(JSON.stringify(json));
+  old.version = 3;
+  delete old.aiCompare;
+  delete old.overview.aiCompareCount;
+  delete old.weekSummary.aiCompares;
+  assert.equal(old.version, 3);
+  assert.equal(old.kind, 'study-report');
+  assert.equal(old.problems[0].id, '2020a1');
+  assert.ok(Array.isArray(old.events));
+  const md = J.buildMarkdown(fixture());
+  assert.ok(md.includes('## 七、AI 题解对比'));
+  assert.ok(md.includes('暂无 AI 题解对比记录'));
 });
 
 test('学习报告页面：新报告卡、模式切换、精简禁用代码、无 AI 输入/注入、旧 aiHtml 不再拼接', () => {

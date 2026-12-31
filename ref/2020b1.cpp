@@ -1,39 +1,23 @@
-#include <iostream>
-#include <stdio.h>
-#include <cstring>
-#include <string>
-#include <cmath>
-#include <map>
-#include <unordered_map>
-#include <unordered_set>
-#include <set>
-#include <stack>
-#include <queue>
-#include <algorithm>
-#include <iomanip>
-#include <sstream>
-#include <numeric>
-#include <vector>
-#include <bitset>
-#include <climits>
+#include <bits/stdc++.h>
+using namespace std;
 
-void solve(){
-    int d,n;
-    std::cin>>d>>n;
-    double maxTime = 0;
-    for(int i=1; i<=n; i++){
-        int k,v;
-        std::cin>>k>>v;
-        double t = 1.0*(d-k)/v;
-        maxTime = std::max(maxTime, t);
-    }
-    std::cout<<std::fixed<<std::setprecision(6);
-    std::cout<<d/maxTime<<"\n";
-}
+typedef long long ll;
 
 int main(){
-    std::ios::sync_with_stdio(false);
-    std::cin.tie(nullptr);
-    solve();
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int d, n;
+    cin >> d >> n;
+    double maxt = 0;
+    for(int i = 1; i <= n; i++){
+        int k, v;
+        cin >> k >> v;
+        double t = 1.0 * (d - k) / v;
+        if(t > maxt){
+            maxt = t;
+        }
+    }
+    cout << fixed << setprecision(6);
+    cout << d / maxt << endl;
     return 0;
 }

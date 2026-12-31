@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const POLICY = { max: 20, intervalMs: 5 * 60 * 1000, maxAgeMs: 30 * 60 * 1000, staleMs: 24 * 60 * 60 * 1000 };
+  const POLICY = { max: 20, preRestoreMax: 3, totalMax: 23, intervalMs: 5 * 60 * 1000, maxAgeMs: 30 * 60 * 1000, staleMs: 24 * 60 * 60 * 1000 };
   const FINGERPRINT_META_KEY = 'oj:snapshot-fingerprint-v1';
   const REASON_LABEL = {
     auto: '自动', startup: '启动', interval: '定时', 'after-submit': '提交后', visibility: '离开前',
@@ -95,16 +95,18 @@
     return REASON_LABEL[reason] || String(reason || '自动');
   }
 
-  function health(snapshots, now, maxAgeMs) {
+  function health(snapshots, now, maxAgeMs, staleMs) {
     const list = Array.isArray(snapshots) ? snapshots : [];
     const current = Number.isFinite(now) ? now : Date.now();
-    const limit = Number.isFinite(maxAgeMs) ? maxAgeMs : POLICY.staleMs;
+    const freshLimit = Number.isFinite(maxAgeMs) ? maxAgeMs : POLICY.maxAgeMs;
+    const staleLimit = Number.isFinite(staleMs) ? staleMs : POLICY.staleMs;
     const latest = list[0] || null;
     if (!latest) return { level: 'none', label: '还没有快照', ageMs: null, latest: null };
     const at = Date.parse(latest.createdAt);
     if (!Number.isFinite(at)) return { level: 'warn', label: '最近快照时间异常', ageMs: null, latest };
     const ageMs = Math.max(0, current - at);
-    if (ageMs > limit) return { level: 'warn', label: '超过 24 小时未快照', ageMs, latest };
+    if (ageMs > staleLimit) return { level: 'warn', label: '超过 24 小时未快照', ageMs, latest };
+    if (ageMs > freshLimit) return { level: 'notice', label: '超过 30 分钟未自动快照 · ' + formatAge(ageMs), ageMs, latest };
     return { level: 'good', label: '备份正常 · ' + formatAge(ageMs), ageMs, latest };
   }
 
@@ -113,7 +115,10 @@
     const snapshots = Array.isArray(d.snapshots) ? d.snapshots : [];
     const now = Number.isFinite(d.now) ? d.now : Date.now();
     const busy = !!d.busy;
-    const h = health(snapshots, now, d.maxAgeMs);
+    const max = Number.isFinite(d.max) ? d.max : POLICY.max;
+    const preRestoreMax = Number.isFinite(d.preRestoreMax) ? d.preRestoreMax : POLICY.preRestoreMax;
+    const totalMax = Number.isFinite(d.totalMax) ? d.totalMax : POLICY.totalMax;
+    const h = health(snapshots, now, d.maxAgeMs, d.staleMs);
     const latest = h.latest;
     const status = d.status || '';
     const error = d.error || '';
@@ -122,14 +127,14 @@
       : '还没有自动快照，点击「立即创建快照」开始保护。';
     let html = '<section class="wb-snapshot-panel" id="wb-snapshot-panel" aria-labelledby="wb-snapshot-title">' +
       '<div class="wb-snapshot-head"><div><h3 id="wb-snapshot-title">自动快照 <span class="wb-snapshot-tag">本机数据目录</span></h3>' +
-      '<p class="wb-snapshot-sub">有变化时每 5 分钟自动保存一份完整快照（学习数据 + 提交记录），当前显示全部 ' + snapshots.length + ' 份，最多保留 20 份；只保存在本机 snapshots/ 目录，不上传网络。</p></div>' +
+      '<p class="wb-snapshot-sub">有变化时每 5 分钟自动保存一份完整快照（学习数据 + 提交记录），当前显示全部 ' + snapshots.length + ' 份；常规快照最多保留 ' + max + ' 份，恢复前安全快照独立保留最近 ' + preRestoreMax + ' 份（合计最多 ' + totalMax + ' 份）。只保存在本机 snapshots/ 目录，不上传网络。</p></div>' +
       '<span class="wb-snapshot-health ' + h.level + '" id="wb-snapshot-health">' + esc(h.label) + '</span></div>' +
       '<div class="wb-snapshot-actions"><button type="button" class="primary" id="wb-snapshot-create" onclick="wbSnapshotCreate(\'manual\')"' + (busy ? ' disabled' : '') + '>' + (busy ? '正在处理…' : '立即创建快照') + '</button>' +
       '<button type="button" class="tchip" id="wb-snapshot-refresh" onclick="wbSnapshotRefresh()"' + (busy ? ' disabled' : '') + '>刷新列表</button>' +
      '<span class="wb-snapshot-status" id="wb-snapshot-status" role="' + (error ? 'alert' : 'status') + '" aria-live="' + (error ? 'assertive' : 'polite') + '">' + esc(error ? '自动快照失败：' + error : (status || fallback)) + '</span></div>';
     html += '<ol class="wb-snapshot-list" id="wb-snapshot-list">';
     if (!snapshots.length) html += '<li class="wb-snapshot-empty">还没有快照。创建后会出现在这里，可一键恢复。</li>';
-    for (const s of snapshots.slice(0, POLICY.max)) {
+    for (const s of snapshots.slice(0, totalMax)) {
       html += '<li class="wb-snapshot-item"><div class="wb-snapshot-main"><span class="wb-snapshot-reason r-' + esc(s.reason || 'auto') + '">' + esc(reasonLabel(s.reason)) + '</span>' +
         '<strong>' + esc(formatLocal(s.createdAt)) + '</strong><span class="wb-snapshot-age">' + esc(formatAge(now - Date.parse(s.createdAt))) + '</span>' +
         '<span class="wb-snapshot-meta">' + esc(formatBytes(s.bytes)) + ' · ' + Number(s.submissionFiles) + ' 个提交文件 · ' + Number(s.localItems) + ' 项学习数据</span></div>' +

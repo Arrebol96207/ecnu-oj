@@ -1,33 +1,41 @@
-// Minimum_Sum（参考实现；对每个查询取区间本身排序后的中位数，再求绝对差之和）
-#include <iostream>
-#include <vector>
-#include <algorithm>
+#include <bits/stdc++.h>
 using namespace std;
+
 typedef long long ll;
 
-int main() {
+ll a[2005];
+ll b[2005];
+
+int main(){
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-
-    int N;
-    cin >> N;
-    vector<ll> a(N);
-    for (int i = 0; i < N; ++i) cin >> a[i];
-
-    int Q;
-    cin >> Q;
-    while (Q--) {
-        int l, r;
+    int n, q, i, l, r, len;
+    ll med, ans;
+    cin >> n;
+    for (i = 0; i < n; i++){
+        cin >> a[i];
+    }
+    cin >> q;
+    while (q--){
         cin >> l >> r;
-        l--; r--;
-        int len = r - l + 1;
-        vector<ll> sub(a.begin() + l, a.begin() + r + 1);
-        sort(sub.begin(), sub.end());
-        ll median = sub[len / 2]; // 区间排序后第 floor(len/2) 位（0-based）
-        ll res = 0;
-        for (int i = 0; i < len; ++i)
-            res += (sub[i] > median) ? (sub[i] - median) : (median - sub[i]);
-        cout << res << '\n';
+        l--;
+        r--;
+        len = r - l + 1;
+        for (i = 0; i < len; i++){
+            b[i] = a[l + i];
+        }
+        sort(b, b + len);
+        med = b[len / 2];
+        ans = 0;
+        for (i = 0; i < len; i++){
+            if (b[i] > med){
+                ans += b[i] - med;
+            }
+            else{
+                ans += med - b[i];
+            }
+        }
+        cout << ans << endl;
     }
     return 0;
 }

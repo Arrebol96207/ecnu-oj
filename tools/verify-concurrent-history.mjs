@@ -70,7 +70,7 @@ try {
   fs.mkdirSync(path.join(project, 'problems'), {recursive:true});
   fs.mkdirSync(submissions);
   fs.mkdirSync(path.join(project, 'public/js'), {recursive:true});
-  for (const file of ['server.js','problem-schema.js','public/js/output-compare.js']) fs.copyFileSync(path.join(source, file), path.join(project, file));
+  for (const file of ['server.js','safe-remove.js','problem-schema.js','ai-match.js','public/js/output-compare.js']) fs.copyFileSync(path.join(source, file), path.join(project, file));
   write(path.join(project, 'problems', id + '.json'), {
     id, title:set, set, time_limit_ms:5000, statement_md:'输出 7。',
     tests:[{name:'样例', sample:true, input:'', output:'7\n'}]
@@ -124,6 +124,19 @@ try {
   fs.unlinkSync(release);
   const interrupted = submitAsync(a, 'first');
   await waitForWriter();
+  const pendingDir = path.join(submissions, '_pending-judges');
+  let interruptedToken = null;
+  for (const name of fs.readdirSync(pendingDir)) {
+    if (!name.endsWith('.json')) continue;
+    try {
+      const entry = read(path.join(pendingDir, name));
+      if (entry.id === id && entry.record?.code === code('first')) {
+        interruptedToken = name.slice(0, -5);
+        break;
+      }
+    } catch {}
+  }
+  assert.ok(interruptedToken, '中断写入前应保留完整待补记记录');
   a.child.kill('SIGKILL');
   await a.done;
   await assert.rejects(interrupted);
@@ -134,6 +147,19 @@ try {
   const afterRetry = await request(b, '/api/mock/summary', {set,start,end:Date.now(),durMs:120000});
   assert.equal(afterRetry.rows[0].attempts, 53);
   console.log('  ✓ 中断写入后可继续提交     另一实例可继续，累计和模考只计已落盘的提交');
+
+  const recovered = await request(b, '/api/submissions/recover', { id, submissionId: interruptedToken });
+  assert.deepEqual(recovered, { ok: true, recovered: true, saved: true });
+  assert.equal(read(totals)[id].n, 54);
+  const recoveredHistory = read(history);
+  assert.equal(recoveredHistory.filter(row => row.submission_id === interruptedToken).length, 1);
+  assert.equal(recoveredHistory.find(row => row.submission_id === interruptedToken).code, code('first'));
+  assert.equal(fs.existsSync(path.join(pendingDir, interruptedToken + '.json')), false);
+  const repeated = await request(b, '/api/submissions/recover', { id, submissionId: interruptedToken });
+  assert.deepEqual(repeated, { ok: true, recovered: false, saved: true });
+  assert.equal(read(totals)[id].n, 54);
+  assert.equal(read(history).length, recoveredHistory.length);
+  console.log('  ✓ 跨实例恢复中断提交       被强杀实例的完整结果补记一次，重复恢复不重复累计');
 } finally {
   fs.writeFileSync(release, 'cleanup');
   for (const {child} of children) if (child.exitCode === null && child.signalCode === null) child.kill();

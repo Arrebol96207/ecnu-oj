@@ -1,38 +1,24 @@
-// 罗马数字（参考实现；数值-符号映射从大到小贪心匹配）
-#include <iostream>
-#include <vector>
-#include <string>
+#include <bits/stdc++.h>
 using namespace std;
 
-int main() {
-    vector<pair<int, string>> roman_map = {
-        {1000, "M"},
-        {900, "CM"},
-        {500, "D"},
-        {400, "CD"},
-        {100, "C"},
-        {90, "XC"},
-        {50, "L"},
-        {40, "XL"},
-        {10, "X"},
-        {9, "IX"},
-        {5, "V"},
-        {4, "IV"},
-        {1, "I"}
-    };
+typedef long long ll;
 
-    int num;
+int v[13] = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};
+string sym[13] = {"M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"};
+
+int main(){
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int num, i;
+    string ans;
     cin >> num;
-
-    string result;
-    for (auto& [val, sym] : roman_map) {
-        while (num >= val) {
-            result += sym;
-            num -= val;
+    for (i = 0; i < 13; i++){
+        while (num >= v[i]){
+            ans += sym[i];
+            num -= v[i];
         }
         if (num == 0) break;
     }
-
-    cout << result << endl;
+    cout << ans << endl;
     return 0;
 }

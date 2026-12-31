@@ -49,13 +49,29 @@ function readManifest() {
   }
 }
 
+function removeTree(target) {
+  let stat;
+  try {
+    stat = fs.lstatSync(target);
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return;
+    throw error;
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    fs.unlinkSync(target);
+    return;
+  }
+  for (const name of fs.readdirSync(target)) removeTree(path.join(target, name));
+  fs.rmdirSync(target);
+}
+
 function extractRuntime(manifest) {
   const runtimeDir = path.join(rootDir, 'runtime', manifest.version);
   const ready = path.join(runtimeDir, '.ready');
   if (fs.existsSync(ready) && fs.existsSync(path.join(runtimeDir, 'server.js'))) return runtimeDir;
   fs.mkdirSync(path.dirname(runtimeDir), { recursive: true });
   const tmp = runtimeDir + '.extract-' + process.pid;
-  fs.rmSync(tmp, { recursive: true, force: true });
+  removeTree(tmp);
   fs.mkdirSync(tmp, { recursive: true });
   for (const file of manifest.files) {
     const dest = path.join(tmp, ...file.path.split('/'));
@@ -64,7 +80,7 @@ function extractRuntime(manifest) {
     fs.writeFileSync(dest, Buffer.from(sea.getAsset(file.key)));
   }
   fs.writeFileSync(path.join(tmp, '.ready'), manifest.version);
-  fs.rmSync(runtimeDir, { recursive: true, force: true });
+  removeTree(runtimeDir);
   fs.renameSync(tmp, runtimeDir);
   log('runtime extracted: ' + runtimeDir);
   return runtimeDir;

@@ -18,62 +18,62 @@
     {
       id: 'simulation', domain: 'basics', name: '模拟与枚举',
       summary: '先不急着优化：按题意直接做，注意边界和多组数据。',
-      tags: ['模拟', '枚举', '二维枚举'], templates: []
+      tags: ['模拟', '枚举', '二维枚举'], templates: ['高精度加法', '高精度乘法', '单链表（数组模拟）', '双链表（数组模拟）']
     },
     {
       id: 'sorting-greedy', domain: 'basics', name: '排序与贪心',
       summary: '多关键字排序、交换论证与优先队列；每一步都选“当前最好”。',
-      tags: ['排序', '贪心'], templates: ['结构体排序']
+      tags: ['排序', '贪心'], templates: ['结构体排序', '快速排序', '归并排序', '离散化', '区间合并', '堆 / 优先队列', '贪心区间选点 / 最大不相交区间', '贪心合并果子（Huffman）']
     },
     {
       id: 'strings', domain: 'basics', name: '字符串处理',
       summary: '字符模拟、前后缀统计与字符串比较；先把下标和空串想清楚。',
-      tags: ['字符串'], templates: ['万能开头']
+      tags: ['字符串'], templates: ['万能开头', 'Trie 字典树', '字符串哈希', 'KMP', 'Manacher 最长回文子串', 'AC 自动机（Trie + fail）']
     },
     {
       id: 'bitwise', domain: 'basics', name: '位运算',
       summary: '按位看待数字：与/或/异或、移位、lowbit 与二进制枚举。',
-      tags: ['位运算'], templates: ['位运算技巧']
+      tags: ['位运算'], templates: ['位运算技巧', 'Nim 游戏']
     },
     {
       id: 'two-pointers', domain: 'core', name: '双指针与滑动窗口',
       summary: '左右指针共同维护区间，窗口内只留合法元素，通常 O(n)。',
-      tags: ['双指针', '滑动窗口'], templates: ['滑动窗口']
+      tags: ['双指针', '滑动窗口'], templates: ['滑动窗口', '单调队列（滑动窗口最值）']
     },
     {
       id: 'prefix-hash', domain: 'core', name: '前缀和与哈希',
       summary: '把区间和/出现次数预处理成 O(1)；哈希表用空间换时间。',
-      tags: ['前缀和', '哈希'], templates: ['前缀和']
+      tags: ['前缀和', '哈希'], templates: ['前缀和', '二维前缀和', '一维差分', '二维差分', '拉链哈希表', '字符串哈希']
     },
     {
       id: 'binary-search', domain: 'core', name: '二分答案',
       summary: '答案具有单调性时，把“是否可行”写成 check，再二分答案。',
-      tags: ['二分答案', '二分'], templates: ['二分答案']
+      tags: ['二分答案', '二分'], templates: ['二分答案', '整数二分（lower/upper）', '实数二分', '最长上升子序列（贪心+二分）']
     },
     {
       id: 'dp', domain: 'core', name: '动态规划',
       summary: '定义状态和转移，按背包/线性/区间等模型把大问题拆小。',
-      tags: ['动态规划', '完全背包'], templates: ['完全背包']
+      tags: ['动态规划', '完全背包'], templates: ['完全背包', '01 背包（一维倒序）', '多重背包（二进制拆分优化）', '分组背包', '最长上升子序列（贪心+二分）', '最长公共子序列', '最短编辑距离', '区间 DP（石子合并）', '状态压缩 DP（最短 Hamilton 路径）', '树形 DP（没有上司的舞会）', '二维费用背包', '数位 DP（相邻位不同）', '单调队列优化 DP（最大子序和）', '斜率优化 DP（任务安排）']
     },
     {
       id: 'monotonic-stack', domain: 'data-math', name: '栈与单调栈',
       summary: '维护“最近的更大/更小元素”，每个元素最多进出一次。',
-      tags: ['单调栈'], templates: ['单调栈']
+      tags: ['单调栈'], templates: ['单调栈', '单调队列（滑动窗口最值）']
     },
     {
       id: 'number-counting', domain: 'data-math', name: '数论与计数',
       summary: '整除、质数、gcd 与容斥/组合计数；注意取模与数据范围。',
-      tags: ['数学', '数论', '容斥原理'], templates: ['素数筛 + gcd']
+      tags: ['数学', '数论', '容斥原理'], templates: ['素数筛 + gcd', '试除法分解质因数', '快速幂与乘法逆元', '组合数预处理', '线性筛 + 欧拉函数', '扩展欧几里得', '高斯消元（浮点）', '容斥原理计数', 'Nim 游戏']
     },
     {
       id: 'graph', domain: 'graph-search', name: '图论与生成树',
       summary: '建图后用并查集、Kruskal 最小生成树与 LCA/倍增回答路径问题。',
-      tags: ['图论', '最小生成树', 'LCA', '倍增'], templates: ['并查集 DSU', 'Kruskal 最小生成树', 'LCA 倍增']
+      tags: ['图论', '最小生成树', 'LCA', '倍增'], templates: ['并查集 DSU', 'Kruskal 最小生成树', 'LCA 倍增', 'DFS 连通块', '拓扑排序', 'Dijkstra 堆优化', 'SPFA 最短路与负环', 'Floyd 全源最短路', 'Prim 最小生成树', '染色法判定二分图', '匈牙利算法最大匹配', 'Tarjan 强连通分量']
     },
     {
       id: 'search', domain: 'graph-search', name: '递归、搜索与 BFS',
       summary: '把选择写成递归，或把状态放进队列；先确定状态与访问标记。',
-      tags: ['递归', '搜索', 'BFS'], templates: ['BFS 网格']
+      tags: ['递归', '搜索', 'BFS'], templates: ['BFS 网格', 'DFS 连通块']
     }
   ]);
 
@@ -135,44 +135,60 @@
       ? new Set(options.templates.map(t => typeof t === 'string' ? t : t && t.name).filter(name => typeof name === 'string' && name))
       : null;
 
+    // 题库与状态只规范化一次；每个考点通过 tag 索引取原题，避免 12 个节点反复扫描和解析。
+    const prepared = [];
+    const byTag = new Map();
+    for (const problem of problems) {
+      const id = String(problem.id);
+      const st = status[problem.id] != null ? status[problem.id] : status[id];
+      const q = queue[problem.id] != null ? queue[problem.id] : queue[id];
+      const inReview = !!(q && typeof q === 'object');
+      let stage = null;
+      if (inReview) {
+        const rawStage = Number(q.stage);
+        stage = clamp(Number.isFinite(rawStage) ? Math.round(rawStage) : 0, 0, MAX_STAGE);
+      }
+      const tags = tagsOf(problem);
+      const item = {
+        id,
+        title: typeof problem.title === 'string' && problem.title.trim() ? problem.title.trim() : id,
+        tags,
+        difficulty: typeof problem.difficulty === 'string' ? problem.difficulty : '',
+        solved: isAc(st),
+        attempted: attemptsOf(st) > 0 || isAc(st),
+        refBeforeAc: refSet.has(id),
+        inReview,
+        stage
+      };
+      const index = prepared.push(item) - 1;
+      for (const tag of new Set(tags)) {
+        let bucket = byTag.get(tag);
+        if (!bucket) byTag.set(tag, bucket = []);
+        bucket.push(index);
+      }
+    }
+
     const nodes = SKILL_NODES.map(def => {
-      const matches = problems.filter(problem => {
-        const tags = tagsOf(problem);
-        return def.tags.some(tag => tags.includes(tag));
-      });
-      const items = matches.map(problem => {
-        const id = String(problem.id);
-        const st = status[problem.id] != null ? status[problem.id] : status[id];
-        const q = queue[problem.id] != null ? queue[problem.id] : queue[id];
-        const inReview = !!(q && typeof q === 'object');
-        let stage = null;
-        if (inReview) {
-          const rawStage = Number(q.stage);
-          stage = clamp(Number.isFinite(rawStage) ? Math.round(rawStage) : 0, 0, MAX_STAGE);
-        }
-        return {
-          id,
-          title: typeof problem.title === 'string' && problem.title.trim() ? problem.title.trim() : id,
-          tags: tagsOf(problem),
-          difficulty: typeof problem.difficulty === 'string' ? problem.difficulty : '',
-          solved: isAc(st),
-          attempted: attemptsOf(st) > 0 || isAc(st),
-          refBeforeAc: refSet.has(id),
-          inReview,
-          stage
-        };
-      }).sort((a, b) => compareId(a.id, b.id));
+      const indices = new Set();
+      for (const tag of def.tags) {
+        for (const index of byTag.get(tag) || []) indices.add(index);
+      }
+      const items = Array.from(indices).sort((a, b) => a - b)
+        .map(index => ({ ...prepared[index], tags: prepared[index].tags.slice() }))
+        .sort((a, b) => compareId(a.id, b.id));
       const total = items.length;
-      const solvedItems = items.filter(item => item.solved);
-      const solvedCount = solvedItems.length;
-      const attemptedCount = items.filter(item => item.attempted).length;
-      const untriedCount = items.filter(item => !item.solved && !item.attempted).length;
+      let solvedCount = 0, attemptedCount = 0, untriedCount = 0, refSolvedCount = 0, retentionSum = 0;
+      for (const item of items) {
+        if (item.attempted) attemptedCount++;
+        if (item.solved) {
+          solvedCount++;
+          if (item.refBeforeAc) refSolvedCount++;
+          retentionSum += item.inReview && item.stage != null ? item.stage / MAX_STAGE : 1;
+        } else if (!item.attempted) untriedCount++;
+      }
       const coverage = total ? solvedCount / total : 0;
-      const refSolvedCount = solvedItems.filter(item => item.refBeforeAc).length;
       const independence = solvedCount ? (solvedCount - refSolvedCount) / solvedCount : 0;
-      const retention = solvedCount
-        ? solvedItems.reduce((sum, item) => sum + (item.inReview && item.stage != null ? item.stage / MAX_STAGE : 1), 0) / solvedCount
-        : 0;
+      const retention = solvedCount ? retentionSum / solvedCount : 0;
       const mastery = solvedCount
         ? clamp(Math.round(100 * (0.6 * coverage + 0.2 * independence + 0.2 * retention)), 0, 100)
         : 0;
@@ -212,6 +228,7 @@
     const recommendedNode = sorted.find(node => node.solvedCount < node.total) || sorted[0] || null;
     return {
       generatedAt: Number.isFinite(options.now) ? options.now : Date.now(),
+      problemCount: prepared.length,
       nodes, domains,
       overall: {
         mastery, total: totalWeight,
@@ -273,10 +290,11 @@
     const acwDone = options.acwDone instanceof Set ? options.acwDone : new Set();
     const weakNodes = (overall.weakestNodes || []).filter(node => node && node.total > 0 && node.solvedCount < node.total);
     const focusNode = overall.recommendedNode && overall.recommendedNode.solvedCount < overall.recommendedNode.total ? overall.recommendedNode : null;
+    const problemCount = Number.isInteger(data.problemCount) ? data.problemCount : new Set(data.nodes.flatMap(node => (node.items || []).map(item => item.id))).size;
     const coursesHtml = acwing ? acwing.renderCourses() : '';
     const overview =
       '<section class="wb-card wb-skill-hero" id="wb-skill-overview">' +
-      '<div class="wb-skill-hero-head"><div><div class="hero-kicker">能力地图</div><h1>把 35 道真题，练成一张能力地图</h1>' +
+      '<div class="wb-skill-hero-head"><div><div class="hero-kicker">能力地图</div><h1>把 ' + problemCount + ' 道真题，练成一张能力地图</h1>' +
       '<p class="wb-muted">按真题考点自动归入 4 个领域、12 个能力节点；掌握度 = 通过覆盖 60% + 独立通过 20% + 复习保持 20%。这是基于本机做题日志的启发式估算，不是官方分数。</p></div>' +
       '<div class="wb-skill-overall"><b id="wb-skill-mastery">' + overall.mastery + '</b><span>/ 100</span><small>整体掌握度</small></div></div>' +
       '<div class="wb-skill-overall-meter" role="progressbar" aria-label="整体掌握度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + overall.mastery + '"><i style="width:' + overall.mastery + '%"></i></div>' +

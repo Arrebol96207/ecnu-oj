@@ -823,12 +823,12 @@ header :focus-visible{outline-color:var(--accent);outline-width:3px}
      <div class="split" id="split">
       <div class="pane pane-left" id="pane-left">
       <div class="ltabs" id="ltabs" role="tablist" aria-label="题目相关面板">
-        <button class="ltab on" data-ltab="stmt" role="tab" aria-selected="true" aria-controls="ltab-stmt" onclick="switchLeftTab('stmt')">题目描述</button>
-        <button class="ltab" data-ltab="ref" id="ltab-ref-btn" role="tab" aria-selected="false" aria-controls="ltab-ref" onclick="switchLeftTab('ref')">题解</button>
-        <button class="ltab" data-ltab="note" id="ltab-note-btn" role="tab" aria-selected="false" aria-controls="ltab-note" onclick="switchLeftTab('note')">笔记</button>
-        <button class="ltab" data-ltab="hist" id="ltab-hist-btn" role="tab" aria-selected="false" aria-controls="ltab-hist" onclick="switchLeftTab('hist')">提交记录</button>
+        <button class="ltab on" data-ltab="stmt" id="ltab-stmt-btn" role="tab" aria-selected="true" aria-controls="ltab-stmt" tabindex="0" onclick="switchLeftTab('stmt')">题目描述</button>
+        <button class="ltab" data-ltab="ref" id="ltab-ref-btn" role="tab" aria-selected="false" aria-controls="ltab-ref" tabindex="-1" onclick="switchLeftTab('ref')">题解</button>
+        <button class="ltab" data-ltab="note" id="ltab-note-btn" role="tab" aria-selected="false" aria-controls="ltab-note" tabindex="-1" onclick="switchLeftTab('note')">笔记</button>
+        <button class="ltab" data-ltab="hist" id="ltab-hist-btn" role="tab" aria-selected="false" aria-controls="ltab-hist" tabindex="-1" onclick="switchLeftTab('hist')">提交记录</button>
       </div>
-      <div class="ltabpane" id="ltab-stmt" role="tabpanel" aria-label="题目描述">
+      <div class="ltabpane" id="ltab-stmt" role="tabpanel" aria-label="题目描述" aria-labelledby="ltab-stmt-btn">
       <div class="card">
         <div class="ptitle" id="ptitle"></div>
         <div class="meta" id="pmeta"></div>
@@ -837,13 +837,13 @@ header :focus-visible{outline-color:var(--accent);outline-width:3px}
         <div id="psamples"></div>
       </div>
       </div>
-      <div class="ltabpane hidden" id="ltab-ref" role="tabpanel" aria-label="题解">
+      <div class="ltabpane hidden" id="ltab-ref" role="tabpanel" aria-label="题解" aria-labelledby="ltab-ref-btn">
       <div class="card" id="refcard"><div id="refbox"></div></div>
       </div>
-      <div class="ltabpane hidden" id="ltab-hist" role="tabpanel" aria-label="提交记录">
+      <div class="ltabpane hidden" id="ltab-hist" role="tabpanel" aria-label="提交记录" aria-labelledby="ltab-hist-btn">
       <div class="card hist" id="histbox"></div>
       </div>
-      <div class="ltabpane hidden" id="ltab-note" role="tabpanel" aria-label="笔记">
+      <div class="ltabpane hidden" id="ltab-note" role="tabpanel" aria-label="笔记" aria-labelledby="ltab-note-btn">
       <div class="card">
         <h3 class="sec">我的笔记 <span class="lang">（只存在你自己的浏览器里，自动保存）</span></h3>
         <textarea id="pnote" class="pnote" spellcheck="false" placeholder="这题的思路 / 卡在哪 / 下次注意什么&#10;例如：多组输入要 while(cin>>n)；输出浮点记得 fixed<<setprecision(6)"></textarea>
@@ -859,7 +859,7 @@ header :focus-visible{outline-color:var(--accent);outline-width:3px}
           <h3 class="sec" style="margin:0">提交代码 <span class="lang">（C++17 · g++ -O2）</span></h3>
         </div>
         <div class="sidetools" style="margin-bottom:8px">
-          <button class="tchip" onclick="toggleTemplates()" id="tplbtn" aria-expanded="false" title="13 个考点模板，点一下插入到光标处">模板库</button>
+      <button class="tchip" onclick="toggleTemplates()" id="tplbtn" aria-expanded="false" title="AcWing 基础课 / 提高课考点模板，点一下插入到光标处">模板库</button>
           <button class="tchip" id="starterbtn" onclick="insertTemplate()" title="只插入万能开头">万能开头</button>
           <button class="tchip" id="clear-code" onclick="clearCode()">清空</button>
           <button class="tchip" id="line-open" type="button" onclick="openLineDialog()" title="跳转到指定行（Ctrl+G）">跳行</button>
@@ -877,12 +877,18 @@ header :focus-visible{outline-color:var(--accent);outline-width:3px}
         <div id="draft-version-status" class="note" role="status"></div>
         <div id="editor-run-feedback" class="hidden">
           <span id="editor-run-status" class="note" role="status"></span>
+          <span id="editor-run-detail" class="run-feedback-detail"></span>
           <button type="button" class="tchip" onclick="showRunOutput()" id="editor-run-view">查看自测结果</button>
+          <button type="button" class="tchip hidden" id="editor-run-locate" onclick="locateRunCompileError()">定位首个错误</button>
         </div>
         <div class="editor">
           <div class="gutter" id="gutter" aria-hidden="true"></div>
           <div class="code-stage" id="code-stage">
+            <div class="code-current-line hidden" id="code-current-line" aria-hidden="true"></div>
+            <div class="code-guides hidden" id="code-guides" aria-hidden="true"></div>
+            <div class="code-error-line hidden" id="code-error-line" aria-hidden="true"></div>
             <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
+            <div class="code-squiggles" id="code-squiggles" aria-hidden="true"></div>
             <textarea id="code" aria-label="C++17 代码编辑器" aria-describedby="editorkeys" aria-autocomplete="list" spellcheck="false" wrap="off" placeholder="#include <bits/stdc++.h>
 using namespace std;
 int main(){
@@ -894,6 +900,8 @@ int main(){
           </div>
         </div>
         <div class="code-complete hidden" id="code-complete" role="listbox" aria-label="C++ 补全候选"></div>
+        <div class="code-param-hint hidden" id="code-param-hint" role="status" aria-live="polite"></div>
+        <div class="code-param-hint code-signature-preview hidden" id="code-sig-preview" role="status" aria-live="polite"></div>
         <div class="code-findbar hidden" id="code-findbar" role="search" aria-label="在代码中查找替换">
           <div class="code-find-row">
             <input id="code-find-input" class="code-find-input" type="text" placeholder="查找代码…（Enter 下一个，Esc 关闭）" aria-label="查找代码" autocomplete="off" spellcheck="false">
@@ -915,7 +923,7 @@ int main(){
           <span class="progress" id="submitprog" role="status" aria-live="polite"></span>
           <span class="progress" id="editorstatus" style="margin-left:auto" role="status" aria-live="polite"></span>
         </div>
-        <div class="hint" id="editorkeys" style="margin-top:4px;font-size:12px"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 提交 · <kbd>Tab</kbd> 缩进 · <kbd>Ctrl</kbd>+<kbd>F</kbd> 查找 · <kbd>Ctrl</kbd>+<kbd>/</kbd> 注释 · <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 移动行 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 补全 · <kbd>Esc</kbd> 后按 <kbd>Tab</kbd> 离开编辑器</div>
+        <div class="hint" id="editorkeys" style="margin-top:4px;font-size:12px"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 提交 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> 自测 · <kbd>Ctrl</kbd>+<kbd>S</kbd> 保存 · <kbd>Tab</kbd> 缩进 · <kbd>Ctrl</kbd>+<kbd>F</kbd> 查找 · <kbd>Ctrl</kbd>+<kbd>/</kbd> 注释 · <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 移动行 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 补全 · <kbd>Esc</kbd> 后按 <kbd>Tab</kbd> 离开编辑器</div>
       </div>
       <details class="card runcard" id="runcard">
         <summary class="phead runsumb">
@@ -1023,6 +1031,7 @@ int main(){
 <script src="js/journal.js"></script>
 <script src="js/acwing-bank.js"></script>
 <script src="js/acwing.js"></script>
+<script src="js/template-data.js"></script>
 <script src="js/route-acw.js"></script>
 <script src="js/skills.js"></script>
 <script src="js/focus.js"></script>
@@ -1042,6 +1051,7 @@ let activeSubmission = null, activeRun = null;
 let submitReceipt = null, unsavedSubmitReceipt = null;
 let inlineSubmittedCode = null;
 const PROBS = [], STATUS = {}, tagFilter = new Set();
+let problemSearchIndex = new WeakMap();
 let mockSets = [];
 let mockProgress = null, mockProgressSeq = 0;
 const mockUpdates = typeof BroadcastChannel === 'function' ? new BroadcastChannel('oj-mock-progress') : null;
@@ -1424,6 +1434,8 @@ function md(src, opts){
 /* ── 左栏页签：题目描述 / 题解 / 提交记录（对齐洛谷·LeetCode 的阅读区）── */
 function switchLeftTab(name){
   const panes = { stmt: "ltab-stmt", ref: "ltab-ref", note: "ltab-note", hist: "ltab-hist" };
+  const tabsBox = document.getElementById("ltabs");
+  const focusInTabs = !!tabsBox && tabsBox.contains(document.activeElement);
   if (!Object.hasOwn(panes, name)) name = "stmt";
   // 模考进行中不允许看题解页签（与「参考实现锁定」同一套纪律）
   if (name === "ref" && getMock()){ name = "stmt"; }
@@ -1436,7 +1448,12 @@ function switchLeftTab(name){
     const selected = b.dataset.ltab === name;
     b.classList.toggle("on", selected);
     b.setAttribute("aria-selected", String(selected));
+    b.tabIndex = selected ? 0 : -1;
   });
+  if (focusInTabs) {
+    const selectedTab = document.querySelector("#ltabs .ltab.on");
+    if (selectedTab && document.activeElement !== selectedTab) selectedTab.focus({preventScroll: true});
+  }
   const left = document.getElementById("pane-left");
   if (left) left.scrollTop = 0;
   try { localStorage.setItem("leftTab", name); } catch {}
@@ -1452,9 +1469,33 @@ function refreshRefTab(){
   const locked = !!getMock();
   btn.classList.toggle("locked", locked);
   btn.setAttribute("aria-disabled", String(locked));
-  btn.title = locked ? "模考进行中，题解已锁定" : "查看题解：参考实现 + 思路 / 复杂度 / 易错点（建议先自己写出来）";
+  btn.tabIndex = locked ? -1 : (btn.classList.contains("on") ? 0 : -1);
+  if (locked && document.activeElement === btn) {
+    const fallback = document.querySelector("#ltabs .ltab.on") || document.getElementById("ltab-stmt-btn");
+    if (fallback) fallback.focus({preventScroll: true});
+  }
+  btn.title = locked ? "模考进行中，题解已锁定" : "查看题解：多种解法 + 思路 / 复杂度 / 易错点（建议先自己写出来）";
   btn.innerHTML = "题解" + (locked ? ' <span class="badge">🔒</span>' : "");
 }
+
+document.getElementById("ltabs").addEventListener("keydown", function(event){
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const current = event.target.closest && event.target.closest(".ltab");
+  if (!current) return;
+  const tabs = Array.from(document.querySelectorAll("#ltabs .ltab"))
+    .filter(button => button.getAttribute("aria-disabled") !== "true");
+  if (!tabs.length) return;
+  let index = tabs.indexOf(current);
+  if (index < 0) index = 0;
+  let target;
+  if (event.key === "Home") target = tabs[0];
+  else if (event.key === "End") target = tabs[tabs.length - 1];
+  else if (event.key === "ArrowLeft") target = tabs[(index - 1 + tabs.length) % tabs.length];
+  else target = tabs[(index + 1) % tabs.length];
+  event.preventDefault();
+  if (target !== current) switchLeftTab(target.dataset.ltab);
+  target.focus({preventScroll: true});
+});
 
 function currentLeftTab(){
   const on = document.querySelector("#ltabs .ltab.on");
@@ -1623,6 +1664,7 @@ async function loadList(){
   }
   if (!isCurrent()) return;
   PROBS.length = 0; PROBS.push(...(d.problems || []));
+  problemSearchIndex = OJProblemNavigation.buildSearchIndex(PROBS);
   if (Array.isArray(d.mock_sets)) mockSets = d.mock_sets;
   renderBrokenNotice(d.broken, d.broken_subs);
   for (const k of Object.keys(STATUS)) delete STATUS[k];
@@ -2030,7 +2072,7 @@ function visibleList(mock = getMock()){
   const paper = document.getElementById('setfilter').value;
   let list = paper ? PROBS.filter(p => p.set === paper) : PROBS;
   if (diffFilter && diffFilter !== 'all') list = list.filter(p => (p.difficulty || 'medium') === diffFilter);
-  if (q) list = OJProblemNavigation.searchProblems(list, q);
+  if (q) list = OJProblemNavigation.searchProblems(list, q, problemSearchIndex);
   if (tagFilter.size) list = list.filter(p=>(p.tags||[]).some(t=>tagFilter.has(t)));
   if (statusFilter==='todo') list = list.filter(p=>statusOf(p.id)==='no');
   else if (statusFilter==='tried') list = list.filter(p=>statusOf(p.id)==='at');
@@ -2127,6 +2169,10 @@ function openProblemEditors(id, mock, isCurrent){
   ta.value = pending?.text ?? (saved.text || previous);
   ta.scrollTop = 0; ta.scrollLeft = 0;
   closeCodeComplete();
+  closeParamHint();
+  hideSignaturePreview();
+  clearCodeErrorLine();
+  clearEditorDiagnostics();
   if (pending || previous) saveDraft(id, draftKey, ta.value);
   else {
     renderDraftStatus(draftKey);
@@ -2580,7 +2626,7 @@ const JUMP_COMMANDS = [
   { id:'cmd-wrong', icon:'✕', title:'错题本与复习', hint:'错因标签 · 间隔复习', keywords:'wrong 错题 复习 错因 复盘', run:()=>switchTab('wrong') },
   { id:'cmd-journal', icon:'✎', title:'学习报告', hint:'复制给 AI · 完整档案', keywords:'journal report 日志 报告 ai 档案', run:()=>switchTab('journal') },
   { id:'cmd-plan', icon:'☰', title:'学习计划', hint:'三条路线 · AcWing 配套', keywords:'plan 计划 路线 打卡', run:()=>switchTab('plan') },
-  { id:'cmd-templates', icon:'❖', title:'模板速查', hint:'13 个考点模板 · 默写', keywords:'templates 模板 默写 速查', run:()=>switchTab('templates') },
+  { id:'cmd-templates', icon:'❖', title:'模板速查', hint:'基础课 / 提高课模板 · 默写', keywords:'templates 模板 默写 速查', run:()=>switchTab('templates') },
   { id:'cmd-mock', icon:'◷', title:'模考', hint:'限时全真模考 · 成绩单', keywords:'mock 模考 考试 套卷', run:()=>switchTab('mock') },
   { id:'cmd-stats', icon:'◔', title:'学习统计', hint:'套卷进度 · 考点掌握', keywords:'stats 统计 进度 数据', run:()=>switchTab('stats') },
   { id:'cmd-links', icon:'↗', title:'外链题单', hint:'6 周外链 · 考前速查', keywords:'links 链接 外链 题单 速查', run:()=>switchTab('links') },
@@ -2620,7 +2666,7 @@ function renderJumpList(){
     else jumpList.scrollTop = 0;
     return;
   }
-  const questions = OJProblemNavigation.searchProblems(jumpQuestions(), raw);
+  const questions = OJProblemNavigation.searchProblems(jumpQuestions(), raw, problemSearchIndex);
   const rows = mock ? mockProgressFor(mock)?.rows : archive
     ? new Map(archive.score.rows.map(row => [reviewQuestionId(row, archive.score.set),row])) : null;
   const scope = mock ? '本场模考' : archive ? '本场复盘' : reviewPractice ? '本场补做' : '当前题单';
@@ -2790,10 +2836,11 @@ function syncProblemActions(mock = getMock()){
   const stopped = mockStopped(mock);
   const held = !!endedMockEditor(mock);
   submit.disabled = !problemNavigation.ready || !!activeSubmission || stopped || held;
-  submit.title = held ? '请先切回练习' : stopped ? '本场模考已停止接收提交' : '';
+  submit.title = held ? '请先切回练习' : stopped ? '本场模考已停止接收提交' : '提交判题：编译并运行全部测试数据（Ctrl+Enter / Alt+S）';
   const run = document.getElementById('runbtn');
   run.disabled = !problemNavigation.ready || !!activeRun || held;
-  run.title = activeRun ? activeRun.id + ' 的自测尚未完成' : '';
+  run.title = activeRun ? activeRun.id + ' 的自测尚未完成'
+    : held ? '请先切回练习' : '自测运行：用当前代码和自定义输入跑一次（Ctrl+Shift+Enter / Alt+R）';
   const wasHeld = document.getElementById('code').readOnly;
   document.getElementById('code').readOnly = document.getElementById('customin').readOnly = held;
   document.getElementById('clear-code').disabled = held;
@@ -2817,6 +2864,10 @@ function renderProblemState({ status, id, error, retry }){
     inlineSubmittedCode = null;
     runSnapshot = null;
     setEditorRunStatus('');
+    clearCodeErrorLine();
+    closeParamHint();
+    hideSignaturePreview();
+    clearEditorDiagnostics();
   }
   if (status !== 'idle'){
     const state = document.getElementById('problemstate');
@@ -3144,8 +3195,10 @@ async function submitCode(){
       const vb0 = document.getElementById('verdictbox');
       if (vb0) vb0.insertAdjacentHTML('afterbegin', pendingMockMessage
         ? '<div class="broken" role="alert">' + esc(pendingMockMessage) + '</div>'
-        : '<div class="broken">⚠ 判题完成了，但<b>这次提交没能存进记录</b>（磁盘满、无写权限、文件被占用或记录已损坏）。' +
-          '所以题库里的提交次数、错题本和统计都<b>不会算这一次</b>。请检查磁盘空间和 <code>submissions/</code> 里的记录文件，再重新提交。</div>');
+        : '<div class="broken" role="alert" data-history-retry>⚠ 判题完成了，但<b>这次提交没能存进记录</b>（磁盘满、无写权限、文件被占用或记录已损坏）。' +
+          '所以题库里的提交次数、错题本和统计都<b>不会算这一次</b>。请检查磁盘空间和 <code>submissions/</code> 里的记录文件，然后点“重试入档”，不必重新判题。' +
+          (d.submission_id ? ' <button type="button" class="tchip" id="retry-history-btn" data-id="' + esc(id) + '" data-submission="' + esc(d.submission_id) + '" onclick="retryHistoryRecord(this)">重试入档</button>' : '') +
+          '</div>');
     }
     if (localRecordIssue) {
       const vb1 = document.getElementById('verdictbox');
@@ -3195,13 +3248,15 @@ function compileTable(items, hasCode){
   const rows = items.map(item => {
     const line = item.user ? item.line : item.via;
     const hasLine = Number.isInteger(line) && line > 0;
-    const label = hasLine ? '第 ' + line + ' 行' + (item.user ? '' : '（模板展开）') : '标准库内部';
+    const col = item.user && Number.isInteger(item.col) && item.col > 0 ? item.col : null;
+    const label = hasLine ? '第 ' + line + ' 行' + (col ? ' · 第 ' + col + ' 列' : '') + (item.user ? '' : '（模板展开）') : '标准库内部';
     const position = hasCode && hasLine
-      ? '<button type="button" class="compile-line" data-compile-line="' + line + '">' + label + ' ↩</button>' : label;
+      ? '<button type="button" class="compile-line" data-compile-line="' + line + '"' +
+        (col ? ' data-compile-col="' + col + '"' : '') + '>' + label + ' ↩</button>' : label;
     return '<tr><td>' + position + '</td><td class="st ' + (item.level === 'error' ? 'WA' : '') + '">' +
       esc(item.level) + '</td><td class="mono">' + esc(item.msg) + '</td></tr>';
   });
-  return '<table class="casetable"><tr><th>位置</th><th>级别</th><th>信息</th></tr>' + rows.join('') + '</table>';
+  return '<table class="casetable compile-table"><tr><th>位置</th><th>级别</th><th>信息</th></tr>' + rows.join('') + '</table>';
 }
 
 function bindCompileLines(box, locate){
@@ -3390,9 +3445,225 @@ function renderVerdict(d, elapsed, submittedCode){
   const source = submittedCode === undefined ? '' : '<div class="note verdict-source" id="submitted-code-note"></div>';
   const box = document.getElementById('verdictbox');
   const mistake = (d.verdict !== 'AC' && d.verdict !== 'IE' && !getMock()) ? wbMistakePickerHtml(problemNavigation.problemId) : '';
-  box.innerHTML = source + html + mistake + '</div></div>';
+  const aiPanel = d.verdict === 'AC' && typeof d.submission_id === 'string' && !getMock()
+    ? aiMatchPanelHtml(d)
+    : '';
+  box.innerHTML = source + html + mistake + '</div></div>' + aiPanel;
   bindCompileLines(box, line => viewCompileLine(submittedCode, line, '提交时的代码'));
+  if (d.verdict === 'CE' && Array.isArray(d.ce_items) && d.ce_items.length &&
+      typeof submittedCode === 'string' && document.getElementById('code').value === submittedCode) {
+    setEditorDiagnostics(d.ce_items, submittedCode);
+  } else {
+    clearEditorDiagnostics();
+  }
   syncSubmittedCodeStatus(document.getElementById('code').value);
+  if (aiPanel) aiLoadConfig();
+}
+
+async function retryHistoryRecord(btn){
+  if (!btn || btn.disabled) return;
+  const id = btn.dataset.id || '';
+  const submissionId = btn.dataset.submission || '';
+  if (!id || !submissionId) return;
+  btn.disabled = true;
+  btn.textContent = '正在重试…';
+  try {
+    const d = await apiJson('/api/submissions/recover', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, submissionId })
+    });
+    if (!d || !d.ok) throw new Error((d && d.error) || '补记失败');
+    const box = btn.closest('[data-history-retry]');
+    if (box) box.innerHTML = '✓ 已补记入提交历史。题库、错题本和统计会在下次刷新时包含这次提交。';
+    historyToRefresh.add(id);
+    refreshHistory(id);
+    if (problemNavigation.tab === 'stats') renderStats({ refresh:true });
+  } catch (e) {
+    if (btn.isConnected) {
+      btn.disabled = false;
+      btn.textContent = '重试入档';
+      const box = btn.closest('[data-history-retry]');
+      if (box) box.insertAdjacentHTML('beforeend', '<div class="note">重试失败：' + esc(e.message || '请稍后重试。') + '</div>');
+    }
+  }
+}
+
+let aiLastFallback = null;
+function aiMatchPanelHtml(d){
+  const id = problemNavigation.problemId;
+  return '<section class="ai-match-box" id="ai-match-box" data-id="' + esc(id) + '" data-submission="' + esc(d.submission_id) + '" aria-label="AI 题解思路匹配">' +
+    '<div class="ai-match-head"><b>AI 题解思路匹配</b><span class="np-pill">仅匹配思路</span>' +
+    '<span class="note">只判断本次 AC 代码最接近哪一种参考思路；匹配成功会把「思路差异 / 代码写法 / 复杂度」对比写入本题笔记（保留两份代码与逐行 diff）；都不相同时生成可下载 Markdown。</span></div>' +
+    '<div class="ai-match-actions"><button type="button" class="primary" id="ai-match-run" onclick="aiMatchRun()">匹配思路</button>' +
+    '<button type="button" class="tchip" id="ai-match-settings-btn" onclick="aiToggleSettings()">AI 设置</button></div>' +
+    '<div class="ai-match-status" id="ai-match-status" role="status" aria-live="polite"></div>' +
+    '<div class="ai-match-result" id="ai-match-result"></div>' +
+    '<details class="ai-config" id="ai-config"><summary>AI 设置（API Key 只保存在本机数据目录）</summary>' +
+    '<div class="ai-config-grid">' +
+    '<div class="ai-config-endpoint">接口：<span id="ai-config-endpoint">https://api.openkodo.ai/v1</span></div>' +
+    '<label>API Key<input type="password" id="ai-key" autocomplete="off" spellcheck="false" placeholder="填写 API Key，保存后输入框清空"></label>' +
+    '<label>模型<input type="text" id="ai-model" autocomplete="off" spellcheck="false" placeholder="例如 gpt-4o-mini"></label>' +
+    '<div class="ai-config-actions"><button type="button" class="tchip" id="ai-save-config" onclick="aiSaveConfig()">保存设置</button>' +
+    '<button type="button" class="tchip" id="ai-clear-key" onclick="aiClearKey()">清除 Key</button>' +
+    '<span class="ai-config-note" id="ai-config-note">Key 不会写入浏览器存储、学习备份、报告或日志。</span></div></div></details></section>';
+}
+function aiFillConfig(cfg){
+  if (!cfg) return;
+  const endpoint = document.getElementById('ai-config-endpoint');
+  if (endpoint) endpoint.textContent = cfg.baseUrl || 'https://api.openkodo.ai/v1';
+  const model = document.getElementById('ai-model');
+  if (model && cfg.model) model.value = cfg.model;
+  const key = document.getElementById('ai-key');
+  if (key) key.placeholder = cfg.configured ? '已配置 ' + (cfg.keyHint || '') + (cfg.keySource === 'env' ? '（环境变量）' : cfg.keySource === 'env+file' ? '（环境变量优先）' : '') + '，留空保持不变' : '尚未配置，填写 API Key；保存后输入框清空';
+  const note = document.getElementById('ai-config-note');
+  if (note){
+    if (cfg.keySource === 'env') note.textContent = '正在使用环境变量 OPENKODO_API_KEY（' + (cfg.keyHint || '') + '）；修改模型不会把它写入本机配置。';
+    else if (cfg.keySource === 'env+file') note.textContent = '环境变量 OPENKODO_API_KEY 优先于本机 Key；修改模型只更新本机模型设置，不会把环境变量写入文件。';
+    else if (cfg.configured) note.textContent = '已保存本机 Key（' + (cfg.keyHint || '') + '）；不会写入浏览器存储、备份、报告或日志。';
+    else note.textContent = '尚未配置 Key；保存后只写入本机数据目录，不会进入浏览器存储、备份、报告或日志。';
+  }
+}
+async function aiLoadConfig(){
+  try {
+    const cfg = await apiGet('/api/ai/config');
+    if (document.getElementById('ai-config')) aiFillConfig(cfg);
+    return cfg;
+  } catch { return null; }
+}
+function aiToggleSettings(){
+  const details = document.getElementById('ai-config');
+  if (!details) return;
+  details.open = !details.open;
+  if (details.open) document.getElementById('ai-key')?.focus();
+}
+function aiSetStatus(text, cls){
+  const el = document.getElementById('ai-match-status');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('ok', cls === 'ok');
+  el.classList.toggle('err', cls === 'err');
+}
+async function aiAppendComparisonToNote(id, section, marker, meta = {}){
+  if (typeof section !== 'string' || !section.trim()) return { ok:false, msg:'没有可写入的对比内容' };
+  const current = noteStore.read(id);
+  const old = current.text || '';
+  if (marker && old.includes(marker)) return { ok:true, duplicate:true };
+  const sep = old ? (old.endsWith('\n') ? '\n' : '\n\n') + '---\n\n' : '';
+  const next = old + sep + section.trimEnd() + '\n';
+  const ta = document.getElementById('pnote');
+  if (problemNavigation.problemId === id && ta) ta.value = next;
+  noteStore.stage(id, next);
+  const res = await noteStore.flush(id);
+  if (!res || !res.ok) return { ok:false, msg: res && res.msg ? res.msg : '浏览器存储不可用或已满' };
+  try {
+    journalRecord('ai_compare', {
+      id,
+      methodIndex: Number.isInteger(meta.methodIndex) ? meta.methodIndex : 0,
+      methodTitle: typeof meta.methodTitle === 'string' ? meta.methodTitle : '',
+      submissionId: typeof meta.submissionId === 'string' ? meta.submissionId : ''
+    });
+  } catch {}
+  return { ok:true, duplicate:false };
+}
+async function aiMatchRun(){
+  const box = document.getElementById('ai-match-box');
+  const btn = document.getElementById('ai-match-run');
+  if (!box || !btn || btn.disabled) return;
+  const id = box.dataset.id;
+  const submissionId = box.dataset.submission;
+  const stillHere = () => {
+    const b = document.getElementById('ai-match-box');
+    return !!b && b.dataset.submission === submissionId && problemNavigation.problemId === id;
+  };
+  const result = document.getElementById('ai-match-result');
+  aiLastFallback = null;
+  if (result) result.innerHTML = '';
+  if (getMock()){ aiSetStatus('模考期间不启用 AI 思路匹配，请在练习中提交并 AC 后使用。', 'err'); return; }
+  btn.disabled = true;
+  try {
+    const cfg = await aiLoadConfig();
+    if (!stillHere()) return;
+    if (cfg && !cfg.configured){
+      const details = document.getElementById('ai-config');
+      if (details) details.open = true;
+      aiSetStatus('尚未配置 API Key，请在下方 AI 设置中填写并保存。', 'err');
+      return;
+    }
+    aiSetStatus('正在匹配思路并生成代码对比…（匹配成功后会写入本题笔记）', '');
+    const data = await apiJson('/api/ai/match', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, submissionId })
+    });
+    if (!data || !data.ok) throw new Error((data && data.error) || 'AI 匹配失败，请稍后重试。');
+    if (data.matched){
+      const noteResult = data.note_markdown
+        ? await aiAppendComparisonToNote(id, data.note_markdown, data.note_marker, {
+            methodIndex: data.index, methodTitle: data.title, submissionId
+          })
+        : { ok:false, msg:'服务没有返回代码对比内容' };
+      if (!stillHere()) return;
+      if (result) result.innerHTML = '<div class="ai-match-hit"><b>思路相同</b><span>' + esc(data.title || '') + '</span></div>';
+      if (noteResult.ok) aiSetStatus(noteResult.duplicate ? '匹配结果：' + data.title + ' · 笔记中已有这次对比。' : '匹配结果：' + data.title + ' · 对比已写入本题笔记。', 'ok');
+      else aiSetStatus('已匹配到 ' + data.title + '，但写入笔记失败：' + noteResult.msg, 'err');
+    } else {
+      if (!stillHere()) return;
+      aiSetStatus('与当前参考思路都不相同。', '');
+      aiLastFallback = { filename: data.filename || (id + '-ai-new-approach.md'), markdown: data.markdown || '' };
+      if (result) result.innerHTML = '<div class="ai-match-none"><span>已生成求助 Markdown，可以下载后去问其他 AI。</span>' +
+        '<button type="button" class="tchip" id="ai-download-fallback" onclick="aiDownloadFallback()">下载 Markdown</button></div>';
+    }
+  } catch (e) {
+    if (stillHere()){
+      if (e && e.data && e.data.matched && e.data.title && result) {
+        result.innerHTML = '<div class="ai-match-hit"><b>思路相同</b><span>' + esc(e.data.title || '') + '</span></div>';
+      }
+      aiSetStatus(e.message || 'AI 匹配失败，请稍后重试。', 'err');
+    }
+  } finally {
+    const currentBtn = document.getElementById('ai-match-run');
+    if (currentBtn) currentBtn.disabled = false;
+  }
+}
+async function aiSaveConfig(){
+  const keyEl = document.getElementById('ai-key');
+  const modelEl = document.getElementById('ai-model');
+  const note = document.getElementById('ai-config-note');
+  if (!modelEl) return;
+  const body = { model: modelEl.value.trim() };
+  const key = keyEl ? keyEl.value.trim() : '';
+  if (key) body.apiKey = key;
+  try {
+    const cfg = await apiJson('/api/ai/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (keyEl) keyEl.value = '';
+    aiFillConfig(cfg);
+    if (note) {
+      if (!cfg.configured) note.textContent = '已保存，但还没有配置 API Key。';
+      else if (cfg.keySource === 'env') note.textContent = '已保存模型设置，仍使用环境变量中的 Key（不会写入本机文件）。';
+      else if (cfg.keySource === 'env+file') note.textContent = '已保存。当前由环境变量 Key 优先，本机也保存了一份 Key。';
+      else note.textContent = '已保存。API Key 只保存在本机数据目录。';
+    }
+  } catch (e) {
+    if (note) note.textContent = e.message || '保存 AI 设置失败。';
+  }
+}
+async function aiClearKey(){
+  const modelEl = document.getElementById('ai-model');
+  const note = document.getElementById('ai-config-note');
+  const body = { clearKey: true };
+  if (modelEl && modelEl.value.trim()) body.model = modelEl.value.trim();
+  try {
+    const cfg = await apiJson('/api/ai/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const keyEl = document.getElementById('ai-key');
+    if (keyEl) keyEl.value = '';
+    aiFillConfig(cfg);
+    if (note) note.textContent = cfg.hasEnvKey ? '已清除本机保存的 Key；环境变量中的 Key 仍然生效。' : '已清除本机保存的 API Key。';
+  } catch (e) {
+    if (note) note.textContent = e.message || '清除 API Key 失败。';
+  }
+}
+function aiDownloadFallback(){
+  if (!aiLastFallback || typeof aiLastFallback.markdown !== 'string') return;
+  downloadPlainText(aiLastFallback.markdown, aiLastFallback.filename);
 }
 
 /* ── 自测运行：自定义输入跑一次（不判题、不计入提交记录）── */
@@ -3436,10 +3707,19 @@ async function showRunReceipt(run){
   document.getElementById('run-source').focus();
 }
 
-function setEditorRunStatus(message, running = false){
+let runCompileLocate = null;
+function setEditorRunStatus(message, running = false, detail = '', locate = null){
   document.getElementById('editor-run-feedback').classList.toggle('hidden', !message);
   document.getElementById('editor-run-status').textContent = message;
+  document.getElementById('editor-run-detail').textContent = message ? detail : '';
   document.getElementById('editor-run-view').textContent = running ? '查看自测进度' : '查看自测结果';
+  const button = document.getElementById('editor-run-locate');
+  runCompileLocate = message && locate ? locate : null;
+  button.classList.toggle('hidden', !runCompileLocate);
+  if (runCompileLocate) button.textContent = runCompileLocate.label || '定位首个错误';
+}
+function locateRunCompileError(){
+  if (runCompileLocate) runCompileLocate.run();
 }
 
 function showRunOutput(){
@@ -3459,7 +3739,31 @@ function renderCustomResult(run){
   bindCompileLines(box, line => viewCompileLine(run.code, line, '自测时的代码'));
   const message = result.ce ? '自测编译错误' : result.error ? '自测运行失败' : result.tle ? '自测超时'
     : (result.exit_code !== 0 || result.signal) ? '自测异常退出' : '自测完成';
-  setEditorRunStatus(message);
+  const items = Array.isArray(result.ce_items) ? result.ce_items : [];
+  let detail = '', locate = null;
+  if (result.ce){
+    const errors = items.filter(item => item.level === 'error').length;
+    const warnings = items.filter(item => item.level === 'warning').length;
+    const first = items.find(item => item.level === 'error' && (item.user ? Number.isInteger(item.line) && item.line > 0 : Number.isInteger(item.via) && item.via > 0));
+    const firstLine = first ? (first.user ? first.line : first.via) : 0;
+    detail = [errors ? errors + ' 处错误' : '', warnings ? warnings + ' 处警告' : ''].filter(Boolean).join(' · ');
+    if (firstLine){
+      detail += (detail ? ' · ' : '') + '首个第 ' + firstLine + ' 行';
+      locate = {label:'定位第 ' + firstLine + ' 行', run:() => viewCompileLine(run.code, firstLine, '自测时的代码')};
+    }
+  } else if (result.error){
+    detail = '未能取得编译结果';
+  } else if (result.tle){
+    detail = '超过 ' + (result.limit_ms != null ? result.limit_ms : '-') + 'ms 时限';
+  } else if (result.exit_code !== 0 || result.signal){
+    detail = '退出码 ' + (result.exit_code == null ? '-' : result.exit_code) + (result.signal ? ' · 信号 ' + result.signal : '');
+  } else {
+    detail = (result.cached ? '编译命中缓存' : '编译 ' + (result.compile_ms != null ? result.compile_ms : '-') + 'ms') +
+      ' · 运行 ' + (result.ms != null ? result.ms : '-') + 'ms';
+  }
+  setEditorRunStatus(message, false, detail, locate);
+  if (result.ce && Array.isArray(result.ce_items) && result.ce_items.length) setEditorDiagnostics(result.ce_items, run.code);
+  else clearEditorDiagnostics();
   syncRunSource();
 }
 
@@ -3529,6 +3833,8 @@ function resetRunOutput(){
   runSnapshot = null;
   document.getElementById('customout').replaceChildren();
   setEditorRunStatus('');
+  clearCodeErrorLine();
+  clearEditorDiagnostics();
   syncRunSource();
 }
 
@@ -3659,7 +3965,7 @@ async function runCustom(){
   resetRunOutput();
   if (inputNow.length > 3 * 1024 * 1024) {   // 与服务端上限一致，先在本地说清楚，别让请求白跑
     box.innerHTML = '<div class="runhd bad">自测输入过长</div><div class="note">当前 ' + (inputNow.length/1024/1024).toFixed(1) + ' MB，上限 3.0 MB。建议只粘关心的那一段，或用「提交判题」跑完整数据。</div>';
-    setEditorRunStatus('自测输入过长');
+    setEditorRunStatus('自测输入过长', false, '上限 3.0 MB');
     return;
   }
   const mock = getMock();
@@ -3675,7 +3981,7 @@ async function runCustom(){
   renderRunReceipt();
   const t0 = Date.now();
   box.innerHTML = '<div class="note">编译并运行中… <b id="runtick">0s</b></div>';
-  setEditorRunStatus('自测进行中…', true);
+  setEditorRunStatus('自测进行中…', true, '正在编译并运行');
   const tick = setInterval(() => {
     if (!isCurrent()){ clearInterval(tick); return; }
     const elapsed = document.getElementById('runtick');
@@ -3863,9 +4169,14 @@ function sampleMatch(input, got, samples){
 }
 function runResultHtml(d, input, samples){
   if (d.ce){
-    let h = '<div class="runhd bad">编译错误（CE）</div>';
-    if (d.ce_items?.length){
-      h += compileTable(d.ce_items, true);
+    const items = Array.isArray(d.ce_items) ? d.ce_items : [];
+    const errors = items.filter(item => item.level === 'error').length;
+    const warnings = items.filter(item => item.level === 'warning').length;
+    const meta = [errors ? errors + ' 处错误' : '', warnings ? warnings + ' 处警告' : '',
+      d.compile_ms != null ? '编译 ' + d.compile_ms + 'ms' : ''].filter(Boolean).join(' · ');
+    let h = '<div class="runhd bad">编译错误（CE）' + (meta ? '<span class="run-result-meta">' + meta + '</span>' : '') + '</div>';
+    if (items.length){
+      h += compileTable(items, true);
     } else h += '<pre class="mono">'+esc(d.ce||'')+'</pre>';
     return h;
   }
@@ -3882,9 +4193,22 @@ function runResultHtml(d, input, samples){
   else if (!d.out_truncated) h += sampleMatch(input, d.out, samples);
   const outputLabel = d.out_truncated ? '输出（已截断，仅显示开头）' : '输出';
   const errorLabel = d.err_truncated ? 'stderr（已截断，仅显示开头）' : 'stderr';
-  h += '<div class="lab">' + outputLabel + '</div><pre class="mono">' + (d.out ? esc(d.out) : '（无输出）') + '</pre>';
-  if (d.err) h += '<div class="lab">' + errorLabel + '</div><pre class="mono">'+esc(d.err)+'</pre>';
+  const copyOutput = d.out && !d.out_truncated
+    ? '<button type="button" class="copybtn" data-run-copy="out" onclick="copyRunBlock(this)" title="复制本次输出">复制</button>' : '';
+  h += '<div class="run-output"><div class="lab"><span>' + outputLabel + '</span>' + copyOutput + '</div>' +
+    '<pre class="mono">' + (d.out ? esc(d.out) : '（无输出）') + '</pre></div>';
+  if (d.err){
+    const copyErr = !d.err_truncated
+      ? '<button type="button" class="copybtn" data-run-copy="err" onclick="copyRunBlock(this)" title="复制本次 stderr">复制</button>' : '';
+    h += '<div class="run-output"><div class="lab"><span>' + errorLabel + '</span>' + copyErr + '</div>' +
+      '<pre class="mono">' + esc(d.err) + '</pre></div>';
+  }
   return h;
+}
+function copyRunBlock(btn){
+  const pre = btn?.closest('.run-output')?.querySelector('pre');
+  if (!pre) return;
+  copyText(pre.innerText, btn, btn.dataset.runCopy === 'err' ? 'stderr' : '输出');
 }
 /* 把当前代码存成 {题号}.cpp，方便备份/带走 */
 function downloadCode(){
@@ -3901,79 +4225,10 @@ function downloadPlainText(text, filename){
   setTimeout(()=>URL.revokeObjectURL(url), 1500);
 }
 
-/* ── 模板库：把《模板速查手册》的 13 个考点模板搬进编辑器（点一下插到光标处）── */
-const TEMPLATES = [
-  {
-    "name": "万能开头",
-    "hint": "多组输入 / long long / 关同步",
-    "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nint main(){\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    while(cin >> n){          // 多组输入：往年一半以上题目都要这样写\n        // solve(n);\n    }\n    return 0;\n}\n"
-  },
-  {
-    "name": "前缀和",
-    "hint": "一维区间和 O(1)",
-    "code": "// 前缀和：区间 [l, r] 的和 = pre[r] - pre[l-1]\nvector<ll> pre(n + 1, 0);\nfor(int i = 0; i < n; i++) pre[i+1] = pre[i] + a[i];\n// 字符前缀和（2020 字符串查询）：pre[i][j] = 前 i 个字符里字母 j 的个数\n// int pre[50001][26];\n// for(int i=1;i<=len;i++)\n//     for(int j=0;j<26;j++)\n//         pre[i][j] = pre[i-1][j] + (j == s[i-1]-'a' ? 1 : 0);\n"
-  },
-  {
-    "name": "滑动窗口",
-    "hint": "最长无重复子串",
-    "code": "// 滑动窗口（最长型）：2021 最长美丽子串\nint last_pos[128];\nmemset(last_pos, -1, sizeof(last_pos));\nint left = 0, max_len = 0;\nfor(int right = 0; right < n; right++){\n    unsigned char c = s[right];\n    if(last_pos[c] >= left) left = last_pos[c] + 1;\n    last_pos[c] = right;\n    max_len = max(max_len, right - left + 1);\n}\ncout << max_len << endl;\n"
-  },
-  {
-    "name": "二分答案",
-    "hint": "求最小可行 T / 按值二分",
-    "code": "// 二分答案：check(T) 单调即可二分（2024 基建高手）\nll lo = 0, hi = (ll)1e18, ans = -1;\nwhile(lo <= hi){\n    ll mid = lo + (hi - lo) / 2;      // 防溢出写法\n    if(check(mid)){ ans = mid; hi = mid - 1; }\n    else lo = mid + 1;\n}\ncout << ans << endl;\n// 变体：求第 K 大 → 按值二分 + 计数 count_ge(mid)（2022 乘法）\n"
-  },
-  {
-    "name": "单调栈",
-    "hint": "左侧第一个更大元素",
-    "code": "// 单调栈：左侧第一个更大元素（2024 排列删除）\nvector<int> left_bigger(n + 1, 0);\nstack<int> st;                        // 存下标，维护递减序列\nfor(int i = 1; i <= n; i++){\n    while(!st.empty() && p[st.top()] <= p[i]) st.pop();\n    left_bigger[i] = st.empty() ? 0 : st.top();\n    st.push(i);\n}\n"
-  },
-  {
-    "name": "并查集 DSU",
-    "hint": "路径压缩 + 按秩合并",
-    "code": "// 用法：DSU dsu(n);  dsu.unite(u, v);   dsu.find(x)\n",
-    "pre": "// 并查集（2025 新重点，必须默写）\nstruct DSU {\n    vector<int> parent, rnk;\n    DSU(int n): parent(n + 1), rnk(n + 1, 1){\n        for(int i = 1; i <= n; i++) parent[i] = i;\n    }\n    int find(int x){ return parent[x] == x ? x : parent[x] = find(parent[x]); }\n    bool unite(int x, int y){\n        x = find(x); y = find(y);\n        if(x == y) return false;\n        if(rnk[x] < rnk[y]) swap(x, y);\n        parent[y] = x; rnk[x] += rnk[y];\n        return true;\n    }\n};"
-  },
-  {
-    "name": "Kruskal 最小生成树",
-    "hint": "边排序 + DSU",
-    "code": "// Kruskal：边按权排序，能合并就选，用了 n-1 条边即成 MST\nvector<Edge> edges;   // 记得读入边：cin >> u >> v >> w; edges.push_back({u, v, w});\nsort(edges.begin(), edges.end(), [](const Edge& a, const Edge& b){ return a.w < b.w; });\nll mst = 0; int used = 0;\nfor(auto &e : edges){\n    if(dsu.unite(e.u, e.v)){ mst += e.w; if(++used == n - 1) break; }\n}\ncout << mst << endl;\n",
-    "pre": "// Kruskal 用到的边：按权排序后能合并就选\nstruct Edge { int u, v; ll w; };"
-  },
-  {
-    "name": "LCA 倍增",
-    "hint": "深度对齐 + 路径最大边",
-    "code": "// LCA 倍增（2025 软工图论）：LOG = 20（n <= 1e5）\nconst int LOG = 20;\n// up[k][v] = v 的 2^k 级祖先；mx[k][v] = 这段路径上的最大边权\nfor(int k = 1; k < LOG; k++)\n    for(int v = 1; v <= n; v++){\n        int mid = up[k-1][v];\n        up[k][v] = up[k-1][mid];\n        mx[k][v] = max(mx[k-1][v], mx[k-1][mid]);\n    }\n// 查询：先把深的跳到同深度（顺手取 max），再一起往上跳\n"
-  },
-  {
-    "name": "BFS 网格",
-    "hint": "迷宫 / 滑冰",
-    "code": "// BFS（2025 滑冰）：网格最短路\nint dx[] = {-1, 1, 0, 0}, dy[] = {0, 0, -1, 1};\nqueue<array<int,3>> q;                 // {x, y, steps}\nq.push({sx, sy, 0});\nvisited[sx][sy] = true;\nwhile(!q.empty()){\n    auto [x, y, steps] = q.front(); q.pop();\n    if(x == ex && y == ey){ cout << steps << endl; return 0; }\n    for(int d = 0; d < 4; d++){\n        int nx = x + dx[d], ny = y + dy[d];\n        if(nx < 0 || nx >= n || ny < 0 || ny >= m) continue;\n        if(visited[nx][ny] || grid[nx][ny] == '#') continue;\n        visited[nx][ny] = true;\n        q.push({nx, ny, steps + 1});\n    }\n}\ncout << -1 << endl;                    // 队列空还没到终点\n"
-  },
-  {
-    "name": "结构体排序",
-    "hint": "多关键字比较器",
-    "code": "sort(v.begin(), v.end(), cmp);\n// 降序另一种写法：sort(v.begin(), v.end(), greater<int>());\n",
-    "pre": "// 结构体 + 自定义比较器（2025 软工扑克题核心）\nstruct Player { string name; vector<int> cards; int type, max_val; };\nbool cmp(const Player& a, const Player& b){\n    if(a.type != b.type) return a.type > b.type;        // 先比牌型\n    if(a.max_val != b.max_val) return a.max_val > b.max_val;\n    for(size_t i = 0; i < a.cards.size(); i++)\n        if(a.cards[i] != b.cards[i]) return a.cards[i] > b.cards[i];\n    return a.name < b.name;                              // 最后比字典序\n}"
-  },
-  {
-    "name": "素数筛 + gcd",
-    "hint": "埃氏筛 / 容斥前置",
-    "code": "// 埃氏筛 + gcd/lcm（2023 整数分解、2024 计数问题）\nvector<bool> is_prime(N + 1, true);\nis_prime[0] = is_prime[1] = false;\nfor(int i = 2; i * i <= N; i++)\n    if(is_prime[i])\n        for(int j = i * i; j <= N; j += i) is_prime[j] = false;\n\nll lcm = a / gcd(a, b) * b;             // 先除后乘防溢出\n",
-    "pre": "ll gcd(ll a, ll b){ while(b){ a %= b; swap(a, b); } return a; }"
-  },
-  {
-    "name": "完全背包",
-    "hint": "拆分成素数之和的方案数",
-    "code": "// 完全背包计数（2023 整数分解）\nvector<ll> dp(n + 1, 0);\ndp[0] = 1;                              // 拆出 0 有 1 种方案\nfor(int p : primes)                     // 外层物品\n    for(int i = p; i <= n; i++)         // 内层正序 = 完全背包\n        dp[i] += dp[i - p];\ncout << dp[n] << endl;\n"
-  },
-  {
-    "name": "位运算技巧",
-    "hint": "取位 / 交换位 / popcount",
-    "code": "// 位运算常用技巧（2020/2022/2025 反复考）\nint bit = (x >> i) & 1;                 // 取第 i 位\nx ^= (1 << i); x ^= (1 << j);           // 交换第 i、j 位（两位不同时）\n__builtin_popcount(mask);               // 二进制中 1 的个数（2024 容斥子集枚举）\n// 转二进制串（高位在前）：逐位 %2 再 reverse\n// 2025 二进制题都建立在「转成 32 位二进制串再处理」上\n"
-  }
-];
+/* ── 模板库：AcWing 基础课 / 提高课知识点，点一下插入到光标处 ── */
+const TEMPLATES = globalThis.OJ_TEMPLATES || [];
 let tplOpen = false;
+let tplQuery = '', tplCategory = '全部';
 function syncTemplateLock(){
   const held = !!endedMockEditor();
   const locked = !!getMock() || held;
@@ -3982,7 +4237,7 @@ function syncTemplateLock(){
   const focus = document.activeElement;
   const shouldMove = locked && (focus === btn || focus === starter || document.getElementById('tplpanel').contains(focus));
   btn.disabled = starter.disabled = locked;
-  btn.title = held ? '请先切回练习' : locked ? '模考期间模板已锁定' : '13 个考点模板，点一下插入到光标处';
+  btn.title = held ? '请先切回练习' : locked ? '模考期间模板已锁定' : TEMPLATES.length + ' 个考点模板，点一下插入到光标处';
   starter.title = locked ? btn.title : '只插入万能开头';
   if (locked && tplOpen){
     tplOpen = false;
@@ -4001,14 +4256,47 @@ function renderTemplates(){
   btn.setAttribute('aria-expanded', String(tplOpen));
   btn.classList.toggle('on', tplOpen);
   if (!tplOpen){ box.innerHTML = ''; return; }
-  let h = '<div class="tplpanel"><h4>模板库 <span class="note">（片段默认放在 main() 内。光标在其他代码块时可选择位置。）</span></h4>';
-  h += '<div class="tplgrid">';
+  let h = '<div class="tplpanel"><h4>模板库 <span class="note">（'+ TEMPLATES.length + ' 个基础课 / 提高课知识点，按类别整理；片段默认放在 main() 内。）</span></h4>';
+  const q = tplQuery.trim().toLowerCase();
+  const cats = ['全部', ...new Set(TEMPLATES.map(t => t.category || '其他'))];
+  h += '<div class="tplfilters"><input id="tplsearch" type="search" autocomplete="off" spellcheck="false" value="' + esc(tplQuery) + '" oninput="tplFilterQuery(this.value)" placeholder="搜索模板名 / 用途 / 分类" aria-label="搜索模板">' +
+    '<div class="tplfilterrow">' + cats.map(c => '<button type="button" class="tplfilterbtn' + (c === tplCategory ? ' on' : '') + '" data-category="' + esc(c) + '" aria-pressed="' + (c === tplCategory) + '" onclick="tplFilterCategory(this)">' + esc(c) + '</button>').join('') + '</div></div>';
+  const groups = new Map();
+  let shown = 0;
   TEMPLATES.forEach(function(t, i){
-    h += '<button class="tplbtn" onclick="insertTemplateAt(' + i + ')">' + esc(t.name) + '<small>' + esc(t.hint) + '</small></button>';
+    if (tplCategory !== '全部' && (t.category || '其他') !== tplCategory) return;
+    if (q && ![t.name, t.hint, t.category, t.course].join('\n').toLowerCase().includes(q)) return;
+    const cat = t.category || '其他';
+    if (!groups.has(cat)) groups.set(cat, []);
+    groups.get(cat).push([t, i]);
+    shown++;
   });
-  h += '</div><div class="note">每个模板都对应往年真题考点，详见《机考C++模板速查》。默写不出来时再看，别边看边抄。</div></div>';
+  groups.forEach(function(items, cat){
+    h += '<div class="tplgroup-title">' + esc(cat) + '<span>' + items.length + '</span></div><div class="tplgrid">';
+    items.forEach(function(item){
+      const t = item[0], i = item[1];
+      h += '<button class="tplbtn" onclick="insertTemplateAt(' + i + ')">' + esc(t.name) + '<small>' + esc(t.hint) + '</small></button>';
+    });
+    h += '</div>';
+  });
+  if (!shown) h += '<div class="note tplempty">没有匹配的模板。可以换个关键词，或点「全部」重置分类。</div>';
+  h += '<div class="note">模板按 AcWing 基础课 / 提高课知识点整理，做题时按需取用；默写不出来时再看，别边看边抄。</div></div>';
   box.innerHTML = h;
 }
+function tplFilterSet(patch){
+  if (Object.prototype.hasOwnProperty.call(patch, 'query')) tplQuery = String(patch.query || '');
+  if (Object.prototype.hasOwnProperty.call(patch, 'category')) tplCategory = String(patch.category || '全部');
+  const active = document.activeElement;
+  const keep = active && active.id === 'tplsearch';
+  const caret = keep ? active.selectionStart : null;
+  renderTemplates();
+  if (keep){
+    const input = document.getElementById('tplsearch');
+    if (input){ input.focus({preventScroll:true}); if (caret != null) input.setSelectionRange(caret, caret); }
+  }
+}
+function tplFilterQuery(value){ tplFilterSet({ query: value }); }
+function tplFilterCategory(btn){ if (btn) tplFilterSet({ category: btn.dataset.category || '全部' }); }
 /* 保留偏移量，忽略注释、字符和普通或原始字符串。 */
 const TEMPLATE_IGNORED = /R"([^()\s\\]{0,16})\([\s\S]*?(?:\)\1"|$)|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*(?:"|(?=\n)|$)|'(?:\\[\s\S]|[^'\\\n])*(?:'|(?=\n)|$)/g;
 function templateSyntax(text){
@@ -4155,6 +4443,25 @@ function insertTemplateAt(i){
 /* ── 代码编辑器：行号 / Tab 缩进 / 括号补全 / Ctrl+Enter 提交 ── */
 const PAIRS = {'(' : ')', '[' : ']', '{' : '}', '"' : '"', "'" : "'"};
 let editorTabCanLeave = false;
+let editorStatusNotice = '', editorStatusNoticeTimer = 0;
+function clearEditorStatusNotice(){
+  editorStatusNotice = '';
+  clearTimeout(editorStatusNoticeTimer);
+  editorStatusNoticeTimer = 0;
+}
+function showEditorStatusNotice(message){
+  editorStatusNotice = message;
+  clearTimeout(editorStatusNoticeTimer);
+  editorStatusNoticeTimer = setTimeout(() => { editorStatusNotice = ''; editorStatusNoticeTimer = 0; syncEditor(); }, 1800);
+  syncEditor();
+}
+function saveEditorDraftNow(){
+  if (!problemNavigation.ready || !openedEditor) return false;
+  const id = problemNavigation.problemId, key = openedEditor.draftKey;
+  const ok = saveOpenDraft(id, key, document.getElementById('code').value);
+  showEditorStatusNotice(ok ? '草稿已保存' : '草稿尚未保存，请检查存储提示');
+  return ok;
+}
 function editorLineStart(text, pos){
   return pos ? text.lastIndexOf('\n', pos - 1) + 1 : 0;
 }
@@ -4392,7 +4699,7 @@ function setupEditor(){
   const ta = document.getElementById('code');
   if (ta.dataset.ready) return;
   ta.dataset.ready = '1';
-  ta.addEventListener('input', event => { journalCodeEdit(); syncEditor(); codeFindOnInput(); codeCompleteOnInput(event); if (typeof wbCaseSyncStale === 'function') wbCaseSyncStale(); });
+  ta.addEventListener('input', event => { clearEditorStatusNotice(); clearCodeErrorLine(); journalCodeEdit(); syncEditor(); codeFindOnInput(); codeCompleteOnInput(event); if (typeof wbCaseSyncStale === 'function') wbCaseSyncStale(); });
   ta.addEventListener('click', syncEditor);
   ta.addEventListener('keyup', syncEditor);
   ta.addEventListener('selectionchange', syncEditor);
@@ -4412,7 +4719,15 @@ function setupEditor(){
       if (bar && !bar.classList.contains('hidden')){ e.preventDefault(); closeCodeFind(); return; }
       e.preventDefault();
       editorTabCanLeave = true;
+      closeParamHint();
       syncEditor();
+      return;
+    }
+    if (e.key === 'F12'){ e.preventDefault(); jumpToDefinitionAt(ta.selectionStart); return; }
+    if (mod && !e.altKey && !e.shiftKey && lower === 's'){
+      e.preventDefault();
+      if (ta.readOnly) showEditorStatusNotice('当前代码为只读');
+      else saveEditorDraftNow();
       return;
     }
     if (mod && lower === 'g'){ e.preventDefault(); openLineDialog(); return; }
@@ -4484,6 +4799,8 @@ function setupEditor(){
     if (')]}'.includes(e.key) && s === e2 && v[s] === e.key){ e.preventDefault(); ta.selectionStart = ta.selectionEnd = s + 1; }
   });
   setupCodeFind();
+  setupParamHint();
+  setupDefinitionHelpers();
 }
 const editorGutter = OJEditorLines.attachGutter(document.getElementById('code'), document.getElementById('gutter'));
 
@@ -4491,8 +4808,137 @@ const editorGutter = OJEditorLines.attachGutter(document.getElementById('code'),
 const codeHighlightRenderer = window.OJCodeHighlight ? OJCodeHighlight.createRenderer() : null;
 const codeOverlay = document.getElementById('code-highlight');
 const codeCompleteBox = document.getElementById('code-complete');
+const codeErrorLine = document.getElementById('code-error-line');
+const codeCurrentLine = document.getElementById('code-current-line');
+const codeGuides = document.getElementById('code-guides');
+const codeSquiggles = document.getElementById('code-squiggles');
 let codeHighlightOn = false, codeHighlightFrame = 0, codeHighlightComposing = false;
 let completionItems = [], completionIndex = 0, completionRange = null, completionOpen = false, completionAccepting = false;
+let codeErrorLineNumber = 0, codeErrorLineTimer = 0;
+let paramHintOpen = false, paramHintContext = null;
+let editorDiagnostics = [], editorDiagnosticsSource = null;
+
+function clearCodeErrorLine(){
+  clearTimeout(codeErrorLineTimer);
+  codeErrorLineTimer = 0;
+  codeErrorLineNumber = 0;
+  if (codeErrorLine) codeErrorLine.classList.add('hidden');
+}
+function positionCodeErrorLine(){
+  if (!codeErrorLineNumber || !codeErrorLine) return;
+  const ta = document.getElementById('code');
+  const { lineHeight, paddingTop } = codeEditorMetrics();
+  const top = paddingTop + (codeErrorLineNumber - 1) * lineHeight - ta.scrollTop;
+  codeErrorLine.style.top = Math.round(top) + 'px';
+  codeErrorLine.style.height = Math.round(lineHeight) + 'px';
+  codeErrorLine.classList.toggle('hidden', top + lineHeight <= 0 || top >= ta.clientHeight);
+}
+function showCodeErrorLine(line){
+  if (!codeErrorLine || !Number.isInteger(line) || line < 1) return;
+  codeErrorLineNumber = line;
+  clearTimeout(codeErrorLineTimer);
+  codeErrorLine.classList.remove('hidden');
+  positionCodeErrorLine();
+  codeErrorLineTimer = setTimeout(clearCodeErrorLine, 2600);
+}
+function clearEditorDiagnostics(){
+  if (!editorDiagnostics.length && editorDiagnosticsSource === null) return;
+  editorDiagnostics = [];
+  editorDiagnosticsSource = null;
+  scheduleCodeHighlight();
+}
+function setEditorDiagnostics(items, sourceCode){
+  const field = document.getElementById('code');
+  if (!field || field.value !== sourceCode || !Array.isArray(items)){ clearEditorDiagnostics(); return; }
+  const seen = new Set();
+  const next = [];
+  for (const item of items){
+    if (!item) continue;
+    const line = item.user ? item.line : item.via;
+    if (!Number.isInteger(line) || line < 1) continue;
+    const col = item.user && Number.isInteger(item.col) && item.col > 0 ? item.col : 1;
+    const key = line + ':' + col;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    next.push({ line, col, level: item.level === 'warning' ? 'warning' : 'error' });
+  }
+  editorDiagnostics = next;
+  editorDiagnosticsSource = sourceCode;
+  scheduleCodeHighlight();
+}
+function visualColumn(line, index){
+  let col = 0;
+  for (let i = 0; i < index && i < line.length; i++) col += line[i] === '\t' ? 4 - (col % 4) : 1;
+  return col;
+}
+function positionCurrentLine(){
+  if (!codeCurrentLine) return;
+  const ta = document.getElementById('code');
+  if (!ta || document.activeElement !== ta){ codeCurrentLine.classList.add('hidden'); return; }
+  const line = ta.value.slice(0, ta.selectionStart).split('\n').length;
+  const { lineHeight, paddingTop } = codeEditorMetrics();
+  const top = paddingTop + (line - 1) * lineHeight - ta.scrollTop;
+  codeCurrentLine.style.top = Math.round(top) + 'px';
+  codeCurrentLine.style.height = Math.round(lineHeight) + 'px';
+  codeCurrentLine.classList.toggle('hidden', top + lineHeight <= 0 || top >= ta.clientHeight);
+}
+function renderCodeGuides(ta, text, first, last, lineHeight, paddingLeft, paddingTop, top, charWidth){
+  if (!codeGuides) return;
+  const lines = text.split('\n');
+  let html = '';
+  for (let line = first; line <= last && line <= lines.length; line++){
+    const raw = lines[line - 1];
+    let indent = 0;
+    for (const ch of raw){
+      if (ch === ' ') indent++;
+      else if (ch === '\t') indent += 4 - (indent % 4);
+      else break;
+    }
+    let marks = '';
+    if (raw.trim()) for (let col = 4; col <= indent; col += 4) marks += '<i style="left:' + Math.round(col * charWidth) + 'px"></i>';
+    html += '<div class="code-guide-line" style="height:' + Math.round(lineHeight) + 'px">' + marks + '</div>';
+  }
+  codeGuides.innerHTML = html;
+  codeGuides.style.transform = 'translate(' + (paddingLeft - ta.scrollLeft) + 'px,' + (paddingTop + (first - 1) * lineHeight - top) + 'px)';
+  codeGuides.classList.toggle('hidden', !html.includes('<i '));
+}
+function renderCodeSquiggles(ta, text, first, last, lineHeight, paddingLeft, paddingTop, top, charWidth){
+  if (!codeSquiggles) return;
+  if (!editorDiagnostics.length || editorDiagnosticsSource !== text){
+    codeSquiggles.innerHTML = '';
+    codeSquiggles.classList.add('hidden');
+    return;
+  }
+  const lines = text.split('\n');
+  const starts = [];
+  let offset = 0;
+  for (const line of lines){ starts.push(offset); offset += line.length + 1; }
+  let html = '';
+  for (const item of editorDiagnostics){
+    if (item.line < first || item.line > last || item.line > lines.length) continue;
+    const line = lines[item.line - 1];
+    if (!line) continue;
+    let startCol = Math.min(Math.max(0, item.col - 1), Math.max(0, line.length - 1));
+    let endCol = startCol + 1;
+    const ident = OJCodeComplete.identifierAt ? OJCodeComplete.identifierAt(text, starts[item.line - 1] + startCol) : null;
+    if (ident && ident.start >= starts[item.line - 1] && ident.end <= starts[item.line - 1] + line.length){
+      startCol = ident.start - starts[item.line - 1];
+      endCol = ident.end - starts[item.line - 1];
+    } else if (startCol < line.length){
+      const token = line.slice(startCol).match(/^[A-Za-z0-9_]+/);
+      endCol = Math.min(line.length, startCol + Math.max(1, token ? token[0].length : 1));
+    }
+    const snippet = line.slice(startCol, endCol);
+    if (!snippet) continue;
+    const left = visualColumn(line, startCol) * charWidth;
+    const lineTop = (item.line - first) * lineHeight;
+    html += '<span class="code-squiggle' + (item.level === 'warning' ? ' is-warning' : '') +
+      '" style="left:' + Math.round(left) + 'px;top:' + Math.round(lineTop) + 'px;height:' + Math.round(lineHeight) + 'px">' + esc(snippet) + '</span>';
+  }
+  codeSquiggles.innerHTML = html;
+  codeSquiggles.style.transform = 'translate(' + (paddingLeft - ta.scrollLeft) + 'px,' + (paddingTop + (first - 1) * lineHeight - top) + 'px)';
+  codeSquiggles.classList.toggle('hidden', !html);
+}
 
 function codeEditorMetrics(){
   const cs = getComputedStyle(document.getElementById('code'));
@@ -4505,7 +4951,13 @@ function renderCodeHighlight(){
   if (codeHighlightComposing) return;
   const text = ta.value;
   codeHighlightRenderer.setText(text);
-  if (!text){ codeOverlay.innerHTML = ''; return; }
+  if (!text){
+    codeOverlay.innerHTML = '';
+    if (codeGuides){ codeGuides.innerHTML = ''; codeGuides.classList.add('hidden'); }
+    if (codeSquiggles){ codeSquiggles.innerHTML = ''; codeSquiggles.classList.add('hidden'); }
+    positionCurrentLine();
+    return;
+  }
   const { lineHeight, paddingTop, paddingLeft } = codeEditorMetrics();
   const top = ta.scrollTop, height = ta.clientHeight;
   const first = Math.max(1, Math.floor(top / lineHeight) + 1);
@@ -4513,6 +4965,10 @@ function renderCodeHighlight(){
   const marks = ta.selectionStart === ta.selectionEnd ? codeHighlightRenderer.findMatchingBracket(ta.selectionStart) : null;
   codeOverlay.innerHTML = codeHighlightRenderer.render(first, last, marks);
   codeOverlay.style.transform = 'translate(' + (paddingLeft - ta.scrollLeft) + 'px,' + (paddingTop + (first - 1) * lineHeight - top) + 'px)';
+  const charWidth = codeCompletionCharWidth(ta);
+  renderCodeGuides(ta, text, first, last, lineHeight, paddingLeft, paddingTop, top, charWidth);
+  renderCodeSquiggles(ta, text, first, last, lineHeight, paddingLeft, paddingTop, top, charWidth);
+  positionCurrentLine();
 }
 function scheduleCodeHighlight(){
   if (!codeHighlightOn || codeHighlightFrame) return;
@@ -4527,6 +4983,9 @@ function setupCodeHighlight(){
   ta.classList.add('code-highlight-on');
   codeOverlay.classList.remove('hidden');
   ta.addEventListener('scroll', scheduleCodeHighlight, { passive: true });
+  ta.addEventListener('scroll', positionCodeErrorLine, { passive: true });
+  ta.addEventListener('focus', positionCurrentLine);
+  ta.addEventListener('blur', positionCurrentLine);
   ta.addEventListener('keyup', scheduleCodeHighlight);
   ta.addEventListener('click', scheduleCodeHighlight);
   ta.addEventListener('select', scheduleCodeHighlight);
@@ -4543,6 +5002,7 @@ function closeCodeComplete(){
   completionOpen = false; completionItems = []; completionRange = null;
   if (codeCompleteBox){ codeCompleteBox.classList.add('hidden'); codeCompleteBox.innerHTML = ''; }
   if (ta){ ta.setAttribute('aria-expanded', 'false'); ta.removeAttribute('aria-activedescendant'); }
+  if (paramHintOpen) positionParamHint();
 }
 function codeCompletionCharWidth(ta){
   let span = document.getElementById('code-measure');
@@ -4574,7 +5034,192 @@ function positionCodeComplete(){
   codeCompleteBox.style.left = Math.round(left) + 'px';
   codeCompleteBox.style.top = Math.round(top) + 'px';
 }
-const COMPLETE_KIND = { snippet: '片段', keyword: '关键字', type: '类型', function: '函数' };
+function closeParamHint(){
+  if (!paramHintOpen) return;
+  paramHintOpen = false;
+  paramHintContext = null;
+  const hint = document.getElementById('code-param-hint');
+  if (hint){ hint.classList.add('hidden'); hint.innerHTML = ''; }
+}
+function positionParamHint(){
+  if (!paramHintOpen) return;
+  const ta = document.getElementById('code'), hint = document.getElementById('code-param-hint');
+  if (!ta || !hint) return;
+  const anchor = codeCompletionAnchor(ta, ta.selectionStart);
+  const bw = hint.offsetWidth || 360, bh = hint.offsetHeight || 40;
+  const left = Math.min(Math.max(8, anchor.x - 4), Math.max(8, window.innerWidth - bw - 8));
+  let top = anchor.y + 4;
+  if (completionOpen) top = anchor.y - anchor.lineHeight - bh - 6;
+  if (top + bh > window.innerHeight - 8) top = anchor.y - anchor.lineHeight - bh - 6;
+  if (top < 8) top = Math.min(Math.max(8, anchor.y + 4), Math.max(8, window.innerHeight - bh - 8));
+  hint.style.left = Math.round(left) + 'px';
+  hint.style.top = Math.round(top) + 'px';
+}
+function renderParamHint(ctx){
+  const hint = document.getElementById('code-param-hint');
+  if (!hint) return;
+  const params = ctx.params.map((p, i) =>
+    '<span class="cph-param' + (i === ctx.active ? ' on' : '') + '">' + esc(p.name) + (p.optional ? '?' : '') + '</span>').join('<span class="cph-sep">, </span>');
+  const active = ctx.params[ctx.active];
+  let detail;
+  if (ctx.overflow) detail = '第 ' + (ctx.index + 1) + ' 个参数（函数只声明了 ' + ctx.params.length + ' 个）';
+  else if (ctx.variadic && ctx.index >= ctx.params.length) detail = '可变参数（可继续追加）';
+  else detail = '第 ' + (ctx.index + 1) + '/' + ctx.params.length + ' 个参数' +
+    (active && active.detail ? ' · ' + active.detail : '') + (active && active.optional ? ' · 可选' : '');
+  hint.innerHTML = '<span class="cph-name">' + esc(ctx.name) + '</span><span class="cph-paren">(</span>' + params +
+    '<span class="cph-paren">)</span><span class="cph-detail">' + esc(detail) + '</span>';
+  hint.classList.remove('hidden');
+}
+function updateParamHint(){
+  const ta = document.getElementById('code'), hint = document.getElementById('code-param-hint');
+  if (!ta || !hint || !window.OJCodeComplete || !OJCodeComplete.parameterContext){ closeParamHint(); return; }
+  if (document.activeElement !== ta || ta.readOnly || ta.selectionStart !== ta.selectionEnd){ closeParamHint(); return; }
+  const ctx = OJCodeComplete.parameterContext(ta.value, ta.selectionStart);
+  if (!ctx){ closeParamHint(); return; }
+  paramHintOpen = true;
+  paramHintContext = ctx;
+  renderParamHint(ctx);
+  positionParamHint();
+}
+function setupParamHint(){
+  const ta = document.getElementById('code');
+  if (!ta || ta.dataset.paramReady) return;
+  ta.dataset.paramReady = '1';
+  ta.addEventListener('input', updateParamHint);
+  ta.addEventListener('click', updateParamHint);
+  ta.addEventListener('keyup', updateParamHint);
+  ta.addEventListener('selectionchange', updateParamHint);
+  ta.addEventListener('focus', updateParamHint);
+  ta.addEventListener('blur', () => setTimeout(closeParamHint, 0));
+  ta.addEventListener('scroll', () => { if (paramHintOpen) positionParamHint(); }, { passive: true });
+  document.addEventListener('selectionchange', () => { if (document.activeElement === ta) updateParamHint(); });
+  window.addEventListener('resize', () => { if (paramHintOpen) positionParamHint(); });
+}
+function codeOffsetFromPoint(ta, clientX, clientY){
+  const rect = ta.getBoundingClientRect();
+  const cs = getComputedStyle(ta);
+  const paddingTop = parseFloat(cs.paddingTop) || 14, paddingLeft = parseFloat(cs.paddingLeft) || 16;
+  const lineHeight = parseFloat(cs.lineHeight) || 23;
+  const charWidth = codeCompletionCharWidth(ta);
+  const lines = ta.value.split('\n');
+  let lineIndex = Math.floor((clientY - rect.top - paddingTop + ta.scrollTop) / lineHeight);
+  if (lineIndex < 0) lineIndex = 0;
+  if (lineIndex >= lines.length) return ta.value.length;
+  const targetCol = Math.max(0, Math.round((clientX - rect.left - paddingLeft + ta.scrollLeft) / charWidth));
+  const line = lines[lineIndex];
+  let visual = 0, offsetInLine = 0;
+  for (const ch of line) {
+    const width = ch === '\t' ? 4 - (visual % 4) : 1;
+    if (visual + width > targetCol) break;
+    visual += width;
+    offsetInLine += ch.length;
+  }
+  let offset = 0;
+  for (let i = 0; i < lineIndex; i++) offset += lines[i].length + 1;
+  return offset + offsetInLine;
+}
+function findFunctionSignature(text, name){
+  const functions = OJCodeComplete.collectFunctions ? OJCodeComplete.collectFunctions(text) : new Map();
+  const local = functions && typeof functions.get === 'function' ? functions.get(name) : null;
+  if (local) return local;
+  return OJCodeComplete.SIGNATURES ? OJCodeComplete.SIGNATURES.get(name) : null;
+}
+function signatureParamsHtml(sig){
+  return sig.params.map(p => {
+    const label = sig.local && p.detail && p.detail !== '参数' ? p.detail + ' ' + p.name : p.name;
+    return '<span class="cph-param">' + esc(label + (p.optional ? '?' : '')) + '</span>';
+  }).join('<span class="cph-sep">, </span>');
+}
+function signatureDetail(sig){
+  if (sig.local) return '当前代码函数 · 第 ' + sig.line + ' 行';
+  const item = OJCodeComplete.CANDIDATES.find(c => c.label === sig.name && c.kind === 'function');
+  return item ? item.detail : '函数签名';
+}
+let signaturePreviewOpen = false, signaturePreviewKey = '', signatureHoverTimer = 0;
+function hideSignaturePreview(){
+  clearTimeout(signatureHoverTimer);
+  signatureHoverTimer = 0;
+  if (!signaturePreviewOpen) return;
+  signaturePreviewOpen = false;
+  signaturePreviewKey = '';
+  const box = document.getElementById('code-sig-preview');
+  if (box){ box.classList.add('hidden'); box.innerHTML = ''; }
+}
+function showSignaturePreviewAt(offset, clientX, clientY){
+  const ta = document.getElementById('code'), box = document.getElementById('code-sig-preview');
+  if (!ta || !box || !window.OJCodeComplete || !OJCodeComplete.identifierAt) return false;
+  const ident = OJCodeComplete.identifierAt(ta.value, offset);
+  if (!ident){ hideSignaturePreview(); return false; }
+  const sig = findFunctionSignature(ta.value, ident.label);
+  if (!sig){ hideSignaturePreview(); return false; }
+  box.innerHTML = '<span class="cph-name">' + esc(ident.label) + '</span><span class="cph-paren">(</span>' +
+    signatureParamsHtml(sig) + '<span class="cph-paren">)</span><span class="cph-detail">' +
+    esc(signatureDetail(sig)) + '</span>';
+  box.classList.remove('hidden');
+  signaturePreviewOpen = true;
+  signaturePreviewKey = ident.label + ':' + ident.start;
+  const bw = box.offsetWidth || 320, bh = box.offsetHeight || 50;
+  let left = clientX != null ? clientX + 12 : ta.getBoundingClientRect().left + 20;
+  let top = clientY != null ? clientY + 18 : ta.getBoundingClientRect().top + 30;
+  left = Math.min(Math.max(8, left), Math.max(8, window.innerWidth - bw - 8));
+  top = Math.min(Math.max(8, top), Math.max(8, window.innerHeight - bh - 8));
+  box.style.left = Math.round(left) + 'px';
+  box.style.top = Math.round(top) + 'px';
+  return true;
+}
+function scheduleSignatureHover(event){
+  clearTimeout(signatureHoverTimer);
+  const ta = event.currentTarget;
+  const offset = codeOffsetFromPoint(ta, event.clientX, event.clientY);
+  const ident = OJCodeComplete.identifierAt ? OJCodeComplete.identifierAt(ta.value, offset) : null;
+  if (!ident){ hideSignaturePreview(); return; }
+  const key = ident.label + ':' + ident.start;
+  if (signaturePreviewOpen && signaturePreviewKey === key) return;
+  if (signaturePreviewOpen) hideSignaturePreview();
+  signatureHoverTimer = setTimeout(() => showSignaturePreviewAt(ident.start, event.clientX, event.clientY), 320);
+}
+function jumpToDefinitionAt(offset){
+  const ta = document.getElementById('code');
+  if (!ta || !window.OJCodeComplete) return false;
+  closeCodeComplete();
+  closeParamHint();
+  const info = OJCodeComplete.definitionAt ? OJCodeComplete.definitionAt(ta.value, offset) : null;
+  if (!info){
+    const ident = OJCodeComplete.identifierAt ? OJCodeComplete.identifierAt(ta.value, offset) : null;
+    if (ident && showSignaturePreviewAt(ident.start)) showEditorStatusNotice('已显示函数签名');
+    else showEditorStatusNotice('没有找到本地定义');
+    return false;
+  }
+  const def = info.definition;
+  const line = ta.value.slice(0, def.offset).split('\n').length;
+  if (!focusCodeLine(ta, line)){ showEditorStatusNotice('定义位置超出代码范围'); return false; }
+  ta.setSelectionRange(def.offset, def.offset + def.label.length);
+  syncEditor();
+  showEditorStatusNotice('已跳转到定义 · 第 ' + line + ' 行');
+  hideSignaturePreview();
+  return true;
+}
+function setupDefinitionHelpers(){
+  const ta = document.getElementById('code');
+  if (!ta || ta.dataset.defReady) return;
+  ta.dataset.defReady = '1';
+  ta.addEventListener('mousedown', event => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.button !== 0) return;
+    const offset = codeOffsetFromPoint(ta, event.clientX, event.clientY);
+    const ident = OJCodeComplete.identifierAt ? OJCodeComplete.identifierAt(ta.value, offset) : null;
+    if (!ident) return;
+    event.preventDefault();
+    event.stopPropagation();
+    jumpToDefinitionAt(ident.start);
+  });
+  ta.addEventListener('mousemove', scheduleSignatureHover, { passive: true });
+  ta.addEventListener('mouseleave', hideSignaturePreview);
+  ta.addEventListener('click', event => { if (!(event.ctrlKey || event.metaKey)) hideSignaturePreview(); });
+  ta.addEventListener('input', hideSignaturePreview);
+  ta.addEventListener('scroll', hideSignaturePreview, { passive: true });
+  ta.addEventListener('blur', hideSignaturePreview);
+}
+const COMPLETE_KIND = { snippet: '片段', keyword: '关键字', type: '类型', function: '函数', member: '成员', variable: '变量' };
 function renderCodeComplete(){
   if (!completionOpen || !codeCompleteBox) return;
   codeCompleteBox.innerHTML = completionItems.map((item, i) =>
@@ -4596,12 +5241,15 @@ function openCodeComplete(manual){
   codeHighlightRenderer.setText(text);
   if (!codeHighlightRenderer.isCodePosition(caret)){ closeCodeComplete(); return; }
   const range = OJCodeComplete.identifierRange(text, caret);
-  if (!manual && range.prefix.length < 2){ closeCodeComplete(); return; }
-  const items = OJCodeComplete.collectCandidates(range.prefix, { manual: !!manual, inCode: true, limit: 10 });
+  const member = OJCodeComplete.memberAccess ? OJCodeComplete.memberAccess(text, range.start) : '';
+  if (!manual && !member && range.prefix.length < 2){ closeCodeComplete(); return; }
+  const symbols = !member && OJCodeComplete.collectSymbols ? OJCodeComplete.collectSymbols(text) : [];
+  const items = OJCodeComplete.collectCandidates(range.prefix, { manual: !!manual, inCode: true, limit: 10, member, symbols });
   if (!items.length){ closeCodeComplete(); return; }
   editorTabCanLeave = false;
   completionItems = items; completionRange = { start: range.start, end: range.end }; completionIndex = 0; completionOpen = true;
   renderCodeComplete();
+  if (paramHintOpen) positionParamHint();
 }
 function acceptCodeComplete(){
   if (!completionOpen || !completionRange || !completionItems[completionIndex]) return;
@@ -4648,7 +5296,7 @@ function setupCodeComplete(){
   });
   ta.addEventListener('blur', () => setTimeout(closeCodeComplete, 0));
   ta.addEventListener('scroll', closeCodeComplete, { passive: true });
-  window.addEventListener('resize', () => { if (completionOpen) positionCodeComplete(); scheduleCodeHighlight(); });
+  window.addEventListener('resize', () => { if (completionOpen) positionCodeComplete(); scheduleCodeHighlight(); positionCodeErrorLine(); });
 }
 setupCodeHighlight();
 setupCodeComplete();
@@ -4656,6 +5304,7 @@ setupCodeComplete();
 function syncEditor(){
   const field = document.getElementById('code');
   syncSubmittedCodeStatus(field.value);
+  if (editorDiagnosticsSource !== null && editorDiagnosticsSource !== field.value) clearEditorDiagnostics();
   for (const box of document.querySelectorAll('#verdictbox .retry-result')){
     box.classList.toggle('changed', box.snapshot !== undefined && box.snapshot !== field.value);
   }
@@ -4664,7 +5313,7 @@ function syncEditor(){
   scheduleCodeHighlight();
   const status = document.getElementById('editorstatus');
   const message = editorTabCanLeave ? '按 Tab 或 Shift+Tab 离开编辑器'
-    : '第 ' + line + ' 行 第 ' + column + ' 列 · ' + characters + ' 字符 · ' + lines + ' 行';
+    : editorStatusNotice || ('第 ' + line + ' 行 第 ' + column + ' 列 · ' + characters + ' 字符 · ' + lines + ' 行');
   if (status.textContent !== message) status.textContent = message;
 }
 
@@ -4923,6 +5572,7 @@ function viewCompileLine(code, line, label){
   const editor = document.getElementById('code');
   if (editor.value === content && focusCodeLine(editor, line)){
     syncEditor();
+    showCodeErrorLine(line);
     return;
   }
   showReadOnlyCode(problemNavigation.problemId + ' · ' + label, content);
@@ -5408,7 +6058,7 @@ function renderProblemReference(id, isStillOpen){
   if (getMock()){
     box.innerHTML = '<div class="refbox"><div class="note">🔒 模考进行中，题解已锁定（结束或放弃模考后可见）。</div></div>';
   } else if (problemHasRef){
-    box.innerHTML = '<details class="refbox" id="refdetails"><summary>🔒 题解已隐藏：参考实现 + 思路 / 复杂度 / 易错点 · 点击展开（强烈建议先自己写出来）</summary><div class="note">加载中…</div></details>';
+    box.innerHTML = '<details class="refbox" id="refdetails"><summary>🔒 题解已隐藏：多种解法 + 思路 / 复杂度 / 易错点 · 点击展开（强烈建议先自己写出来）</summary><div class="note">加载中…</div></details>';
     const details = document.getElementById('refdetails');
     const isCurrent = () => isStillOpen() && details.isConnected && !getMock();
     details.addEventListener('toggle', async () => {
@@ -5416,10 +6066,10 @@ function renderProblemReference(id, isStillOpen){
       details.dataset.loaded = '1';
       try {
         const data = await apiGet('/api/ref/' + id, isCurrent);
-        if (isCurrent()) details.innerHTML = '<summary>🔓 题解（参考实现 + 思路 / 复杂度 / 易错点）</summary>' + md(data.ref_md || '（无）');
+      if (isCurrent()) details.innerHTML = '<summary>🔓 题解（多种解法 + 思路 / 复杂度 / 易错点）</summary>' + md(data.ref_md || '（无）');
       } catch (e){
         if (!isCurrent()) return;
-        details.innerHTML = '<summary>🔒 参考实现加载失败</summary><div class="note">' + esc(e.message) + '（可重新展开重试）</div>';
+      details.innerHTML = '<summary>🔒 题解加载失败</summary><div class="note">' + esc(e.message) + '（可重新展开重试）</div>';
         delete details.dataset.loaded;
       }
     });
@@ -5658,9 +6308,9 @@ async function renderStats({ refresh = false } = {}){
 }
 
 /* ── 链接 ── */
-/* 考前速查：把 13 个模板一次列全（做题页只能展开面板看，这里方便考前通读/打印） */
+/* 考前速查：把全部模板一次列全（做题页只能展开面板看，这里方便考前通读/打印） */
 function cheatsheetHtml(){
-  let h = '<div class="card practice-only" style="margin-bottom:18px"><h3 class="sec">考前速查 · 13 个考点模板</h3>' +
+let h = '<div class="card practice-only" style="margin-bottom:18px"><h3 class="sec">考前速查 · ' + TEMPLATES.length + ' 个考点模板</h3>' +
     '<div class="note" style="margin-bottom:8px">考试前把这里通读一遍即可；做题时用编辑器里的「📋 模板库」一键插入（片段会自动放进 main()）。</div>';
   for (const t of TEMPLATES){
     const body = (t.pre ? t.pre + "\n\n" : "") + t.code;
@@ -5980,12 +6630,13 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-const APP_VERSION = '6.10.1';
+  const APP_VERSION = '6.24.0';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = false;
 let wbJournalReportMode = 'full';
 let wbTplDrillMode = false;
+let wbTplFilterState = { query:'', category:'全部', course:'全部', only:'all' };
 try { sessionStorage.removeItem('oj-ai-key'); } catch {}
 
 function journalRecord(kind, fields){
@@ -6222,6 +6873,7 @@ function wbPlanSummary(){
 let wbSnapshots = [];
 let wbSnapshotBusy = false, wbSnapshotCreating = false, wbSnapshotLoaded = false;
 let wbSnapshotStatus = '', wbSnapshotError = '';
+let wbSnapshotPolicy = null;
 let wbSnapshotLastAt = 0, wbSnapshotLastFingerprint = '';
 let wbSnapshotTimer = null, wbSnapshotSubmitTimer = 0;
 function wbSnapshotSaveFingerprint(meta){
@@ -6237,7 +6889,7 @@ function wbSnapshotPaint(){
   const focusId = active && host.contains(active) ? active.id : '';
   const focusSnapshotId = active && host.contains(active) ? active.dataset?.snapshotId || '' : '';
   const template = document.createElement('template');
-  template.innerHTML = OJSnapshotClient.renderPanel({ snapshots: wbSnapshots, busy: wbSnapshotBusy || wbSnapshotCreating, status: wbSnapshotStatus, error: wbSnapshotError, now: Date.now() });
+  template.innerHTML = OJSnapshotClient.renderPanel({ snapshots: wbSnapshots, busy: wbSnapshotBusy || wbSnapshotCreating, status: wbSnapshotStatus, error: wbSnapshotError, now: Date.now(), ...(wbSnapshotPolicy || {}) });
   const next = template.content.firstElementChild;
   if (!next) return;
   host.replaceChildren(...next.childNodes);
@@ -6254,6 +6906,7 @@ async function wbSnapshotRefresh(opts){
     let out = null; try { out = await r.json(); } catch {}
     if (!r.ok || !out || !out.ok) throw new Error((out && out.error) || '读取快照列表失败。');
     wbSnapshots = Array.isArray(out.snapshots) ? out.snapshots.filter(s => s && typeof s.id === 'string') : [];
+    if (out.policy && typeof out.policy === 'object') wbSnapshotPolicy = out.policy;
     wbSnapshotLoaded = true;
     wbSnapshotError = '';
     if (!wbSnapshotLastAt && wbSnapshots[0]){
@@ -6451,7 +7104,7 @@ function wbRenderJournal(){
     problems: PROBS,
     status: STATUS,
     mistakes: OJReview.readMistakes(wbSafeStorage('local')),
-    archiveHtml: OJArchive.renderCard({ status: wbArchiveStatus }) + OJSnapshotClient.renderPanel({ snapshots: wbSnapshots, busy: wbSnapshotBusy || wbSnapshotCreating, status: wbSnapshotStatus, error: wbSnapshotError, now: Date.now() }),
+    archiveHtml: OJArchive.renderCard({ status: wbArchiveStatus }) + OJSnapshotClient.renderPanel({ snapshots: wbSnapshots, busy: wbSnapshotBusy || wbSnapshotCreating, status: wbSnapshotStatus, error: wbSnapshotError, now: Date.now(), ...(wbSnapshotPolicy || {}) }),
     planSummary: ps.plans,
     activePlan: ps.active,
     mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
@@ -6484,13 +7137,20 @@ async function wbJournalBuildContext(){
   };
   await Promise.all(Array.from({length: Math.min(4, queue.length)}, loadHistory));
   const ps = wbPlanSummary();
+  const mistakes = OJReview.readMistakes(wbSafeStorage('local'));
+  const exportedAt = Date.now();
+  const base = {
+    events, problems: PROBS, status: STATUS, histories, historyErrors, mistakes,
+    planSummary: ps.plans, activePlan: ps.active,
+    mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
+    includeCode: wbJournalIncludeCode, reportMode: wbJournalReportMode,
+    exportedAt, appVersion: APP_VERSION
+  };
+  let model = null;
+  try { model = OJJournal.buildModel(base); } catch {}
   let skillMap = null;
   try {
-    let refs = [];
-    try {
-      const model = OJJournal.buildModel({ events, problems: PROBS, status: STATUS });
-      refs = (model.rows || []).filter(row => row.refBeforeAc).map(row => row.id);
-    } catch {}
+    const refs = model ? (model.rows || []).filter(row => row.refBeforeAc).map(row => row.id) : [];
     if (typeof OJSkills !== 'undefined') skillMap = OJSkills.buildSkillMap({
       problems: PROBS, status: STATUS,
       reviewQueue: OJReview.readReviewQueue(wbSafeStorage('local')),
@@ -6507,14 +7167,7 @@ async function wbJournalBuildContext(){
   } catch {}
   let focusGoal = null;
   try { focusGoal = OJFocus.readGoal(wbSafeStorage('local')); } catch {}
-  return {
-    events, problems: PROBS, status: STATUS, histories, historyErrors, mistakes: OJReview.readMistakes(wbSafeStorage('local')),
-    planSummary: ps.plans, activePlan: ps.active,
-    mockHistory: typeof getMockHistory === 'function' ? getMockHistory() : [],
-    includeCode: wbJournalIncludeCode, reportMode: wbJournalReportMode,
-    skillMap, acwProgress, focusGoal,
-    exportedAt: Date.now(), appVersion: APP_VERSION
-  };
+  return { ...base, model, skillMap, acwProgress, focusGoal };
 }
 
 function wbJournalSetStatus(message, ok){
@@ -6547,11 +7200,11 @@ async function wbJournalExport(kind){
     const modeTag = compact ? 'compact' : 'full';
     let text, filename, mime;
     if (kind === 'json'){
-      text = JSON.stringify(OJJournal.buildJson(data), null, 2);
+      text = JSON.stringify(OJJournal.buildJson(data, { model: data.model }), null, 2);
       filename = 'ecnu-oj-study-report-' + modeTag + '-' + stamp + '.json';
       mime = 'application/json;charset=utf-8';
     } else {
-      text = OJJournal.buildMarkdown(data);
+      text = OJJournal.buildMarkdown(data, { model: data.model });
       filename = 'ecnu-oj-study-report-' + modeTag + '-' + stamp + '.md';
       mime = 'text/markdown;charset=utf-8';
     }
@@ -6569,7 +7222,7 @@ async function wbJournalCopy(){
     const data = await wbJournalBuildContext();
     const missingHistoryCount = data.historyErrors ? Object.keys(data.historyErrors).length : 0;
     if (missingHistoryCount) wbJournalSetStatus('部分提交历史读取失败（' + missingHistoryCount + ' 题），复制内容会标记为不完整。');
-    const text = OJJournal.buildMarkdown(data);
+    const text = OJJournal.buildMarkdown(data, { model: data.model });
     let copied = false;
     if (navigator.clipboard && navigator.clipboard.writeText){
       try { await navigator.clipboard.writeText(text); copied = true; } catch {}
@@ -6681,6 +7334,7 @@ function wbOpenDrillCard(name){
   if (getMock() || endedMockEditor()){ alert('模考进行中，模板已锁定。请交卷或放弃模考后再打开默写。'); return; }
   if (!TEMPLATES.some(t => t.name === name)) return;
   wbTplDrillMode = true;
+  wbTplResetFilters();
   if (problemNavigation.tab !== 'templates') switchTab('templates'); else wbRenderTemplates();
   const cards = Array.from(document.querySelectorAll('#templatesbox .wb-drill-card'));
   const card = cards.find(el => el.dataset.drillName === name);
@@ -7251,14 +7905,44 @@ function wbRenderTemplates(){
   const modebar = locked ? '' : '<div class="wb-tpl-modebar" role="group" aria-label="模板复习模式"><span class="wb-muted">模板复习</span>' +
     '<button type="button" class="tchip' + (drill ? '' : ' on') + '" aria-pressed="' + (!drill) + '" onclick="wbTplSetDrill(false)">查看模式</button>' +
     '<button type="button" class="tchip' + (drill ? ' on' : '') + '" aria-pressed="' + drill + '" onclick="wbTplSetDrill(true)">默写模式</button></div>';
+  const categorySummary = Array.from(new Set(TEMPLATES.map(t => t.category || '其他'))).join('、');
   const intro = drill
     ? '默写模式：先遮住答案，凭记忆写出代码，再展开对照并四档自评（没记住 / 有点难 / 记住了 / 很简单）。系统按间隔重复安排下次复习，连续 3 次「记住了 / 很简单」记为已掌握；进度只保存在本机并随学习数据备份。'
-    : '内容来自《机考 C++ 模板速查》：万能开头、前缀和、滑动窗口、二分答案、单调栈、并查集、Kruskal、LCA 倍增、BFS、结构体排序、素数筛、完全背包、位运算。点开可看代码并一键复制；做题时也可以回到编辑器用「模板库」直接插入。';
+    : '共 ' + TEMPLATES.length + ' 个模板，按 AcWing 基础课 / 提高课知识点整理，覆盖 ' + categorySummary + '。点开可看代码并一键复制；做题时也可以回到编辑器用「模板库」直接插入。';
+  const drills = OJReview.readTemplateDrills(wbSafeStorage('local'));
+  const now = Date.now();
+  const filterOpts = { query:wbTplFilterState.query, category:wbTplFilterState.category, course:wbTplFilterState.course, only:drill ? wbTplFilterState.only : 'all', drills, now };
+  const filterBar = OJWorkbench.renderTemplateFilterBar(TEMPLATES, wbTplFilterState, { mode: drill ? 'drill' : 'view', locked, drills, now });
   const content = drill
-    ? OJWorkbench.renderDrillLibrary(TEMPLATES, OJReview.readTemplateDrills(wbSafeStorage('local')))
-    : OJWorkbench.renderTemplateLibrary(TEMPLATES, STUDY?.manual || null, { locked });
-  box.innerHTML = '<div class="wb-page-head"><div><span class="eyebrow">模板速查</span><h1>13 个考点模板与考场清单</h1>' +
-    '<p>' + intro + '</p></div></div>' + modebar + content;
+    ? OJWorkbench.renderDrillLibrary(TEMPLATES, drills, filterOpts)
+    : OJWorkbench.renderTemplateLibrary(TEMPLATES, STUDY?.manual || null, { ...filterOpts, locked });
+  box.innerHTML = '<div class="wb-page-head"><div><span class="eyebrow">模板速查</span><h1>' + TEMPLATES.length + ' 个考点模板与考场清单</h1>' +
+    '<p>' + intro + '</p></div></div>' + modebar + filterBar + content;
+}
+
+function wbTplResetFilters(){
+  wbTplFilterState = { query:'', category:'全部', course:'全部', only:'all' };
+}
+function wbTplFilterSet(patch){
+  Object.assign(wbTplFilterState, patch);
+  const active = document.activeElement;
+  const keepQuery = active && active.id === 'wb-tpl-query';
+  const caret = keepQuery ? active.selectionStart : null;
+  wbRenderTemplates();
+  if (keepQuery){
+    const input = document.getElementById('wb-tpl-query');
+    if (input){ input.focus({preventScroll:true}); if (caret != null) input.setSelectionRange(caret, caret); }
+  }
+}
+function wbTplFilter(btn){
+  if (!btn) return;
+  const kind = btn.dataset.tplFilter;
+  const value = btn.dataset.value;
+  if (!kind) return;
+  wbTplFilterSet({ [kind]: value });
+}
+function wbTplFilterQuery(value){
+  wbTplFilterSet({ query: value });
 }
 
 function wbOpenTab(target){
@@ -7363,7 +8047,12 @@ function wbClearPlan(){
 
 function wbOpenTemplate(index){
   switchTab('templates');
-  const card = document.querySelector('#templatesbox .wb-tpl-card[data-index="' + CSS.escape(String(index)) + '"]');
+  let card = document.querySelector('#templatesbox .wb-tpl-card[data-index="' + CSS.escape(String(index)) + '"]');
+  if (!card){
+    wbTplResetFilters();
+    wbRenderTemplates();
+    card = document.querySelector('#templatesbox .wb-tpl-card[data-index="' + CSS.escape(String(index)) + '"]');
+  }
   if (!card) return;
   card.open = true;
   card.scrollIntoView({block:'start'});
@@ -7414,7 +8103,7 @@ fetch('/api/instance').then(r => r.ok ? r.json() : null).then(info => {
 
 /* 帮助面板（快捷键与使用要点）：顶栏 ?、Alt+H 或 ? 键打开 */
 let helpOpen = false;
-const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 9","总览 / 学习计划 / 模板速查 / 学习报告"],["Alt + 0","能力地图（技能树 / 弱项 / AcWing 加练）"],["Alt + B","AcWing 刷题路线（基础课 / 提高课）"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开快速跳题；输入 > 进入命令面板（总览 / 计划 / 报告 / 主题 / 帮助等 14 个快捷命令）；模考中只显示答题卡"],["Ctrl + Shift + P","直接打开命令面板（等同于 Ctrl+K 后输入 >）"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + F / Ctrl + H","编辑器内查找 / 查找替换（Enter 下一个，Shift+Enter 上一个，Esc 关闭）"],["Ctrl + /","注释 / 取消注释选中行"],["Ctrl + Space","打开 C++ 补全候选（输入 2 个字母也会自动弹出；↑↓ 选择，Enter / Tab 接受，Esc 关闭）"],["Alt + ↑ / ↓","上移 / 下移当前行或多行选区"],["Ctrl + D","复制当前行"],["Ctrl + = / − / 0","放大 / 缩小 / 重置代码字号"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
+const HELP_ROWS = [["Alt + ← / →","上一题 / 下一题"],["Alt + 1 ~ 5","题库 / 错题本 / 模考 / 统计 / 链接"],["Alt + 6 ~ 9","总览 / 学习计划 / 模板速查 / 学习报告"],["Alt + 0","能力地图（技能树 / 弱项 / AcWing 加练）"],["Alt + B","AcWing 刷题路线（基础课 / 提高课）"],["Alt + S","提交判题（题目页）"],["Alt + R","自测运行（跑自定义输入，不判题）"],["Alt + T","展开 / 收起模板库"],["Alt + D","下载当前代码为 .cpp"],["Alt + /","跳到搜索框"],["Ctrl + K","打开快速跳题；输入 > 进入命令面板（总览 / 计划 / 报告 / 主题 / 帮助等 14 个快捷命令）；模考中只显示答题卡"],["Ctrl + Shift + P","直接打开命令面板（等同于 Ctrl+K 后输入 >）"],["↑ / ↓ + Enter","题目列表里移动选中行 / 打开该题（不用鼠标）"],["Esc","关闭面板 / 收起模板库 / 清空搜索 / 在编辑器外返回题目列表"],["Esc 后按 Tab","从代码编辑器移出焦点（Shift+Tab 向前）"],["Ctrl + G","在编辑器中跳转到指定行"],["Ctrl + F / Ctrl + H","编辑器内查找 / 查找替换（Enter 下一个，Shift+Enter 上一个，Esc 关闭）"],["Ctrl + /","注释 / 取消注释选中行"],["Ctrl + Space","打开 C++ 补全候选（输入 2 个字母自动弹出；当前代码的变量/函数优先出现；输入 . 或 -> 显示成员；函数括号内显示参数提示；↑↓ 选择，Enter / Tab 接受，Esc 关闭）"],["Ctrl + 点击 / F12","跳转到当前代码中的变量、参数、函数、宏或自定义类型定义；内置函数会显示签名"],["悬停函数名","预览完整函数签名、参数类型或说明"],["Alt + ↑ / ↓","上移 / 下移当前行或多行选区"],["Ctrl + D","复制当前行"],["Ctrl + S","保存当前草稿（输入时已自动保存；不会打开浏览器保存页）"],["Ctrl + = / − / 0","放大 / 缩小 / 重置代码字号"],["Ctrl + Enter","编辑器内一键提交"],["Ctrl + Shift + Enter","编辑器内一键自测运行"],["Tab / Shift + Tab","缩进 / 反缩进 4 空格（可多行）"],["?","打开 / 关闭本说明"],["Alt + H","打开 / 关闭本说明"]];
 /* 「功能在哪」——新加的功能如果没人知道就等于没做，这里集中列一下入口 */
 const HELP_WHERE = [
   ["看总览", "左侧栏「总览」：顶部焦点条继续上次练习 / 开始第一题，主区是今日任务与专注训练、AcWing 刷题；三条学习路线、模板、薄弱考点、错题与模考在下方折叠的「学习路线、模板与积累」"],
@@ -7422,7 +8111,7 @@ const HELP_WHERE = [
   ["筛选跳转", "统计页「考点掌握」里每一项都能点，直接跳到题库并只看那个考点"],
   ["写笔记", "解题页左栏「笔记」页签：每题独立，输入即存，有笔记时页签带 ✓"],
   ["排计划", "「更多」→ 学习计划：8 周复习计划 / 56 天详细日程 / 28 天重启计划三条路线。每天配好 AcWing 配套题（与 AcWing 刷题页、每日目标同步）、本站真题、模板默写与套卷模考，点开某一天直接做并自动统计配套进度；原版文字安排折叠保留"],
-  ["查模板", "「更多」→ 模板速查：13 个考点模板 + 工程坑 + 考场检查清单，可展开看代码、一键复制，或直接去编辑器插入；模考中锁定"],
+  ["查模板", "「更多」→ 模板速查：AcWing 基础课 / 提高课考点模板 + 工程坑 + 考场检查清单，可展开看代码、一键复制，或直接去编辑器插入；模考中锁定"],
   ["模拟考", "「更多」→ 模考：选套卷 + 时长；成绩会累计保存（最多 20 场）并给出趋势对比；模考中题解是锁住的"],
   ["看结果", "点击编译错误的行号查看对应代码。练习时可以用当前代码复测失败的一组，完整提交后才计入记录。"],
   ["AcWing 刷题", "侧栏「AcWing 刷题」或 Alt+B：按 AcWing 基础课 + 提高课章节直接刷题，本地标记已刷；学习计划每天的 AcWing 配套题共用同一份已刷标记；不读取账号/Cookie/提交记录"],
@@ -7433,7 +8122,7 @@ const HELP_WHERE = [
   ["AcWing 加练", "能力地图里的「AcWing 课程与加练」与每道题的 AcWing 加练：点击用新标签页打开官方页面并沿用浏览器登录态，不读取账号、Cookie 或做题进度"],
 ];
 
-const HELP_TIPS = ["题解默认折叠（里面是参考实现 + 思路 / 复杂度 / 易错点），模考中锁定——练习时不会被干扰。","判题容忍行尾空白与文末空行；TLE 会给出复杂度与 IO 加速提示。","自测运行不计入提交记录，专门用来造边界数据。","题目文件坏了只隐藏那一题，题目列表页会提示坏在哪。"];
+const HELP_TIPS = ["题解默认折叠（里面是多种解法的完整代码 + 思路 / 复杂度 / 易错点），模考中锁定——练习时不会被干扰。","判题容忍行尾空白与文末空行；TLE 会给出复杂度与 IO 加速提示。","自测运行不计入提交记录，专门用来造边界数据。","题目文件坏了只隐藏那一题，题目列表页会提示坏在哪。"];
 let helpPrevFocus = null;   // 关闭说明面板后把焦点还给打开它的那个元素
 function toggleHelp(force){
   helpOpen = (force === undefined) ? !helpOpen : !!force;
