@@ -169,6 +169,41 @@ function readProblemMeta(id, file, st) {
   metaCache.set(id, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, result });
   return result;
 }
+const contentCache = new Map();
+function catalogContent(data) {
+  return {
+    statement_md: data.statement_md || '',
+    samples: (Array.isArray(data.tests) ? data.tests : []).filter(t => t && t.sample)
+  };
+}
+// 只读题面与样例：/api/problem、/api/ref、AI 匹配不需要完整 tests，避免把 13MB 的大题解析进常驻缓存。
+function readProblemContent(id) {
+  const file = path.join(problemsDir, id + '.json');
+  let st;
+  try { st = fs.statSync(file); } catch { contentCache.delete(id); return { ok: false, reason: 'not-found' }; }
+  const hit = contentCache.get(id);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit.result;
+  let result;
+  try {
+    const entry = getProblemCatalogIndex().get(id);
+    if (entry && entry.size === st.size && entry.sha256 && entry.content && fileSha256(file) === entry.sha256) {
+      result = { ok: true, content: entry.content, meta: entry.meta };
+    } else {
+      const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const shapeErr = problemShapeError(p, id);
+      result = shapeErr ? { ok: false, reason: 'malformed', detail: shapeErr, set: p?.set }
+        : { ok: true, content: catalogContent(p), meta: catalogMeta(p) };
+    }
+  } catch (e) {
+    result = { ok: false, reason: 'malformed', detail: 'JSON 解析失败：' + e.message };
+  }
+  if (!result.ok) {
+    const isProbe = /^(zz|__)/.test(id);
+    logErr((isProbe ? '[探针] 题目文件有问题 ' : '题目文件有问题 ') + id + '.json', new Error(result.detail));
+  }
+  contentCache.set(id, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, result });
+  return result;
+}
 // 正式套卷的清单独立于题目文件，题目缺失或无法解析时仍能识别原套卷。
 const OFFICIAL_ROSTERS = new Map([
   ['2020-套一', ['2020a1', '2020a2', '2020a3', '2020a4', '2020a5']],
@@ -396,7 +431,7 @@ function saveAiConfig(obj) {
 }
 
 function aiMatchSubmission(id, submissionId, res) {
-  const problem = readProblem(id);
+  const problem = readProblemContent(id);
   if (!problem.ok) {
     sendJson(res, 404, { ok: false, error: problem.reason === 'malformed' ? '题目文件有问题：' + problem.detail : '题目不存在' });
     return;
@@ -408,18 +443,18 @@ function aiMatchSubmission(id, submissionId, res) {
   if (record.sessionId) { sendJson(res, 409, { ok: false, error: '模考中的提交不启用 AI 思路匹配，请在练习中提交并 AC 后使用。' }); return; }
   if (typeof record.code !== 'string' || !record.code.trim()) { sendJson(res, 404, { ok: false, error: '这次 AC 提交没有保存源码，无法匹配。' }); return; }
   if (record.code.length > 20000) { sendJson(res, 413, { ok: false, error: '代码超过 20000 个字符，当前 AI 匹配只适合精简的 AC 代码。' }); return; }
-  const methods = parseReferenceMethods(problem.data.statement_md);
+  const methods = parseReferenceMethods(problem.content.statement_md);
   if (!methods.length) { sendJson(res, 409, { ok: false, error: '这道题还没有可用来匹配的参考思路。' }); return; }
   const cfg = readAiConfig();
   if (!cfg.apiKey) { sendJson(res, 400, { ok: false, code: 'AI_NOT_CONFIGURED', error: '尚未配置 API Key，请先在 AI 设置中填写。' }); return; }
   let messages;
-  try { messages = buildMatchMessages({ title: problem.data.title, statementMd: problem.data.statement_md, methods, userCode: record.code }); }
+  try { messages = buildMatchMessages({ title: problem.meta.title, statementMd: problem.content.statement_md, methods, userCode: record.code }); }
   catch (error) { sendJson(res, 409, { ok: false, error: error.message }); return; }
   callAiMatch({ baseUrl: AI_BASE_URL, apiKey: cfg.apiKey, model: cfg.model, messages, count: methods.length })
     .then(index => {
       if (index === 0) {
         const markdown = buildFallbackMarkdown({
-          id, title: problem.data.title, statementMd: problem.data.statement_md,
+          id, title: problem.meta.title, statementMd: problem.content.statement_md,
           methods, userCode: record.code, generatedAt: new Date()
         });
         sendJson(res, 200, {
@@ -431,11 +466,11 @@ function aiMatchSubmission(id, submissionId, res) {
         const method = methods[index - 1];
         callAiComparison({
           baseUrl: AI_BASE_URL, apiKey: cfg.apiKey, model: cfg.model,
-          title: problem.data.title, matchedTitle: method.title,
+          title: problem.meta.title, matchedTitle: method.title,
           userCode: record.code, refCode: method.code
         }).then(comparison => {
           const note = buildComparisonNote({
-            id, submissionId, title: problem.data.title, matchedTitle: method.title,
+            id, submissionId, title: problem.meta.title, matchedTitle: method.title,
             index: method.index, userCode: record.code, refCode: method.code,
             comparison, generatedAt: new Date()
           });
@@ -2631,9 +2666,9 @@ function route(req, res) {
     }
     if (/^\/api\/ref\/[\w-]+$/.test(p)) {
       const id = p.split('/').pop();
-      const r = readProblem(id);
+      const r = readProblemContent(id);
       if (!r.ok) { sendJson(res, 404, { error: r.reason === 'malformed' ? '题目文件有问题：' + r.detail : '题目不存在' }); return; }
-      const all = r.data.statement_md || '';
+      const all = r.content.statement_md || '';
       const i = all.search(/^##\s*参考实现/m);
       sendJson(res, 200, { ref_md: i >= 0 ? all.slice(i) : '' });
       return;
@@ -2656,7 +2691,7 @@ function route(req, res) {
     }
     if (/^\/api\/problem\/[\w-]+$/.test(p)) {
       const id = p.split('/').pop();
-      const r = readProblem(id);
+      const r = readProblemContent(id);
       if (!r.ok) {
         // 坏文件要能一眼看出坏在哪，而不是笼统的 404
         sendJson(res, 404, r.reason === 'malformed'
@@ -2664,18 +2699,18 @@ function route(req, res) {
           : { error: '题目不存在', id });
         return;
       }
-      const prob = r.data;
+      const content = r.content, meta = r.meta;
       // 参考实现从题面中剥离，仅在 /api/ref/{id} 单独请求（防止练习时直接看到题解）
-      const all = prob.statement_md || '';
+      const all = content.statement_md || '';
       const ri = all.search(/^##\s*参考实现/m);
       const { records, broken } = readHistory(id);
       sendJson(res, 200, {
-        id: prob.id, title: prob.title, set: prob.set, tags: prob.tags,
-        difficulty: prob.difficulty, time_limit_ms: prob.time_limit_ms,
+        id, title: meta.title, set: meta.set, tags: meta.tags,
+        difficulty: meta.difficulty, time_limit_ms: meta.time_limit_ms,
         statement_md: ri >= 0 ? all.slice(0, ri) : all,
         has_ref: ri >= 0,
-        samples: prob.tests.filter(t => t.sample),
-        test_count: prob.tests.length,
+        samples: content.samples,
+        test_count: meta.test_count,
         history: records.map(briefRec),
         history_broken: broken
       });

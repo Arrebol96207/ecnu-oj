@@ -60,7 +60,7 @@ test('parseSeed：数字、字符串、空值和非法值归一化', () => {
 test('clampSettings：轮数与输入上限边界', () => {
   assert.deepEqual(stress.clampSettings({ seed: '7', rounds: 20, maxInput: 50000 }), { seed: 7, rounds: 20, maxInput: 50000 });
   assert.deepEqual(stress.clampSettings({ seed: 'x', rounds: 9999, maxInput: 1 }), { seed: stress.parseSeed('x'), rounds: 500, maxInput: 1000 });
-  assert.deepEqual(stress.clampSettings({ seed: '1', rounds: -3, maxInput: 99999999 }), { seed: 1, rounds: 1, maxInput: 1000000 });
+  assert.deepEqual(stress.clampSettings({ seed: '1', rounds: -3, maxInput: 99999999 }), { seed: 1, rounds: 1, maxInput: 262144 });
   assert.deepEqual(stress.clampSettings({ seed: '1', rounds: '12.9', maxInput: 'abc' }), { seed: 1, rounds: 12, maxInput: 200000 });
   assert.deepEqual(stress.clampSettings({ seed: '', rounds: '', maxInput: '' }), { seed: 1, rounds: 10, maxInput: 200000 });
   assert.deepEqual(stress.clampSettings(), { seed: 1, rounds: 10, maxInput: 200000 });
@@ -198,7 +198,7 @@ test('页面接线：脚本白名单、页面加载顺序、面板控件与样�
   assert.ok(indexHtml.includes('<script src="js/stress-validate.js"></script>'));
   assert.ok(indexHtml.indexOf('js/output-compare.js') < indexHtml.indexOf('js/stress-test.js'), 'stress-test.js 必须在 output-compare.js 之后加载');
   for (const marker of [
-    'id="stresscard"', 'id="stress-seed"', 'id="stress-rounds"', 'id="stress-max-input"', 'id="stress-ref-method"',
+    'id="stresscard"', 'id="stress-seed"', 'id="stress-rounds"', 'id="stress-max-input"', 'max="262144"', 'id="stress-ref-method"',
     'id="stress-generator"', 'id="stress-gen-template"', 'id="stress-load-ref"', 'id="stress-ref-code"',
     'id="stress-start"', 'id="stress-pause"', 'id="stress-stop"', 'id="stress-status"', 'id="stress-result"',
     'wbStressSyncProblem', 'wbStressSyncState'

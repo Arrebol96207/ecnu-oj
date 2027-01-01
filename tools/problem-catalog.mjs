@@ -35,6 +35,11 @@ function buildCatalog() {
         difficulty: data.difficulty || 'medium',
         time_limit_ms: data.time_limit_ms,
         test_count: data.tests.length
+      },
+      // 题面与样例足够支撑列表/刷题/题解/AI 匹配；完整 tests 只在真正判题或自测时加载。
+      content: {
+        statement_md: data.statement_md,
+        samples: data.tests.filter(t => t && t.sample)
       }
     });
   }
@@ -47,6 +52,13 @@ if (mode === 'check') {
   const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
   if (current !== next) {
     console.error('problem-catalog.json 已过期，请运行 node tools/problem-catalog.mjs --write');
+    process.exit(1);
+  }
+  const serverSrc = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  const contentReads = (serverSrc.match(/const r = readProblemContent\(id\);/g) || []).length;
+  if (!serverSrc.includes('function readProblemContent') || contentReads < 2 ||
+      !serverSrc.includes('readProblemContent(id)')) {
+    console.error('server.js 的 /api/problem 与 /api/ref 应使用 readProblemContent，避免加载完整 tests');
     process.exit(1);
   }
   console.log('problem-catalog.json 与题库一致（' + JSON.parse(next).problems.length + ' 题）');

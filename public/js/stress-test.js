@@ -58,7 +58,7 @@
     const src = input || {};
     const num = value => (value === '' || value == null || !Number.isFinite(Number(value))) ? NaN : Number(value);
     const rounds = Math.min(500, Math.max(1, Number.isFinite(num(src.rounds)) ? Math.floor(num(src.rounds)) : 10));
-    const maxInput = Math.min(1000000, Math.max(1000, Number.isFinite(num(src.maxInput)) ? Math.floor(num(src.maxInput)) : 200000));
+    const maxInput = Math.min(MAX_STRESS_INPUT, Math.max(1000, Number.isFinite(num(src.maxInput)) ? Math.floor(num(src.maxInput)) : 200000));
     return { seed: parseSeed(src.seed), rounds, maxInput };
   }
 
@@ -105,6 +105,7 @@
   const GENERATORS = genApi.GENERATORS;
   const generatorTemplate = genApi.generatorTemplate;
 
+  const MAX_STRESS_INPUT = 262144;
   const api = { hashString, parseSeed, mulberry32, randInt, parseReferenceMethods, clampSettings,
     normalizeGeneratedOutput, caseName, compareOutputs, generatorTemplate, GENERATORS };
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -118,7 +119,7 @@
   const state = {
     running: false, paused: false, cancel: false, problemId: '', round: 0, seed: 1, rounds: 0,
     completed: 0, locked: false, refs: [], refsLoadedFor: '', drafts: new Map(), draftsLoaded: false,
-    outputs: null, sourceCode: '', sourceRef: '', sourceGen: '', activeAbort: null,
+    outputs: null, sourceCode: '', sourceRef: '', sourceGen: '', activeAbort: null, draftWarning: '',
     shrinking: false, shrinkAbort: null, draftTimer: null
   };
 
@@ -161,14 +162,17 @@
   }
 
   function writeStoredDrafts() {
-    const st = storage(); if (!st) return;
+    const st = storage(); if (!st) return { ok: false, error: '本机存储不可用' };
     try {
       const obj = {};
       for (const [id, d] of state.drafts) obj[id] = d;
       const raw = JSON.stringify(obj);
-      if (raw.length > MAX_DRAFT_CHARS) return;
+      if (raw.length > MAX_DRAFT_CHARS) return { ok: false, error: '草稿超过 ' + Math.round(MAX_DRAFT_CHARS / 10000) + ' 万字符上限' };
       st.setItem(DRAFT_KEY, raw);
-    } catch {}
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: '本机存储已满或被禁用' };
+    }
   }
 
   function saveDraft() {
@@ -181,7 +185,14 @@
       rounds: $('stress-rounds')?.value || '10',
       maxInput: $('stress-max-input')?.value || '200000'
     });
-    writeStoredDrafts();
+    const saved = writeStoredDrafts();
+    if (saved.ok) {
+      if (state.draftWarning && $('stress-status')?.textContent === state.draftWarning) setStatus('');
+      state.draftWarning = '';
+    } else {
+      state.draftWarning = '草稿未保存：' + saved.error + '。请清理其他题草稿或缩短参考代码。';
+      setStatus(state.draftWarning);
+    }
   }
 
   function scheduleDraftSave() {
@@ -196,7 +207,11 @@
     if ($('stress-ref-code')) $('stress-ref-code').value = draft ? draft.reference : '';
     if ($('stress-seed')) $('stress-seed').value = draft ? draft.seed : '1';
     if ($('stress-rounds')) $('stress-rounds').value = draft ? draft.rounds : '10';
-    if ($('stress-max-input')) $('stress-max-input').value = draft ? draft.maxInput : '200000';
+    if ($('stress-max-input')) {
+      const raw = draft ? Number(draft.maxInput) : 200000;
+      const maxInput = Number.isFinite(raw) ? Math.min(MAX_STRESS_INPUT, Math.max(1000, Math.floor(raw))) : 200000;
+      $('stress-max-input').value = String(maxInput);
+    }
   }
 
   function fillMethods(methods, keepSelection) {
@@ -260,7 +275,7 @@
       state.outputs = null;
       loadDraft(id);
       setResult('');
-      setStatus('');
+      setStatus(state.draftWarning || '');
     }
     if (isLocked()) {
       state.refs = [];
@@ -326,11 +341,16 @@
     const diff = out.mismatch ? '<div class="stress-cmp"><b>首处差异：第 ' + out.mismatch.line + ' 行，第 ' + out.mismatch.column + ' 列</b><p>期望片段：<code>' + escText(out.mismatch.expected) + '</code></p><p>实际片段：<code>' + escText(out.mismatch.got) + '</code></p></div>' : '';
     const abnormal = out.abnormalText ? '<div class="stress-cmp"><b>我的代码运行异常</b><p>' + escText(out.abnormalText) + '</p></div>' : '';
     const shrunk = out.shrunkFrom ? '<div class="stress-note">已缩小反例：' + out.shrunkFrom + ' → ' + out.input.length + ' 字符。</div>' : '';
+    const previewText = (value, limit = 12000) => {
+      const text = String(value == null ? '' : value);
+      if (text.length <= limit) return text;
+      return text.slice(0, limit) + '\n…（已截断显示，共 ' + text.length + ' 字符；保存到用例本会保留完整内容）';
+    };
     const shrinkLabel = state.shrinking ? '正在缩小…' : '尝试缩小输入';
     setResult('<div class="stress-fail"><b>找到反例 · 第 ' + out.round + ' 轮 · seed=' + escText(out.seed) + '</b>' + diff + abnormal + shrunk +
-      '<div class="stress-col"><b>测试输入</b><pre>' + escText(out.input) + '</pre></div>' +
-      '<div class="stress-col"><b>参考输出</b><pre>' + escText(out.expected || '（无输出）') + '</pre></div>' +
-      '<div class="stress-col"><b>我的输出</b><pre>' + escText(out.actual || '（无输出）') + '</pre></div>' +
+      '<div class="stress-col"><b>测试输入</b><pre>' + escText(previewText(out.input)) + '</pre></div>' +
+      '<div class="stress-col"><b>参考输出</b><pre>' + escText(previewText(out.expected || '（无输出）')) + '</pre></div>' +
+      '<div class="stress-col"><b>我的输出</b><pre>' + escText(previewText(out.actual || '（无输出）')) + '</pre></div>' +
       '<div class="stress-actions"><button type="button" class="tchip" onclick="wbStressSaveCase()">保存到用例本</button>' +
       '<button type="button" class="tchip" id="stress-shrink-btn" onclick="wbStressShrink()"' + (state.shrinking ? ' disabled' : '') + '>' + shrinkLabel + '</button>' +
       '<span id="stress-shrink-status" class="stress-status" role="status"></span></div></div>');

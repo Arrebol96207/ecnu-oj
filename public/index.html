@@ -955,7 +955,7 @@ int main(){
             <div class="stress-grid">
               <label>随机种子<input id="stress-seed" type="text" value="1" spellcheck="false" autocomplete="off"></label>
               <label>轮数<input id="stress-rounds" type="number" min="1" max="500" value="10"></label>
-              <label>最大输入字符<input id="stress-max-input" type="number" min="1000" max="1000000" value="200000"></label>
+              <label>最大输入字符<input id="stress-max-input" type="number" min="1000" max="262144" value="200000" title="与用例本单条输入上限一致：262144 字符"></label>
               <label>本题参考实现<select id="stress-ref-method"><option value="-1">（手动粘贴参考代码）</option></select></label>
             </div>
             <div class="stress-note">生成器读取“种子/轮次”作为 stdin，输出一份测试输入；我的代码与参考代码用同一输入运行，输出不一致即找到反例。全部离线，只使用现有判题引擎。</div>
@@ -6661,7 +6661,7 @@ function wbRenderActive(){
 }
 
 /* ── 学习日志与可复制报告：事件记录 + 页面 ── */
-  const APP_VERSION = '6.26.2';
+  const APP_VERSION = '6.26.3';
 const wbJournalCodeLogged = new Set();
 let wbJournalFilter = 'all';
 let wbJournalIncludeCode = false;
