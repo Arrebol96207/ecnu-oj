@@ -289,6 +289,27 @@ try {
   const draftWarnCleared = await evaluate("document.getElementById('stress-status').textContent");
   check('恢复存储后草稿重新保存并清除提示', () => assert.equal(draftWarnCleared, ''));
 
+  // 12) 服务端取消：中断一个慢速 /api/run 后，紧接着的快速请求不应排在它后面等待。
+  const slowCode = '#include <thread>\n#include <chrono>\n#include <bits/stdc++.h>\nusing namespace std;\nint main(){ this_thread::sleep_for(chrono::seconds(4)); return 0; }\n';
+  const slowController = new AbortController();
+  const slowPromise = fetch(base + '/api/run/2020a1', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: slowCode, input: '1\n1\n' }), signal: slowController.signal
+  }).catch(e => e);
+  await sleep(300);
+  slowController.abort();
+  const fastStarted = Date.now();
+  const fastRes = await (await fetch(base + '/api/run/2020a1', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: right, input: '1\n1\n' })
+  })).json();
+  const fastMs = Date.now() - fastStarted;
+  await slowPromise;
+  check('服务端取消：中断慢速运行后，后续快速请求无需等待其跑完', () => {
+    assert.ok(fastRes.ok, JSON.stringify(fastRes));
+    assert.ok(fastMs < 2500, '后续请求耗时过长：' + fastMs + 'ms');
+  });
+
   // 11) 页面无未捕获异常，且所有请求完成后按钮状态一致。
   await evaluate("document.getElementById('stresscard').open = false");
   const finalState = await evaluate("({ exceptions: 0, startDisabled: document.getElementById('stress-start').disabled, rows: document.querySelectorAll('#wb-casebook .wb-case-row').length })");

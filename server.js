@@ -109,6 +109,31 @@ const GXX_FOUND = GXX_INFO.found;
 
 // ── 题目缓存（按 mtime 失效：改完 problems/*.json 无需重启服务）──
 const cache = new Map();
+// 完整题目（含 tests）只在判题/自测时需要；按文件体积计上限并做 LRU，避免连续判大题后常驻内存持续上涨。
+const PROBLEM_CACHE_MAX_BYTES = Math.max(1, Number(process.env.OJ_PROBLEM_CACHE_MB) || 16) * 1024 * 1024;
+let cacheBytes = 0;
+function dropFullProblem(id) {
+  const hit = cache.get(id);
+  if (hit) { cache.delete(id); cacheBytes -= Number(hit.bytes) || 0; }
+}
+function touchFullProblem(id) {
+  const hit = cache.get(id);
+  if (!hit) return null;
+  cache.delete(id); cache.set(id, hit);
+  return hit;
+}
+function cacheFullProblem(id, entry) {
+  dropFullProblem(id);
+  const bytes = Number(entry.bytes) || 0;
+  if (bytes > PROBLEM_CACHE_MAX_BYTES) return;
+  cache.set(id, entry); cacheBytes += bytes;
+  while (cacheBytes > PROBLEM_CACHE_MAX_BYTES && cache.size > 1) {
+    const oldest = cache.keys().next().value;
+    if (oldest === id) break;
+    const old = cache.get(oldest);
+    cache.delete(oldest); cacheBytes -= Number(old && old.bytes) || 0;
+  }
+}
 // 题库目录只保留元数据：列表/统计/首页不再把 35 题的完整 tests 常驻内存。
 const PROBLEM_CATALOG_FILE = path.join(ROOT, 'problem-catalog.json');
 const metaCache = new Map();
@@ -145,6 +170,7 @@ function readProblemMeta(id, file, st) {
   if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit.result;
   const full = cache.get(id);
   if (full && full.mtimeMs === st.mtimeMs && full.size === st.size && full.ino === st.ino) {
+    touchFullProblem(id);
     const result = full.result.ok ? { ok: true, meta: catalogMeta(full.result.data) } : full.result;
     metaCache.set(id, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, result });
     return result;
@@ -225,9 +251,12 @@ function compareProblemIds(a, b) {
 function readProblem(id) {
   const file = path.join(problemsDir, id + '.json');
   let st;
-  try { st = fs.statSync(file); } catch { cache.delete(id); return { ok: false, reason: 'not-found' }; }
+  try { st = fs.statSync(file); } catch { dropFullProblem(id); return { ok: false, reason: 'not-found' }; }
   const hit = cache.get(id);
-  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit.result;
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) {
+    touchFullProblem(id);
+    return hit.result;
+  }
   let result;
   try {
     const p = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -240,7 +269,7 @@ function readProblem(id) {
   // 所以探针题目（zz* / __* 前缀）单独标注——日志里出现不带 [探针] 的「题目文件有问题」才是真出事。
   const isProbe = /^(zz|__)/.test(id);
   if (!result.ok) logErr((isProbe ? '[探针] 题目文件有问题 ' : '题目文件有问题 ') + id + '.json', new Error(result.detail));
-  cache.set(id, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, result });
+  cacheFullProblem(id, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, bytes: st.size, result });
   return result;
 }
 function loadProblem(id) {
@@ -964,13 +993,25 @@ function stopCompiler(child) {
   });
 }
 
-function runCompiler(args) {
+function runCompiler(args, signal) {
   return new Promise(resolve => {
-    let done = false;
-    const finish = r => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
+    let done = false, timer = null;
+    const finish = r => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve(r);
+    };
+    const onAbort = () => {
+      try { if (c) stopCompiler(c); } catch {}
+      finish({ code: -1, aborted: true, err: '已取消' });
+    };
+    if (isAborted(signal)) { finish({ code: -1, aborted: true, err: '已取消' }); return; }
     const c = spawn(GXX, args, { cwd: tmpDir, windowsHide: true });
     let err = '';
-    const timer = setTimeout(() => {
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    timer = setTimeout(() => {
       stopCompiler(c);
       finish({ code: -1, timeout: true, err: '编译超时（超过 ' + (COMPILE_TIMEOUT_MS / 1000) + ' 秒）：代码过于复杂或编译器异常，请简化后重试。' });
     }, COMPILE_TIMEOUT_MS);
@@ -992,8 +1033,9 @@ function pruneCache() {
   } catch {}
 }
 
-async function compileCode(code) {
+async function compileCode(code, signal) {
   fs.mkdirSync(CACHE_DIR, { recursive: true });
+  if (isAborted(signal)) throw abortError();
   // 只为显式包含万能头且没有前置指令的程序加载 PCH。允许文件开头有空白、BOM
   // 或注释（刷题时常见“// 2020 真题”开头），否则同样代码会退化成普通编译。
   const usesBits = /^(?:\uFEFF|\s|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*#[ \t]*include[ \t]*<bits\/stdc\+\+\.h>[ \t]*(?:\/\/[^\n]*)?(?:\r?\n|$)/.test(code);
@@ -1012,10 +1054,17 @@ async function compileCode(code) {
   const src = path.join(tmpDir, stamp + '.cpp');
   const exe = path.join(tmpDir, stamp + '.exe');
   fs.writeFileSync(src, code);
+  const failAborted = () => {
+    try { fs.unlinkSync(src); } catch {}
+    try { fs.unlinkSync(exe); } catch {}
+    throw abortError();
+  };
 
   const usePch = usesBits && await ensurePch();
+  if (isAborted(signal)) failAborted();
   const pchFlags = usePch ? ['-H', '-include', 'pch.hpp'] : [];
-  let r = await runCompiler([...BASE_FLAGS, ...pchFlags, '-o', exe, src]);
+  let r = await runCompiler([...BASE_FLAGS, ...pchFlags, '-o', exe, src], signal);
+  if (r.aborted) failAborted();
   if (usePch && !r.timeout) {
     // GCC 的 -H 用 x 标记不兼容的预编译头，用 ! 标记已加载的预编译头。
     // 损坏文件也可能在读取时直接报错。只有这两种情况需要丢弃缓存。
@@ -1023,12 +1072,17 @@ async function compileCode(code) {
     const readFailed = /while reading precompiled header/i.test(r.err);
     if (rejected || readFailed) {
       try { fs.unlinkSync(PCH_GCH); } catch {}
-      if (r.code !== 0) r = await runCompiler([...BASE_FLAGS, '-o', exe, src]);
+      if (r.code !== 0) r = await runCompiler([...BASE_FLAGS, '-o', exe, src], signal);
+      if (r.aborted) failAborted();
     } else {
       r.err = r.err.replace(/^![ \t]+(?:[^\r\n]*[\\/])?pch\.hpp\.gch[ \t]*\r?\n/gm, '');
     }
   }
   try { fs.unlinkSync(src); } catch {}
+  if (isAborted(signal)) {
+    try { fs.unlinkSync(exe); } catch {}
+    throw abortError();
+  }
   if (r.code !== 0) {
     try { fs.unlinkSync(exe); } catch {}
     return { ok: false, ce: r.err, ms: Date.now() - t0 };
@@ -1093,6 +1147,13 @@ function enqueue(fn) {
   chain = run.catch(() => {});     // 队列自身保持健康；失败交给调用方处理（否则调用方只会拿到 undefined）
   return run;
 }
+function abortError() {
+  const error = new Error('运行已取消');
+  error.name = 'AbortError';
+  error.code = 'ABORT_ERR';
+  return error;
+}
+function isAborted(signal) { return !!(signal && signal.aborted); }
 
 const LIVE_CASE_PREVIEW = 900, HISTORY_CASE_PREVIEW = 600;
 const inputFingerprint = input => crypto.createHash('sha256').update(input).digest('hex');
@@ -1127,16 +1188,28 @@ function killProgramTree(prog) {
   tree.once('close', () => clearTimeout(fallback));
 }
 
-function runProgram(comp, input, limit, cwd, judgeMode) {
+function runProgram(comp, input, limit, cwd, judgeMode, signal) {
   return new Promise((resolve, reject) => {
     const start = performance.now();
+    const abortSignal = signal;
+    if (isAborted(abortSignal)) {
+      resolve({ out: { text: '', truncated: false }, err: { text: '', truncated: false },
+        ms: 0, exitCode: null, signal: null, killed: false, cancelled: true });
+      return;
+    }
     let prog;
     try { prog = spawn(comp.exe, [], {cwd, windowsHide: true}); }
     catch (error) { reject(error); return; }
 
     const stdout = judgeMode ? captureRunOutput(prog.stdout, 5e6) : captureRunOutput(prog.stdout, 1_000_000);
     const stderr = captureRunOutput(prog.stderr, judgeMode ? 2000 : 20_000);
-    let killed = false, timer, exitFallback, settled = false;
+    let killed = false, cancelled = false, timer, exitFallback, settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      cancelled = true; killed = true;
+      try { killProgramTree(prog); } catch {}
+    };
+    if (abortSignal) abortSignal.addEventListener('abort', onAbort, { once: true });
     function startTimer() {
       if (timer) return;
       timer = setTimeout(() => {
@@ -1153,7 +1226,8 @@ function runProgram(comp, input, limit, cwd, judgeMode) {
       if (settled) return;
       settled = true;
       clearTimers();
-      resolve({out:stdout(), err:stderr(), ms:Math.round(performance.now() - start), exitCode, signal, killed});
+      if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+      resolve({out:stdout(), err:stderr(), ms:Math.round(performance.now() - start), exitCode, signal, killed, cancelled});
     }
     const bootGuard = setTimeout(startTimer, 2000);
     prog.once('spawn', startTimer);
@@ -1162,6 +1236,7 @@ function runProgram(comp, input, limit, cwd, judgeMode) {
       if (settled) return;
       settled = true;
       clearTimers();
+      if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
       reject(error);
     });
     prog.once('exit', (exitCode, signal) => {
@@ -1322,26 +1397,32 @@ function captureRunOutput(stream, limit) {
   return () => ({text, truncated});
 }
 
-async function runOnce(id, code, input) {
+async function runOnce(id, code, input, signal) {
+  if (isAborted(signal)) return {ok:false, cancelled:true};
   sweepStaleJudgeFiles();
   let p;
   try { p = loadProblem(id); }
   catch (error) { return {ok:false, error:'无法读取题目数据：' + error.message}; }
+  if (isAborted(signal)) return {ok:false, cancelled:true};
   let comp;
   try {
-    comp = await compileCode(code);
+    comp = await compileCode(code, signal);
+    if (isAborted(signal)) return {ok:false, cancelled:true};
     if (!comp.ok) {
       const c = cleanCe(comp.ce);
       return {ok:false, ce:c.friendly, ce_items:c.items, compile_ms:comp.ms};
     }
     const limit = Math.max(1000, p.time_limit_ms || 1000);
-    const {out, err, ms, exitCode, signal, killed} = await runProgram(comp, input || '', limit, tmpDir, false);
+    const result = await runProgram(comp, input || '', limit, tmpDir, false, signal);
+    if (result.cancelled || isAborted(signal)) return {ok:false, cancelled:true};
+    const {out, err, ms, exitCode, signal: exitSignal, killed} = result;
     return {
       ok:true, out:out.text, err:err.text, out_truncated:out.truncated, err_truncated:err.truncated,
-      ms, limit_ms:limit, exit_code:exitCode, signal:signal || null, tle:killed,
+      ms, limit_ms:limit, exit_code:exitCode, signal:exitSignal || null, tle:killed,
       compile_ms:comp.ms, cached:!!comp.fromCache
     };
   } catch (error) {
+    if (isAborted(signal) || (error && error.name === 'AbortError')) return {ok:false, cancelled:true};
     return {ok:false, error:comp?.ok ? launchError(comp, error) : '运行内部错误：' + error.message};
   } finally {
     if (comp?.ok && !comp.fromCache) discardExecutable(comp);
@@ -2577,11 +2658,21 @@ function route(req, res) {
         sendJson(res, 200, { ok: false, error: '自测代码过长，请精简后重试。' });
         return;
       }
-      enqueue(() => runOnce(id, code, raw)).then(result => sendJson(res, 200, result))
-        .catch(e => {
-          logErr('自测运行异常', e);
-          try { sendJson(res, 200, { ok: false, error: '运行失败：' + e.message }); } catch {}
-        });
+      const controller = new AbortController();
+      let responded = false;
+      const abortRun = () => { if (!responded) controller.abort(); };
+      req.once('aborted', abortRun);
+      res.once('close', () => { if (!res.writableEnded) abortRun(); });
+      enqueue(() => runOnce(id, code, raw, controller.signal)).then(result => {
+        if (responded || controller.signal.aborted || (result && result.cancelled)) return;
+        responded = true;
+        try { sendJson(res, 200, result); } catch {}
+      }).catch(e => {
+        if (responded || controller.signal.aborted || (e && e.name === 'AbortError')) return;
+        responded = true;
+        logErr('自测运行异常', e);
+        try { sendJson(res, 200, { ok: false, error: '运行失败：' + e.message }); } catch {}
+      });
     });
     return;
   }

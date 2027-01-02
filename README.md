@@ -19,7 +19,8 @@
 - **v6.21.0 IDE 式补全：当前代码符号与函数参数提示** — 补全候选会从当前代码提取变量、函数参数、函数名、宏和自定义类型，显示类型与声明行号；支持 `int a = 1, b = 2`、`for (int i = 0, j = 0; ...)` 等逗号声明。输入 `函数名(` 或在参数间输入逗号时显示参数提示条，高亮当前参数并说明含义；支持内置函数（`sort`、`lower_bound`、`memset`、`printf` 等）、成员函数（`push_back`、`resize`、`substr` 等）以及当前代码里定义的函数签名，嵌套调用会显示最内层可识别函数。全部离线完成，不改变判题和编辑器输入行为。
 - **v6.22.0 IDE 式导航：跳转到定义与函数签名预览** — 在编辑器中 `F12` 或 `Ctrl+点击` 标识符可跳转到当前代码中的变量、参数、函数、宏和自定义类型定义，定义处自动选中便于识别；内置函数没有本地定义时会显示签名。鼠标悬停函数名约 0.3 秒后弹出函数签名卡，显示完整参数、类型/说明与声明行号；支持当前代码函数和内置函数，移出或输入时自动隐藏。全部离线实现，不改变编译器、判题和存储行为。
 - **v6.23.0 IDE 编辑器细节** — 编辑区增加当前行高亮（仅聚焦时显示，随光标与滚动实时移动）、按缩进层级绘制的括号/缩进引导线（只渲染视口内可见行）、以及编译错误波浪线。自测或提交出现编译错误时，波浪线按错误行列自动标在对应标识符下方；修改代码或重新运行后自动清除，警告使用不同颜色。所有叠加层与语法高亮、字号缩放、Tab 缩进和横向滚动对齐，不改变输入、编译与判题逻辑。
-- **v6.26.3 题库内容按需加载与对拍边界修复** — `/api/problem`、`/api/ref`、AI 匹配改用 `problem-catalog.json` 中的题面与样例，不再为看题/题解加载并缓存完整 `tests`；查看全部 35 题题解后工作集约 45.5MB（此前约 115.3MB）。对拍最大输入上限与用例本对齐为 262,144 字符；超大反例仅截断预览显示，完整内容仍用于保存/缩小；草稿写入失败或超过 90 万字符上限时明确提示。`verify-stress-ui.mjs` 扩充到 21 项：跑满 8 轮断言 24 次 `/api/run` 请求、第 4 轮停止断言完成 3/20 轮且不再发请求、超大反例预览截断、草稿写入失败提示、输入上限与草稿刷新恢复。
+- **v6.26.4 完整题目缓存上限、草稿防截断与服务端取消** — 完整题目缓存增加 16MB 上限与 LRU 淘汰（`OJ_PROBLEM_CACHE_MB` 可调），连续判大题不会无限常驻；`stressDrafts` 读取不再把生成器/参考代码静默截断到 30 万字符，备份校验同步到 90 万字符；`/api/run` 将客户端 `AbortController` 信号透传到编译与运行阶段，请求关闭即终止编译器/程序进程树并释放队列，暂停/停止后新请求无需等待旧任务；`verify-stress-test.mjs` 增至 17 项、`verify-stress-ui.mjs` 增至 22 项（含服务端取消）；README 测试项数同步。
+- **v6.26.3 题库内容按需加载与对拍边界修复** — `/api/problem`、`/api/ref`、AI 匹配改用 `problem-catalog.json` 中的题面与样例，不再为看题/题解加载并缓存完整 `tests`；查看全部 35 题题解后工作集约 45.5MB（此前约 115.3MB）。对拍最大输入上限与用例本对齐为 262,144 字符；超大反例仅截断预览显示，完整内容仍用于保存/缩小；草稿写入失败或超过 90 万字符上限时明确提示。`verify-stress-ui.mjs` 扩充到 22 项：跑满 8 轮断言 24 次 `/api/run` 请求、第 4 轮停止断言完成 3/20 轮且不再发请求、超大反例预览截断、草稿写入失败提示、输入上限与草稿刷新恢复。
 - **v6.26.2 对拍反例缩小增强** — 缩小算法支持等长但更小的数值、优先尝试大幅缩小候选、整行数组/矩阵缩放、从后往前逐 token 缩小并避免重复重试；网格题支持删首/尾行或列并同步 n/m 与坐标。真实浏览器难题验证：2025-1 66→40、2025-7 110→91、2024-3 5923→4129、2025-8 54→28、2021-5 39→21 字符，缩小后均仍满足题面约束并复现差异。
 - **v6.26.1 个人版构建路径修复** — `personal/build.mjs` 改为相对仓库根定位 `safe-remove.js`，不再依赖仓库目录名必须是 `oj`，GitHub Actions 等目录名下也能重建个人版；Release 工作流增加个人版预发布标签跳过条件，避免 `vX.Y.Z-personal` 触发失败的通用版构建。
 - **v6.26.0 可追溯发布与工程质量升级** — 个人版构建、验证脚本和原始 60 天计划 HTML 全部纳入仓库 `personal/`，CI 同时构建并验证通用版与个人版；题库列表改为读取轻量 `problem-catalog.json`（按文件哈希校验），不再把 25MB 完整测试数据常驻内存，首次 `/api/problems` 后工作集由约 103MB 降到约 45MB。页面脚本白名单统一为 `scripts-manifest.json`；对拍中心内置生成器按轮次覆盖小/中/大/边界数据，支持反例自动缩小、草稿持久化、参考与我的代码并行运行以及暂停/停止立即中断当前请求；新增生成器约束审计（35 题 × 4 seed × 4 模式）并接入 CI 与自检。模板速查修复双层网格导致的单列堆叠，改为分类占满整行、卡片多列排布与两行标题结构。
@@ -207,20 +208,20 @@ npm start              # 等价于 node server.js，然后手动打开 http://12
 默认入口是 `npm test`（等同 `npm run verify:all`），顺序执行下方所有不需要 Chrome 的 Node 套件；真实 Chrome 行为回归单独运行：
 
 ```powershell
-node tools/verify-workbench.mjs          # 17 项：计划解析、打卡、总览/模板库/四档默写模式渲染、转义、备份白名单
-node tools/verify-journal.mjs            # 15 项：日志记录/裁剪/存储失败兜底、汇总、可复制学习报告、周报/错因列、代码开关、XSS 转义、备份白名单、12 周热力图、四问复盘进入报告
-node tools/verify-review.mjs             # 19 项：错因标签、四问复盘、间隔复习推进/重置/毕业、周报分桶与连续天数、模板四档 SM-2、旧数据迁移、报告数据、今日任务卡片、旧 AI 字段兼容备份校验
+node tools/verify-workbench.mjs          # 22 项：计划解析、打卡、总览/模板库/四档默写模式渲染、转义、备份白名单
+node tools/verify-journal.mjs            # 20 项：日志记录/裁剪/存储失败兜底、汇总、可复制学习报告、周报/错因列、代码开关、XSS 转义、备份白名单、12 周热力图、四问复盘进入报告
+node tools/verify-review.mjs             # 20 项：错因标签、四问复盘、间隔复习推进/重置/毕业、周报分桶与连续天数、模板四档 SM-2、旧数据迁移、报告数据、今日任务卡片、旧 AI 字段兼容备份校验
 node tools/verify-report.mjs             # 8 项：完整/精简报告、能力地图/AcWing/专注摘要、JSON、报告页、旧备份 AI 字段忽略、无内嵌 AI/接口/脚本残留
 node tools/verify-update.mjs             # 11 项：版本比较、偏好、提示条转义/链接白名单、/api/update（mock GitHub）、版内更新按钮与进度/错误渲染
 node tools/verify-coach.mjs              # 5 项：今日任务优先级/截断/空数据/薄弱考点/到期模板/计划任务
 node tools/verify-archive.mjs            # 8 项：完整档案外壳校验/转义 + 真实服务 /api/archive/submissions（导出、非法拒绝、同源守卫、备份、恢复）
 node tools/verify-testcases.mjs          # 7 项：自定义用例本读写/清洗/上限/删除/存储失败 + 备份校验 + 页面接线
-node tools/verify-stress-test.mjs        # 15 项：确定性随机/参考代码解析/输出比较/生成器覆盖/页面接线
+node tools/verify-stress-test.mjs        # 17 项：确定性随机/参考代码解析/输出比较/生成器覆盖/页面接线
 node tools/verify-stress-generators.mjs  # 生成器约束审计：35 题 × 4 seed × 4 模式 + 2020b3 额外 seed，真实 C++ 编译运行
 node tools/verify-script-manifest.mjs    # 页面脚本清单与服务端白名单/加载顺序一致性
 node tools/verify-selfupdate.mjs         # 6 项：版内自更新（下载 / SHA256 / checksum 回退 / 启动器 PID 等待 / 清理与备份 / 替换 / 拒绝非法更新）
 node tools/verify-focus.mjs              # 9 项：专注计时器状态机 / 每日目标 / focus 日志与周报 / 备份校验 / 首页渲染
-node tools/verify-skills.mjs             # 6 项：能力地图技能树 / 掌握度公式 / 弱项推荐 / 模板过滤 / 渲染转义 / 页面接线
+node tools/verify-skills.mjs             # 8 项：能力地图技能树 / 掌握度公式 / 弱项推荐 / 模板过滤 / 渲染转义 / 页面接线
 node tools/verify-acwing.mjs             # 9 项：题单完整性 / 官方 content URL 映射 / 节点映射 / 本地进度 / 页面渲染 / 备份 / 每日目标与连续天数 / 无账号请求
 node tools/verify-template-library.mjs   # 扩展模板库 53 个知识点用例（模板库共 66 个模板）
 node tools/verify-ai-match.mjs           # AI 匹配：纯逻辑 + 本地假 OpenAI 服务 + AC 门控/Key/Markdown
@@ -266,7 +267,7 @@ pwsh -NoProfile -File tools/selfcheck.ps1 -WithUI     # 追加真实 Chrome 回�
 - v5.0 参考了 [XCPC Workstation](https://www.luogu.com.cn/article/h6pvqfar)（技能树/0–100 熟练度）、[cpp-learning-system](https://github.com/gdsgzdx/cpp-learning-system)（学习计时/每日目标）、[BeeCode](https://github.com/bee-san/BeeCode) 与 [Ankicode](https://github.com/Secode/Ankicode)（题目驱动复习）以及 [AcWing](https://www.acwing.com/activity/content/introduction/11/) 官方课程页的课程/打卡结构；只借鉴产品设计并静态链接官方页面，不复制第三方内容或代码。
 - v5.1.0 AcWing 刷题路线：基础课 105 + 提高课 219 = 324 道题按官方章节组织；新增「AcWing 刷题」侧栏页、`Alt+B`、课程/章节进度、本机「标记已刷」、继续下一题、考点筛选；修正官方题目 URL 的题号→content-id 偏移（此前部分题号会打开错题）；新增 `acwingDone` 本地进度并纳入学习备份/完整档案；真实 Chrome E2E 验证 105 道基础课列表、下一题推进、提高课切换、从能力地图进入 89 道 DP 加练、刷新持久化和 390px 无溢出。
 - v5.2.0 AcWing 刷题体验：新增题号/标题搜索、「只看未刷 / 只看已刷」筛选与空结果提示；首页新增 AcWing 进度卡（基础课/提高课进度 + 继续下一题 + 直达刷题路线）；修复 `wbOpenTab` 同时兼容按钮元素与 tab 字符串，修复首页/总览多张卡片按钮点击不跳转的 bug；真实 Chrome E2E 验证首页进度卡点击跳转、搜索「背包」显示 5 道、未刷/已刷筛选、下一题推进、清除筛选与 390px 适配。\n- GitHub Actions CI（`.github/workflows/ci.yml`）在 `windows-latest` 上运行不依赖 g++ / Chrome 的模块与接口测试，并执行 `node desktop/build.mjs` 构建 EXE 工件；依赖本机 Chrome / g++ 的完整自检与 UI 回归在发布前本地执行。
-- v6.0/v6.1 文档与命令列表已更新：移除 `verify-ai.mjs`，新增 `verify-report.mjs`（8 项）；`verify-journal.mjs` 15 项、`verify-review.mjs` 19 项、`verify-testcases.mjs` 7 项；CI/自检改用 `verify-report.mjs`。
+- v6.0/v6.1 文档与命令列表已更新：移除 `verify-ai.mjs`，新增 `verify-report.mjs`（8 项）；`verify-journal.mjs` 20 项、`verify-review.mjs` 20 项、`verify-testcases.mjs` 7 项；CI/自检改用 `verify-report.mjs`。
 - 另有 `tools/verify-browser-modules.mjs`、`verify-templates.mjs`、`verify-render.mjs`、`verify-links.mjs`、`verify-full.ps1`、`verify-independent.mjs` 等专项验证，入口都在 `tools/`。
 - `tools/backup-a/b/c`、`tools/archive`、`tools/screens` 等开发过程备份不随仓库发布。
 

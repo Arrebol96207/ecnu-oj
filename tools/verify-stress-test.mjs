@@ -11,6 +11,7 @@ const oj = path.join(here, '..');
 const require = createRequire(import.meta.url);
 const stress = require(path.join(oj, 'public', 'js', 'stress-test.js'));
 const TC = require(path.join(oj, 'public', 'js', 'testcases.js'));
+const backup = require(path.join(oj, 'public', 'js', 'study-backup.js'));
 const serverJs = fs.readFileSync(path.join(oj, 'server.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(oj, 'public', 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(oj, 'public', 'css', 'workbench.css'), 'utf8');
@@ -225,6 +226,27 @@ test('运行控制：暂停/停止可中断当前请求，参考与我的代码�
   assert.ok(js.includes("const DRAFT_KEY = 'stressDrafts'"));
   assert.ok(js.includes('validateInput(id, input)'));
   assert.ok(js.includes('wbStressShrink'));
+});
+
+test('草稿不静默截断：读写上限一致，350K 生成器可通过备份校验', () => {
+  const js = fs.readFileSync(path.join(oj, 'public', 'js', 'stress-test.js'), 'utf8');
+  assert.ok(!js.includes('slice(0, 300000)'), 'readStoredDrafts 不应把草稿截断到 30 万字符');
+  const data = new Map();
+  const storage = {
+    get length() { return data.size; }, key: i => [...data.keys()][i] ?? null,
+    getItem: k => data.has(k) ? data.get(k) : null,
+    setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k)
+  };
+  const api = backup.createStudyBackup(() => storage);
+  const draft = JSON.stringify({ '2020a1': { generator: 'g'.repeat(350000), reference: 'r', seed: '1', rounds: '2', maxInput: '200000' } });
+  assert.equal(api.importText(JSON.stringify({ app: 'ecnu-oj', version: 1, data: { stressDrafts: draft } }), () => true), 1);
+  assert.equal(storage.getItem('stressDrafts'), draft);
+});
+
+test('完整题目缓存有容量上限和 LRU 淘汰', () => {
+  for (const marker of ['PROBLEM_CACHE_MAX_BYTES', 'cacheFullProblem', 'touchFullProblem', 'dropFullProblem', 'bytes: st.size']) {
+    assert.ok(serverJs.includes(marker), 'server.js 缺少完整题目缓存控制：' + marker);
+  }
 });
 
 console.log('\n' + (process.exitCode ? '对拍中心校验未通过' : '对拍中心校验全部通过 ✓ (' + passed + ' 项)'));

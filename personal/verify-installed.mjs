@@ -16,7 +16,7 @@ let enginePid = 0;
 let child = null;
 try {
   const hash = (await import('node:crypto')).createHash('sha256').update(fs.readFileSync(launcher)).digest('hex');
-  assert.equal(hash, 'da0583d4788b1fb84658c9e28f526d733793cb6c2e420a7d35cddce94e1171a8');
+  assert.equal(hash, '23b6d69a7305e4991b04db73e7f253445039faa58e5285eb0dd19d97b56fd427');
   child = spawn(launcher, [], { cwd: appDir, env: { ...process.env, OJ_EXE_NO_BROWSER: '1' }, stdio: 'ignore', windowsHide: true });
   let instance = null;
   for (let i = 0; i < 160 && !instance; i++) {
@@ -28,7 +28,7 @@ try {
   }
   assert.ok(instance, '已安装版服务没有在 40 秒内就绪');
   assert.equal(instance.app, 'ecnu-oj');
-  assert.equal(instance.version, '6.26.3');
+  assert.equal(instance.version, '6.26.4');
   const html = await (await fetch('http://127.0.0.1:' + port + '/personal-plan')).text();
   assert.equal(html, expected.html);
   const js = await fetch('http://127.0.0.1:' + port + '/js/personal-plan.js');
@@ -79,8 +79,8 @@ try {
   console.log('  version=' + instance.version + ' desktop=' + instance.desktop + ' compiler_ready=' + instance.compiler_ready);
   console.log('  /personal-plan 与源个人计划 SHA256 完全一致：' + expected.sha256);
   console.log('  installed engine pid=' + enginePid);
-  console.log('  runtime 6.26.3=' + fs.existsSync(path.join(appDir, 'runtime', '6.26.3', 'server.js')));
-  console.log('  bin 6.26.3=' + fs.readdirSync(path.join(appDir, 'bin')).some(name => name.endsWith('server-6.26.3.exe')));
+  console.log('  runtime 6.26.4=' + fs.existsSync(path.join(appDir, 'runtime', '6.26.4', 'server.js')));
+  console.log('  bin 6.26.4=' + fs.readdirSync(path.join(appDir, 'bin')).some(name => name.endsWith('server-6.26.4.exe')));
 } finally {
   if (child) { try { spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 10000 }); } catch {} }
   if (enginePid) { try { spawnSync('taskkill.exe', ['/PID', String(enginePid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 10000 }); } catch {} }

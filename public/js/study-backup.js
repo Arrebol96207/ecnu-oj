@@ -206,7 +206,7 @@
           if (!/^[\w-]{1,80}$/.test(pid)) return '的对拍草稿含非法题号';
           if (++count > 80) return '的对拍草稿题数超过上限';
           if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return '的对拍草稿条目格式无效';
-          for (const [key, limit] of [['generator', 300000], ['reference', 300000], ['seed', 80], ['rounds', 20], ['maxInput', 20]]) {
+          for (const [key, limit] of [['generator', 900000], ['reference', 900000], ['seed', 80], ['rounds', 20], ['maxInput', 20]]) {
             if (typeof draft[key] !== 'string' || draft[key].length > limit) return '的对拍草稿字段无效或过长';
           }
           total += JSON.stringify(draft).length + 8;

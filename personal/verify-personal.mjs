@@ -12,7 +12,7 @@ const repo = path.resolve(here, '..');
 const sourceHtml = path.join(here, '华师复试60天学习计划.html');
 const expected = loadPersonalPlan(sourceHtml);
 const outDir = path.join(here, 'out');
-const exeName = fs.readdirSync(outDir).find(name => name.endsWith('-6.26.3-portable.exe'));
+const exeName = fs.readdirSync(outDir).find(name => name.endsWith('-6.26.4-portable.exe'));
 if (!exeName) throw new Error('未找到个人计划 EXE');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'oj-personal-verify-'));
 const exeCopy = path.join(temp, 'personal-portable.exe');
@@ -55,7 +55,7 @@ try {
     } catch {}
   }
   assert.ok(instance, '个人计划 EXE 服务未就绪');
-  check('EXE 服务启动并返回版本', instance.app === 'ecnu-oj' && instance.version === '6.26.3', JSON.stringify({ app: instance.app, version: instance.version }));
+  check('EXE 服务启动并返回版本', instance.app === 'ecnu-oj' && instance.version === '6.26.4', JSON.stringify({ app: instance.app, version: instance.version }));
 
   const embedded = await (await fetch('http://127.0.0.1:' + port + '/personal-plan')).text();
   check('EXE 内置完整个人计划原文', embedded === expected.html, 'SHA256=' + expected.sha256);

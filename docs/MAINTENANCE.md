@@ -167,7 +167,7 @@
 - 构建、提交档案回滚、判题用例与更新缓存的清理统一使用不依赖 `fs.rmSync` 的显式递归删除，以避开 Node 24 在 Windows 上对含中文路径静默跳过删除的问题；成功构建会确认 staging 与旧 `work/dist` 备份均已消失，否则明确报错。
 - `desktop/.build-staging-*` 是失败或中断构建留下的临时目录，已被 `.gitignore` 忽略；超过 24 小时的残留目录会在下一次成功预检后自动清理。工作区的 `.local-backup/` 与个人数据目录属于用户资料，不在构建脚本的自动清理范围内；如要释放空间，先关闭工作台并确认备份/迁移需求，再只清理已确认不需要的旧快照或旧备份。
 
-## 个人版（60 天复试计划）维护（v6.26.3）
+## 个人版（60 天复试计划）维护（v6.26.4）
 
 - 个人版在仓库 `personal/` 目录中构建：原始 `华师复试60天学习计划.html` 作为同源 iframe 内嵌，`personal-plan-shell.js` 提供外壳与首页摘要卡，`personal-plan-enhancements.js` 注入执行台、复习槽位、自适应容量和补做队列。原始 HTML 不改写，构建时校验其 SHA256。
 - iframe 的 `render()` 会在每次切日、搜索、筛选、重置后重建任务 DOM；增强脚本包装该函数，并在微任务中重新装饰。若包装不可用，使用带防重入判定的 MutationObserver。装饰过程必须保持幂等，不抢搜索框焦点。
@@ -209,7 +209,7 @@
 - “暂停/继续”和“停止”通过 `AbortController` 立即中断当前请求，并在轮次边界等待/取消（v6.26.0 起；被暂停的当前轮在继续后会重新运行）；按钮禁用状态由 `syncState()` 统一更新，`syncProblemActions()` 与 `refreshRefLock()` 会调用 `wbStressSyncState()` 同步模考锁定。
 - 模考进行中或结束后（`getMock()` / `endedMockEditor()`）对拍开始按钮禁用、参考代码清空、方法选择列表只留手动项；切回练习或结束模考后恢复该题草稿并重新从 `/api/ref/:id` 载入参考实现。切题会取消正在运行的对拍、保存当前草稿、载入新题生成器模板并清空上一题反例。
 - 内置生成器覆盖全部 35 道真题（键为题目 id）加 `generic` 通用模板，按轮次循环 4 种模式（小 / 中 / 大 / 边界极值），均为符合题面数据范围的确定性输入；`generic` 仅作自定义起点。新增题目时应在 `stress-generators.js` 中补充对应模板，并在 `stress-validate.js` 中补约束校验器；`verify-stress-generators.mjs` 会真实编译并校验约束。
-- 回归：`node tools/verify-stress-test.mjs`（15 项纯函数/接线/生成器静态检查）；`node tools/verify-stress-ui.mjs`（真实 Chrome 21 项：自动载入参考代码、错误代码反例与首处差异、保存/重复保存用例本、反例缩小、超大反例预览截断、正确代码跑满 8 轮并断言 24 次 `/api/run` 请求、暂停/继续、第 4 轮停止并断言完成 3/20 轮且不再发请求、生成器超限与编译失败、自定义参考代码、切题草稿、模考锁定与解锁、刷新后草稿恢复、草稿写入失败提示与恢复）。`verify-stress-ui.mjs` 不纳入 `npm test` 聚合套件，需本机 Chrome 单独运行（已接入 CI 与 `selfcheck.ps1 -WithUI`）。
+- 回归：`node tools/verify-stress-test.mjs`（17 项纯函数/接线/生成器静态检查/草稿上限/完整题目缓存上限）；`node tools/verify-stress-ui.mjs`（真实 Chrome 22 项：自动载入参考代码、错误代码反例与首处差异、保存/重复保存用例本、反例缩小、超大反例预览截断、正确代码跑满 8 轮并断言 24 次 `/api/run` 请求、暂停/继续、第 4 轮停止并断言完成 3/20 轮且不再发请求、生成器超限与编译失败、自定义参考代码、切题草稿、模考锁定与解锁、刷新后草稿恢复、草稿写入失败提示与恢复）。`verify-stress-ui.mjs` 不纳入 `npm test` 聚合套件，需本机 Chrome 单独运行（已接入 CI 与 `selfcheck.ps1 -WithUI`）。
 
 ## v6.26.0 发布可追溯性与工程升级
 
@@ -228,6 +228,14 @@
 - 反例展示对输入、参考输出、我的输出各只预览前 12,000 字符并追加截断提示；`state.outputs` 保留完整内容，保存用例本和缩小仍使用完整输入/输出。
 - `stressDrafts` 写入失败（超 90 万字符或本机存储异常）时在状态栏提示“草稿未保存”；恢复后重新保存并清除提示。
 - `verify-stress-ui.mjs` 新增/强化：8 轮无差异并统计 24 次 `/api/run` 请求、无提交请求；慢速正确代码在第 4 轮停止，断言 `已停止（共完成 3 / 20 轮）`、停止耗时 <1s、1.5s 后状态不变且请求数不再增加；2 万字符反例只显示截断预览；草稿刷新恢复含 maxInput；草稿写入失败提示与恢复清除。`verify-stress-test.mjs` 的 clampSettings 上限断言更新为 262,144。
+
+## v6.26.4 完整题目缓存上限、草稿防截断与服务端取消
+
+- `server.js` 的完整题目 `cache` 改为按原始文件字节计量的 LRU，上限默认 16MB（`OJ_PROBLEM_CACHE_MB` 可覆盖）；命中会刷新顺序，超限淘汰最久未用题目；单题超过上限时不缓存。查看题解/题面仍走 `problem-catalog.json` 的轻量内容，不受影响。
+- `readStoredDrafts()` 不再对 `generator`/`reference` 执行 `slice(0, 300000)`，与 90 万字符总上限及 `study-backup.js` 的 `stressDrafts` 校验一致，消除“写入成功、刷新后被静默截断”的数据丢失。
+- `/api/run` 为每个请求创建 `AbortController`，通过 `req.aborted` / `res.close` 感知客户端断开；`runOnce → compileCode → runCompiler` 与 `runOnce → runProgram` 透传 signal，取消时结束编译器/程序进程树（Windows 用 taskkill /T /F）并释放串行队列；后续快速请求不必等待已取消的慢速任务。客户端已有的暂停/停止中断逻辑直接受益。
+- `verify-stress-test.mjs` 增至 17 项（草稿 350K 备份校验、缓存控制静态断言）；`verify-stress-ui.mjs` 增至 22 项（新增服务端取消：中断 4 秒慢速运行后，后续快速请求 <2.5s 返回）。
+- README 的测试项数同步：`verify-workbench` 22、`verify-journal` 20、`verify-review` 20、`verify-skills` 8、`verify-stress-test` 17、`verify-stress-ui` 22。
 
 ## 自检工具
 

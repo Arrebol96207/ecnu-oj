@@ -144,8 +144,8 @@
       for (const [id, d] of Object.entries(data)) {
         if (!d || typeof d !== 'object' || !/^[\w-]{1,80}$/.test(id)) continue;
         map.set(id, {
-          generator: typeof d.generator === 'string' ? d.generator.slice(0, 300000) : '',
-          reference: typeof d.reference === 'string' ? d.reference.slice(0, 300000) : '',
+          generator: typeof d.generator === 'string' ? d.generator : '',
+          reference: typeof d.reference === 'string' ? d.reference : '',
           seed: typeof d.seed === 'string' ? d.seed.slice(0, 80) : '1',
           rounds: typeof d.rounds === 'string' ? d.rounds.slice(0, 20) : '10',
           maxInput: typeof d.maxInput === 'string' ? d.maxInput.slice(0, 20) : '200000'
